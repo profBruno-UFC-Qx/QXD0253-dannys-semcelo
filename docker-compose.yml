@@ -1,0 +1,61 @@
+name: qxd0253-dannys-semcelo
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ong}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ong_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-ong}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      target: backend-runtime
+    image: dannys-api:${APP_VERSION:-local}
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ong}:${POSTGRES_PASSWORD:-ong_dev_password}@db:5432/${POSTGRES_DB:-ong}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3000"
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      target: backend-migrate
+    image: dannys-migrate:${APP_VERSION:-local}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ong}:${POSTGRES_PASSWORD:-ong_dev_password}@db:5432/${POSTGRES_DB:-ong}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      target: frontend-runtime
+    image: dannys-web:${APP_VERSION:-local}
+    init: true
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
