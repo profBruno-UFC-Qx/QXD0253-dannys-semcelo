@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+
+<html class="light" lang="pt-BR"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Confirmação de Agendamento - Conecta Sertão</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "surface-container-high": "#dee9fc",
+                      "on-secondary-fixed": "#341100",
+                      "on-primary-fixed": "#001453",
+                      "on-background": "#121c2a",
+                      "on-primary-fixed-variant": "#173bab",
+                      "secondary": "#9d4300",
+                      "on-surface": "#121c2a",
+                      "secondary-fixed-dim": "#ffb690",
+                      "surface-tint": "#3755c3",
+                      "on-tertiary-fixed": "#001a42",
+                      "surface-container-lowest": "#ffffff",
+                      "background": "#f8f9ff",
+                      "error": "#ba1a1a",
+                      "primary-container": "#1e40af",
+                      "inverse-primary": "#b8c4ff",
+                      "surface-container": "#e6eeff",
+                      "on-tertiary-container": "#9cbbff",
+                      "outline": "#757684",
+                      "on-primary": "#ffffff",
+                      "surface-container-highest": "#d9e3f6",
+                      "outline-variant": "#c4c5d5",
+                      "inverse-on-surface": "#eaf1ff",
+                      "on-tertiary-fixed-variant": "#004395",
+                      "on-primary-container": "#a8b8ff",
+                      "surface-bright": "#f8f9ff",
+                      "primary-fixed-dim": "#b8c4ff",
+                      "on-secondary": "#ffffff",
+                      "surface-container-low": "#eff4ff",
+                      "primary": "#00288e",
+                      "error-container": "#ffdad6",
+                      "tertiary-fixed": "#d8e2ff",
+                      "tertiary": "#003272",
+                      "surface": "#f8f9ff",
+                      "on-surface-variant": "#444653",
+                      "on-tertiary": "#ffffff",
+                      "tertiary-fixed-dim": "#adc6ff",
+                      "surface-variant": "#d9e3f6",
+                      "on-error-container": "#93000a",
+                      "primary-fixed": "#dde1ff",
+                      "inverse-surface": "#27313f",
+                      "on-error": "#ffffff",
+                      "surface-dim": "#d0dbed",
+                      "on-secondary-fixed-variant": "#783200",
+                      "secondary-container": "#fd761a",
+                      "secondary-fixed": "#ffdbca",
+                      "on-secondary-container": "#5c2400",
+                      "tertiary-container": "#00489e"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "gutter": "16px",
+                      "md": "24px",
+                      "margin-mobile": "16px",
+                      "lg": "40px",
+                      "xs": "4px",
+                      "margin-desktop": "32px",
+                      "xl": "64px",
+                      "sm": "12px",
+                      "base": "8px"
+              },
+              "fontFamily": {
+                      "label-md": ["Inter"],
+                      "headline-lg": ["Inter"],
+                      "headline-lg-mobile": ["Inter"],
+                      "headline-md": ["Inter"],
+                      "body-md": ["Inter"],
+                      "label-sm": ["Inter"],
+                      "headline-sm": ["Inter"],
+                      "headline-xl": ["Inter"],
+                      "body-lg": ["Inter"]
+              },
+              "fontSize": {
+                      "label-md": ["14px", {"lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "500"}],
+                      "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                      "headline-lg-mobile": ["24px", {"lineHeight": "32px", "fontWeight": "700"}],
+                      "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                      "body-md": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                      "label-sm": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                      "headline-sm": ["20px", {"lineHeight": "28px", "fontWeight": "600"}],
+                      "headline-xl": ["40px", {"lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                      "body-lg": ["18px", {"lineHeight": "28px", "fontWeight": "400"}]
+              }
+            }
+          }
+        }
+    </script>
+<style>
+        body {
+            /* Level 0 Background - Azul Pastel representation using token */
+            background-color: var(--color-background);
+        }
+        
+        @keyframes scaleIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        @keyframes floatShadow {
+            0% { box-shadow: 0px 12px 24px rgba(0,40,142,0.10); transform: translateY(0px); }
+            50% { box-shadow: 0px 20px 32px rgba(0,40,142,0.15); transform: translateY(-4px); }
+            100% { box-shadow: 0px 12px 24px rgba(0,40,142,0.10); transform: translateY(0px); }
+        }
+
+        .animate-card {
+            animation: scaleIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .float-hover:hover {
+            animation: floatShadow 3s ease-in-out infinite;
+        }
+        
+        /* Ambient Background Pattern */
+        .bg-pattern {
+            background-image: radial-gradient(var(--color-outline-variant) 1px, transparent 1px);
+            background-size: 24px 24px;
+            opacity: 0.3;
+        }
+    </style>
+</head>
+<body class="bg-background min-h-screen flex items-center justify-center p-margin-mobile md:p-margin-desktop font-body-md text-body-md text-on-background relative overflow-hidden">
+<!-- Decorative Background -->
+<div class="absolute inset-0 bg-pattern pointer-events-none"></div>
+<div class="absolute top-[-10%] left-[-10%] w-[40vw] h-[40vw] rounded-full bg-primary-fixed opacity-30 blur-[100px] pointer-events-none"></div>
+<div class="absolute bottom-[-10%] right-[-10%] w-[30vw] h-[30vw] rounded-full bg-secondary-fixed opacity-30 blur-[80px] pointer-events-none"></div>
+<!-- Main Confirmation Card (Level 2 Overlay behavior) -->
+<!-- Navigation Shells are suppressed because this is a Transactional/Success splash screen -->
+<main class="relative z-10 w-full max-w-2xl bg-surface-container-lowest rounded-xl shadow-[0px_12px_24px_rgba(0,40,142,0.15)] border border-outline-variant/30 p-6 md:p-10 flex flex-col items-center text-center animate-card float-hover">
+<!-- Large Success Icon -->
+<div class="h-24 w-24 rounded-full bg-primary-container flex items-center justify-center mb-6 shadow-[0px_4px_12px_rgba(0,40,142,0.15)] ring-4 ring-primary-fixed-dim/30 relative">
+<div class="absolute inset-0 rounded-full bg-primary animate-ping opacity-20"></div>
+<span class="material-symbols-outlined text-[56px] text-on-primary-container" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<!-- Title -->
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile md:font-headline-lg md:text-headline-lg text-on-surface mb-4 tracking-tight">
+            Agendamento registrado com sucesso!
+        </h1>
+<!-- Amber Status Badge (Using warm secondary tokens) -->
+<div class="inline-flex items-center gap-xs px-4 py-1.5 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant mb-8 shadow-sm border border-secondary-fixed-dim/50 transition-transform hover:scale-105 cursor-default">
+<span class="material-symbols-outlined text-label-md" style="font-variation-settings: 'FILL' 1;">schedule</span>
+<span class="font-label-md text-label-md">Aguardando Confirmação</span>
+</div>
+<!-- Detailed Summary (Bento-style layout) -->
+<div class="w-full bg-surface-container-low rounded-lg p-1 text-left flex flex-col mb-8 border border-outline-variant/20 shadow-sm overflow-hidden">
+<div class="bg-surface-container-highest/30 px-6 py-4 border-b border-outline-variant/20">
+<h2 class="font-headline-sm text-headline-sm text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" style="font-variation-settings: 'FILL' 1;">receipt_long</span>
+                    Resumo da Solicitação
+                </h2>
+</div>
+<div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-y-6 gap-x-8">
+<!-- Items -->
+<div class="flex flex-col gap-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Itens Declarados</span>
+<div class="font-body-md text-body-md text-on-surface flex items-start gap-3 mt-1">
+<span class="material-symbols-outlined text-primary mt-0.5" style="font-variation-settings: 'FILL' 0;">inventory_2</span>
+<span>3 Sacolas de roupas de inverno<br/>5kg de alimentos não perecíveis</span>
+</div>
+</div>
+<!-- Date/Shift -->
+<div class="flex flex-col gap-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Data e Turno</span>
+<div class="font-body-md text-body-md text-on-surface flex items-start gap-3 mt-1">
+<span class="material-symbols-outlined text-primary mt-0.5" style="font-variation-settings: 'FILL' 0;">event_available</span>
+<span>15 de Novembro de 2023<br/><span class="font-medium">Manhã (08h às 12h)</span></span>
+</div>
+</div>
+<!-- Address (Spans full width) -->
+<div class="flex flex-col gap-1 md:col-span-2 bg-surface p-4 rounded-lg border border-outline-variant/10">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Endereço de Coleta</span>
+<div class="font-body-md text-body-md text-on-surface flex items-start gap-3 mt-1">
+<span class="material-symbols-outlined text-primary mt-0.5" style="font-variation-settings: 'FILL' 0;">location_on</span>
+<span>Rua José de Alencar, 456 - Apto 102<br/>Bairro Planalto, Quixadá - CE</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Notice -->
+<div class="bg-surface-container-high/50 rounded-lg p-4 flex gap-4 items-start mb-8 text-left max-w-lg w-full border border-primary-fixed/50">
+<span class="material-symbols-outlined text-primary" style="font-variation-settings: 'FILL' 1;">info</span>
+<p class="font-body-md text-body-md text-on-surface-variant">
+                Você receberá uma notificação quando a ONG confirmar a viabilidade da coleta no horário selecionado.
+            </p>
+</div>
+<!-- Action Buttons -->
+<div class="flex flex-col-reverse sm:flex-row gap-4 w-full">
+<!-- Secondary Action: Azul Royal Outline -->
+<button class="flex-1 h-[48px] flex items-center justify-center rounded-lg border border-primary text-primary font-label-md text-label-md font-bold hover:bg-surface-container transition-colors focus:ring-2 focus:ring-primary focus:outline-none focus:ring-offset-2">
+                Ver meus agendamentos
+            </button>
+<!-- Primary Action: Terracota Solid -->
+<button class="flex-1 h-[48px] flex items-center justify-center rounded-lg bg-secondary text-on-secondary font-label-md text-label-md font-bold shadow-[0px_4px_12px_rgba(157,67,0,0.2)] hover:opacity-90 hover:shadow-[0px_6px_16px_rgba(157,67,0,0.3)] transition-all focus:ring-2 focus:ring-secondary focus:outline-none focus:ring-offset-2 active:scale-95">
+                Voltar ao Mural
+            </button>
+</div>
+</main>
+</body></html>

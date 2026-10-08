@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+
+<html class="light" lang="pt-BR"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Painel de Necessidades - Quero Doar</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-tertiary-fixed": "#001a42",
+                    "surface-variant": "#d9e3f6",
+                    "primary-fixed": "#dde1ff",
+                    "on-secondary-fixed-variant": "#783200",
+                    "on-background": "#121c2a",
+                    "on-tertiary-container": "#9cbbff",
+                    "error": "#ba1a1a",
+                    "secondary-container": "#fd761a",
+                    "secondary-fixed": "#ffdbca",
+                    "background": "#f8f9ff",
+                    "surface-container-high": "#dee9fc",
+                    "on-error": "#ffffff",
+                    "inverse-on-surface": "#eaf1ff",
+                    "surface-container": "#e6eeff",
+                    "secondary-fixed-dim": "#ffb690",
+                    "inverse-surface": "#27313f",
+                    "outline": "#757684",
+                    "on-surface-variant": "#444653",
+                    "inverse-primary": "#b8c4ff",
+                    "surface": "#f8f9ff",
+                    "on-surface": "#121c2a",
+                    "on-primary-container": "#a8b8ff",
+                    "surface-tint": "#3755c3",
+                    "surface-container-highest": "#d9e3f6",
+                    "primary-fixed-dim": "#b8c4ff",
+                    "error-container": "#ffdad6",
+                    "on-secondary-fixed": "#341100",
+                    "on-primary-fixed": "#001453",
+                    "primary-container": "#1e40af",
+                    "tertiary-fixed": "#d8e2ff",
+                    "on-primary-fixed-variant": "#173bab",
+                    "on-secondary": "#ffffff",
+                    "tertiary-fixed-dim": "#adc6ff",
+                    "on-primary": "#ffffff",
+                    "on-error-container": "#93000a",
+                    "surface-dim": "#d0dbed",
+                    "surface-container-low": "#eff4ff",
+                    "on-tertiary-fixed-variant": "#004395",
+                    "tertiary-container": "#00489e",
+                    "secondary": "#9d4300",
+                    "primary": "#00288e",
+                    "outline-variant": "#c4c5d5",
+                    "surface-bright": "#f8f9ff",
+                    "on-tertiary": "#ffffff",
+                    "on-secondary-container": "#5c2400",
+                    "tertiary": "#003272",
+                    "surface-container-lowest": "#ffffff"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "base": "8px",
+                    "xl": "64px",
+                    "lg": "40px",
+                    "margin-desktop": "32px",
+                    "xs": "4px",
+                    "md": "24px",
+                    "margin-mobile": "16px",
+                    "gutter": "16px",
+                    "sm": "12px"
+            },
+            "fontFamily": {
+                    "headline-lg-mobile": [
+                            "Inter"
+                    ],
+                    "headline-lg": [
+                            "Inter"
+                    ],
+                    "body-md": [
+                            "Inter"
+                    ],
+                    "body-lg": [
+                            "Inter"
+                    ],
+                    "headline-sm": [
+                            "Inter"
+                    ],
+                    "headline-md": [
+                            "Inter"
+                    ],
+                    "label-md": [
+                            "Inter"
+                    ],
+                    "label-sm": [
+                            "Inter"
+                    ],
+                    "headline-xl": [
+                            "Inter"
+                    ]
+            },
+            "fontSize": {
+                    "headline-lg-mobile": [
+                            "24px",
+                            {
+                                    "lineHeight": "32px",
+                                    "fontWeight": "700"
+                            }
+                    ],
+                    "headline-lg": [
+                            "32px",
+                            {
+                                    "lineHeight": "40px",
+                                    "letterSpacing": "-0.02em",
+                                    "fontWeight": "700"
+                            }
+                    ],
+                    "body-md": [
+                            "16px",
+                            {
+                                    "lineHeight": "24px",
+                                    "fontWeight": "400"
+                            }
+                    ],
+                    "body-lg": [
+                            "18px",
+                            {
+                                    "lineHeight": "28px",
+                                    "fontWeight": "400"
+                            }
+                    ],
+                    "headline-sm": [
+                            "20px",
+                            {
+                                    "lineHeight": "28px",
+                                    "fontWeight": "600"
+                            }
+                    ],
+                    "headline-md": [
+                            "24px",
+                            {
+                                    "lineHeight": "32px",
+                                    "fontWeight": "600"
+                            }
+                    ],
+                    "label-md": [
+                            "14px",
+                            {
+                                    "lineHeight": "20px",
+                                    "letterSpacing": "0.01em",
+                                    "fontWeight": "500"
+                            }
+                    ],
+                    "label-sm": [
+                            "12px",
+                            {
+                                    "lineHeight": "16px",
+                                    "letterSpacing": "0.05em",
+                                    "fontWeight": "600"
+                            }
+                    ],
+                    "headline-xl": [
+                            "40px",
+                            {
+                                    "lineHeight": "48px",
+                                    "letterSpacing": "-0.02em",
+                                    "fontWeight": "700"
+                            }
+                    ]
+            }
+    },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #EFF6FF; /* Level 0 Background */
+        }
+        .card-shadow {
+            box-shadow: 0px 4px 12px rgba(30, 64, 175, 0.15); /* Soft Azul Royal shadow */
+        }
+    </style>
+</head>
+<body class="font-body-md text-on-background min-h-screen flex flex-col antialiased">
+<!-- TopNavBar (Simplified for Public View) -->
+<header class="sticky top-0 z-50 flex justify-between items-center w-full px-4 md:px-margin-desktop max-w-7xl mx-auto py-4 bg-surface dark:bg-background shadow-[0px_4px_12px_rgba(0,40,142,0.15)] h-20 transition-all duration-300">
+<div class="flex items-center gap-sm">
+<span class="font-headline-md text-headline-md font-bold text-secondary dark:text-secondary-fixed-dim">Quero Doar</span>
+</div>
+<!-- Simplified Navigation for Public -->
+<nav class="hidden md:flex items-center gap-md">
+<a class="text-primary dark:text-primary-fixed-dim border-b-2 border-primary dark:border-primary-fixed-dim pb-1 font-bold transition-all" href="#">Painel de Necessidades</a>
+<a class="text-on-surface-variant dark:text-outline-variant font-medium hover:text-primary dark:hover:text-primary-fixed transition-colors" href="#">Como Funciona</a>
+</nav>
+<div class="flex items-center gap-sm">
+<button class="hidden md:flex items-center justify-center h-12 px-6 rounded-lg bg-surface border border-outline-variant text-primary font-label-md text-label-md hover:bg-surface-container-low transition-colors">
+                Entrar
+            </button>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-grow flex flex-col items-center w-full px-4 md:px-margin-desktop max-w-7xl mx-auto py-lg md:py-xl gap-lg">
+<!-- Hero Section -->
+<section class="w-full text-center max-w-3xl flex flex-col gap-sm">
+<h1 class="font-headline-xl text-headline-xl md:font-headline-xl text-primary">Necessidades Urgentes</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant">Acompanhe em tempo real o que as comunidades de Quixadá mais precisam hoje. Sua doação faz a diferença.</p>
+</section>
+<!-- Needs Grid -->
+<section class="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter md:gap-md">
+<!-- Card 1 -->
+<article class="bg-surface rounded-xl p-margin-mobile flex flex-col gap-sm card-shadow transition-transform hover:-translate-y-1">
+<div class="flex justify-between items-start">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Alimentos</span>
+<h3 class="font-headline-md text-headline-md text-on-surface mt-xs">Arroz Branco</h3>
+</div>
+<span class="inline-flex items-center gap-xs px-2 py-1 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined" style="font-size: 16px;">warning</span>
+                        Urgente
+                    </span>
+</div>
+<div class="flex items-center gap-xs mt-auto py-sm">
+<span class="material-symbols-outlined text-outline">scale</span>
+<span class="font-body-md text-body-md text-on-surface">Meta: 50kg</span>
+</div>
+<div class="w-full bg-surface-variant rounded-full h-2 mb-sm">
+<div class="bg-primary h-2 rounded-full" style="width: 20%"></div>
+</div>
+<button class="w-full h-12 bg-secondary-container hover:bg-secondary text-on-secondary-container font-label-md text-label-md font-bold rounded-lg transition-colors flex items-center justify-center gap-sm mt-xs">
+                    Quero Ajudar
+                    <span class="material-symbols-outlined">volunteer_activism</span>
+</button>
+</article>
+<!-- Card 2 -->
+<article class="bg-surface rounded-xl p-margin-mobile flex flex-col gap-sm card-shadow transition-transform hover:-translate-y-1">
+<div class="flex justify-between items-start">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Higiene Pessoal</span>
+<h3 class="font-headline-md text-headline-md text-on-surface mt-xs">Fraldas Infantis</h3>
+</div>
+<span class="inline-flex items-center gap-xs px-2 py-1 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined" style="font-size: 16px;">warning</span>
+                        Urgente
+                    </span>
+</div>
+<div class="flex items-center gap-xs mt-auto py-sm">
+<span class="material-symbols-outlined text-outline">inventory_2</span>
+<span class="font-body-md text-body-md text-on-surface">Meta: 100 pacotes</span>
+</div>
+<div class="w-full bg-surface-variant rounded-full h-2 mb-sm">
+<div class="bg-primary h-2 rounded-full" style="width: 45%"></div>
+</div>
+<button class="w-full h-12 bg-secondary-container hover:bg-secondary text-on-secondary-container font-label-md text-label-md font-bold rounded-lg transition-colors flex items-center justify-center gap-sm mt-xs">
+                    Quero Ajudar
+                    <span class="material-symbols-outlined">volunteer_activism</span>
+</button>
+</article>
+<!-- Card 3 -->
+<article class="bg-surface rounded-xl p-margin-mobile flex flex-col gap-sm card-shadow transition-transform hover:-translate-y-1">
+<div class="flex justify-between items-start">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Alimentos</span>
+<h3 class="font-headline-md text-headline-md text-on-surface mt-xs">Leite em Pó</h3>
+</div>
+<span class="inline-flex items-center gap-xs px-2 py-1 rounded-full bg-surface-container-high text-on-surface font-label-sm text-label-sm">
+<span class="material-symbols-outlined" style="font-size: 16px;">sync</span>
+                        Contínuo
+                    </span>
+</div>
+<div class="flex items-center gap-xs mt-auto py-sm">
+<span class="material-symbols-outlined text-outline">scale</span>
+<span class="font-body-md text-body-md text-on-surface">Meta: 30 latas</span>
+</div>
+<div class="w-full bg-surface-variant rounded-full h-2 mb-sm">
+<div class="bg-primary h-2 rounded-full" style="width: 80%"></div>
+</div>
+<button class="w-full h-12 bg-surface hover:bg-surface-container-low border border-outline-variant text-primary font-label-md text-label-md font-bold rounded-lg transition-colors flex items-center justify-center gap-sm mt-xs">
+                    Agendar Coleta
+                    <span class="material-symbols-outlined">calendar_month</span>
+</button>
+</article>
+<!-- Card 4 -->
+<article class="bg-surface rounded-xl p-margin-mobile flex flex-col gap-sm card-shadow transition-transform hover:-translate-y-1">
+<div class="flex justify-between items-start">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Limpeza</span>
+<h3 class="font-headline-md text-headline-md text-on-surface mt-xs">Água Sanitária</h3>
+</div>
+<span class="inline-flex items-center gap-xs px-2 py-1 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined" style="font-size: 16px;">warning</span>
+                        Urgente
+                    </span>
+</div>
+<div class="flex items-center gap-xs mt-auto py-sm">
+<span class="material-symbols-outlined text-outline">water_drop</span>
+<span class="font-body-md text-body-md text-on-surface">Meta: 20 Litros</span>
+</div>
+<div class="w-full bg-surface-variant rounded-full h-2 mb-sm">
+<div class="bg-primary h-2 rounded-full" style="width: 10%"></div>
+</div>
+<button class="w-full h-12 bg-secondary-container hover:bg-secondary text-on-secondary-container font-label-md text-label-md font-bold rounded-lg transition-colors flex items-center justify-center gap-sm mt-xs">
+                    Quero Ajudar
+                    <span class="material-symbols-outlined">volunteer_activism</span>
+</button>
+</article>
+</section>
+</main>
+<!-- BottomNavBar (Only visible on mobile, per rules) -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-safe pt-2 md:hidden bg-surface dark:bg-surface-dim shadow-[0px_-4px_12px_rgba(0,0,0,0.05)] rounded-t-xl h-20">
+<button class="flex flex-col items-center justify-center bg-primary-container dark:bg-primary-fixed-dim text-on-primary-container dark:text-on-primary-fixed rounded-full px-6 py-1 transition-transform duration-200 scale-90">
+<span class="material-symbols-outlined">view_quilt</span>
+<span class="font-label-sm text-label-sm-mobile mt-xs">Mural</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-outline-variant py-1">
+<span class="material-symbols-outlined">calendar_month</span>
+<span class="font-label-sm text-label-sm-mobile mt-xs">Agenda</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-outline-variant py-1">
+<span class="material-symbols-outlined">history</span>
+<span class="font-label-sm text-label-sm-mobile mt-xs">Histórico</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-outline-variant py-1">
+<span class="material-symbols-outlined">person</span>
+<span class="font-label-sm text-label-sm-mobile mt-xs">Perfil</span>
+</button>
+</nav>
+</body></html>
