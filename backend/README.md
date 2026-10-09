@@ -49,11 +49,11 @@ O fluxo das funcionalidades é **rota → controller → service → repository 
 
 ## Prisma e build
 
-O schema inicial define apenas o provedor PostgreSQL. Adicione os modelos em `prisma/schema.prisma` e crie a primeira migration com:
+O schema contém `Usuario` e `Endereco`. Para aplicar as migrations versionadas em um banco existente:
 
 ```bash
-pnpm db:migrate --name init
+pnpm db:deploy
 pnpm db:generate
 ```
 
-Depois, use `pnpm db:deploy` para aplicar migrations existentes em outros ambientes. `pnpm build` gera o Prisma Client e compila o TypeScript; `pnpm start` executa o código compilado. No Docker, as migrations são aplicadas na inicialização da API.
+Para novas alterações no schema, crie outra migration com `pnpm db:migrate --name nome_da_alteracao`. `pnpm build` gera o Prisma Client e compila o TypeScript; `pnpm start` executa o código compilado. No Docker, as migrations são aplicadas na inicialização da API. Os critérios de aceite da entidade estão em [`docs/criterios-de-aceite-usuario.md`](../docs/criterios-de-aceite-usuario.md).
