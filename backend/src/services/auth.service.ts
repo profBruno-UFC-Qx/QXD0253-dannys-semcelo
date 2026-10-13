@@ -38,7 +38,7 @@ type LoginDependencies = {
     deactivatedAt: Date | null
   } | null>
   comparePassword: (password: string, passwordHash: string) => Promise<boolean>
-  signToken: (id: string) => string
+  signToken: (id: string, role: UserRole) => string
 }
 
 type RegistrationDependencies = {
@@ -51,6 +51,14 @@ type RegistrationDependencies = {
     createdAt: Date
   }>
   hashPassword: (password: string) => Promise<string>
+}
+
+export function createAuthToken(id: string, role: UserRole): string {
+  return jwt.sign(
+    { id, papel: role },
+    env.jwtSecret,
+    { subject: id, algorithm: 'HS256', expiresIn: '15m' },
+  )
 }
 
 const defaultLoginDependencies: LoginDependencies = {
@@ -66,7 +74,7 @@ const defaultLoginDependencies: LoginDependencies = {
     }
   },
   comparePassword: bcrypt.compare,
-  signToken: (id) => jwt.sign({}, env.jwtSecret, { subject: id, algorithm: 'HS256', expiresIn: '15m' }),
+  signToken: createAuthToken,
 }
 
 const defaultDependencies: RegistrationDependencies = {
@@ -97,7 +105,7 @@ export async function login(
 
   const role: UserRole = user.role
   return {
-    token: dependencies.signToken(user.id),
+    token: dependencies.signToken(user.id, role),
     user: { id: user.id, name: user.name, email: user.email, role },
   }
 }

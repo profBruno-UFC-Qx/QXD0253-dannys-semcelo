@@ -38,7 +38,20 @@ Defina `JWT_SECRET` como um segredo aleatório de pelo menos 32 bytes antes de i
 - `POST /auth/login`: recebe `{"email":"...","senha":"..."}` e retorna um token Bearer com validade de 15 minutos.
 - `GET /auth/me`: exige `Authorization: Bearer <token>` e retorna o identificador e papel atuais do usuário.
 
-O middleware de autenticação valida assinatura HS256 e expiração e confere no banco se o usuário continua ativo, usando o papel atual cadastrado. Ausência ou invalidade do token resulta em `401`; papel sem permissão resulta em `403`. Para rotas de domínio, encadeie `authenticateToken` antes de `authorizeRoles('ADMINISTRADOR')` (ou dos papéis permitidos). A política definida em `PROPOSTA.md` é: doadores gerenciam somente os próprios agendamentos; voluntários e administradores visualizam/atualizam agendamentos e movimentam estoque; somente administradores gerenciam campanhas. As rotas de domínio ainda serão implementadas e deverão acrescentar a validação de propriedade dos recursos.
+O login permite até cinco falhas (`401`) por endereço IP a cada 15 minutos; ao exceder o limite, responde `429` com cabeçalhos `RateLimit`. Respostas bem-sucedidas e erros de validação não consomem tentativas. O contador padrão é mantido em memória por processo e reinicia junto com a API; use um armazenamento compartilhado antes de executar múltiplas réplicas. Em implantação atrás de proxy, configure o proxy confiável explicitamente antes de depender do IP encaminhado; a API não confia em `X-Forwarded-For` por padrão.
+
+O JWT inclui `sub`, `id` e `papel`; `id` e `sub` devem corresponder. O middleware valida assinatura HS256 e expiração e confere no banco se o usuário continua ativo e se o papel não mudou desde a emissão do token. Ausência ou invalidade do token resulta em `401`; papel sem permissão resulta em `403`. Para rotas de domínio, encadeie `authenticateToken` antes de `authorizeRoles('ADMINISTRADOR')` (ou dos papéis permitidos). A política definida em `PROPOSTA.md` é: doadores gerenciam somente os próprios agendamentos; voluntários e administradores visualizam/atualizam agendamentos e movimentam estoque; somente administradores gerenciam campanhas. As rotas de domínio ainda serão implementadas e deverão acrescentar a validação de propriedade dos recursos.
+
+Os critérios e os casos de teste da história de login estão em [`docs/criterios-de-aceite-login.md`](../docs/criterios-de-aceite-login.md).
+
+Para executar o teste HTTP de integração do login, configure `TEST_DATABASE_URL` para um banco PostgreSQL descartável cujo nome termine em `_test` ou `-test`, aplique as migrations nesse banco e rode:
+
+```bash
+DATABASE_URL="$TEST_DATABASE_URL" pnpm db:deploy
+pnpm test:integration
+```
+
+O teste cria um usuário com e-mail aleatório pelo endpoint de cadastro, verifica login e JWT pela rota HTTP, exercita credenciais incorretas e o limite de tentativas e remove o usuário criado. O teste não executa sem `TEST_DATABASE_URL` e rejeita bancos cujo nome não tenha sufixo de teste.
 
 ## Estrutura em camadas
 

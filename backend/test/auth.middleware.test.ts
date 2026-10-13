@@ -49,7 +49,11 @@ test('rejects absent, malformed, invalid, and expired bearer tokens', async () =
     secret,
     findActiveUser: async () => ({ id: 'user-1', role: 'DOADOR' }),
   })
-  const expiredToken = jwt.sign({}, secret, { subject: 'user-1', algorithm: 'HS256', expiresIn: -1 })
+  const expiredToken = jwt.sign(
+    { id: 'user-1', papel: 'DOADOR' },
+    secret,
+    { subject: 'user-1', algorithm: 'HS256', expiresIn: -1 },
+  )
 
   for (const header of [undefined, 'Basic abc', 'Bearer malformed', `Bearer ${expiredToken}`]) {
     const result = await runMiddleware(middleware, header)
@@ -59,7 +63,11 @@ test('rejects absent, malformed, invalid, and expired bearer tokens', async () =
 })
 
 test('validates the active account and attaches its current role', async () => {
-  const token = jwt.sign({}, secret, { subject: 'user-1', algorithm: 'HS256', expiresIn: '1m' })
+  const token = jwt.sign(
+    { id: 'user-1', papel: 'VOLUNTARIO' },
+    secret,
+    { subject: 'user-1', algorithm: 'HS256', expiresIn: '1m' },
+  )
   let lookedUpId: string | undefined
   const middleware = createAuthenticationMiddleware({
     secret,
@@ -76,7 +84,11 @@ test('validates the active account and attaches its current role', async () => {
 })
 
 test('rejects nonexistent or invalid-role accounts after token verification', async () => {
-  const token = jwt.sign({}, secret, { subject: 'user-1', algorithm: 'HS256', expiresIn: '1m' })
+  const token = jwt.sign(
+    { id: 'user-1', papel: 'DOADOR' },
+    secret,
+    { subject: 'user-1', algorithm: 'HS256', expiresIn: '1m' },
+  )
   const forMissingUser = createAuthenticationMiddleware({
     secret,
     findActiveUser: async () => null,
@@ -85,9 +97,14 @@ test('rejects nonexistent or invalid-role accounts after token verification', as
     secret,
     findActiveUser: async (id) => ({ id, role: 'INVALIDO' }),
   })
+  const forStaleRole = createAuthenticationMiddleware({
+    secret,
+    findActiveUser: async (id) => ({ id, role: 'ADMINISTRADOR' }),
+  })
 
   assert.equal((await runMiddleware(forMissingUser, `Bearer ${token}`)).status, 401)
   assert.equal((await runMiddleware(forInvalidRole, `Bearer ${token}`)).status, 401)
+  assert.equal((await runMiddleware(forStaleRole, `Bearer ${token}`)).status, 401)
 })
 
 test('allows only the configured roles', async () => {
