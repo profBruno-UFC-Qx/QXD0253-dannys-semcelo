@@ -13,12 +13,14 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test": "node --import tsx --test-reporter=tap test/auth.controller.test.ts && node --import tsx --test-reporter=tap test/auth.service.test.ts"
   },
   "packageManager": "pnpm@12.8.1",
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
+    "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.4",
     "express": "^5.2.1",
     "pg": "^8.23.0"

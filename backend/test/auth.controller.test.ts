@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Request, Response } from 'express'
+
+process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
+
+const [{ createDonorRegistrationHandler }, { EmailAlreadyRegisteredError }] = await Promise.all([
+  import('../src/controllers/auth.controller.js'),
+  import('../src/services/auth.service.js'),
+])
+
+async function callHandler(handler: ReturnType<typeof createDonorRegistrationHandler>, body: unknown) {
+  const result: { status?: number; body?: unknown } = {}
+  const response = {
+    status(status: number) {
+      result.status = status
+      return this
+    },
+    json(value: unknown) {
+      result.body = value
+      return this
+    },
+  }
+
+  await handler({ body } as Request, response as unknown as Response, () => undefined)
+  return result
+}
+
+test('returns HTTP 400 and skips the service for invalid input', async () => {
+  let serviceCalled = false
+  const handler = createDonorRegistrationHandler(async () => {
+    serviceCalled = true
+    throw new Error('não deveria chamar')
+  })
+
+  const response = await callHandler(handler, { nome: '', email: 'ruim', senha: '123' })
+  assert.equal(response.status, 400)
+  assert.equal(serviceCalled, false)
+})
+
+test('returns HTTP 201 with public user data and a normalized email', async () => {
+  let receivedData: unknown
+  const handler = createDonorRegistrationHandler(async (data) => {
+    receivedData = data
+    return {
+      id: 'user-1',
+      name: data.name,
+      email: data.email,
+      role: 'DOADOR',
+      createdAt: new Date('2026-01-01T12:00:00Z'),
+    }
+  })
+
+  const response = await callHandler(handler, {
+    nome: ' Ana Silva ',
+    email: ' ANA@EXAMPLE.COM ',
+    senha: 'senha-forte-123',
+  })
+  assert.equal(response.status, 201)
+  assert.deepEqual(receivedData, {
+    name: 'Ana Silva',
+    email: 'ana@example.com',
+    password: 'senha-forte-123',
+  })
+  assert.equal(JSON.stringify(response.body).includes('senhaHash'), false)
+})
+
+test('returns HTTP 409 with a clear message for an existing email', async () => {
+  const handler = createDonorRegistrationHandler(async () => {
+    throw new EmailAlreadyRegisteredError()
+  })
+
+  const response = await callHandler(handler, {
+    nome: 'Ana Silva',
+    email: 'ana@example.com',
+    senha: 'senha-forte-123',
+  })
+  assert.equal(response.status, 409)
+  assert.deepEqual(response.body, { erro: 'Este e-mail já está cadastrado.' })
+})
+
+test('returns a generic error for unexpected failures', async () => {
+  const handler = createDonorRegistrationHandler(async () => {
+    throw new Error('detalhes internos')
+  })
+
+  const response = await callHandler(handler, {
+    nome: 'Ana Silva',
+    email: 'ana@example.com',
+    senha: 'senha-forte-123',
+  })
+  assert.equal(response.status, 500)
+  assert.deepEqual(response.body, { erro: 'Não foi possível concluir o cadastro.' })
+})
