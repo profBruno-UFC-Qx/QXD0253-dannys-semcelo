@@ -14,7 +14,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "test": "node --import tsx --test-reporter=tap test/auth.controller.test.ts && node --import tsx --test-reporter=tap test/auth.service.test.ts"
+    "test": "node --import tsx --test --test-reporter=tap test/*.test.ts"
   },
   "packageManager": "pnpm@12.8.1",
   "dependencies": {
@@ -23,10 +23,12 @@
     "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.4",
     "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.20.4",
     "@types/pg": "^8.23.1",
     "prisma": "^7.10.0",

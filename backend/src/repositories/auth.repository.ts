@@ -8,6 +8,29 @@ export async function findUserByEmail(email: string): Promise<boolean> {
   return existingUser !== null
 }
 
+export async function findUserCredentialsByEmail(email: string) {
+  return prisma.usuario.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      nome: true,
+      email: true,
+      senhaHash: true,
+      papel: true,
+      desativadoEm: true,
+    },
+  })
+}
+
+export async function findActiveUserById(id: string) {
+  const user = await prisma.usuario.findFirst({
+    where: { id, desativadoEm: null },
+    select: { id: true, papel: true },
+  })
+
+  return user ? { id: user.id, role: user.papel } : null
+}
+
 export async function createDonor(data: {
   name: string
   email: string

@@ -26,6 +26,7 @@ services:
       NODE_ENV: production
       PORT: 3000
       DATABASE_URL: postgresql://${POSTGRES_USER:-ong}:${POSTGRES_PASSWORD:-ong_dev_password}@db:5432/${POSTGRES_DB:-ong}
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET com pelo menos 32 bytes}
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -1,5 +1,12 @@
 import bcrypt from 'bcryptjs'
-import { createDonor, findUserByEmail } from '../repositories/auth.repository.js'
+import jwt from 'jsonwebtoken'
+import { env } from '../config/env.js'
+import {
+  createDonor,
+  findUserByEmail,
+  findUserCredentialsByEmail,
+} from '../repositories/auth.repository.js'
+import { isUserRole, type UserRole } from '../types/auth.js'
 
 export class EmailAlreadyRegisteredError extends Error {
   constructor() {
@@ -8,10 +15,30 @@ export class EmailAlreadyRegisteredError extends Error {
   }
 }
 
+export class InvalidCredentialsError extends Error {
+  constructor() {
+    super('E-mail ou senha inválidos.')
+    this.name = 'InvalidCredentialsError'
+  }
+}
+
 type NewDonor = {
   name: string
   email: string
   password: string
+}
+
+type LoginDependencies = {
+  findCredentials: (email: string) => Promise<{
+    id: string
+    name: string
+    email: string
+    passwordHash: string
+    role: string
+    deactivatedAt: Date | null
+  } | null>
+  comparePassword: (password: string, passwordHash: string) => Promise<boolean>
+  signToken: (id: string) => string
 }
 
 type RegistrationDependencies = {
@@ -26,6 +53,22 @@ type RegistrationDependencies = {
   hashPassword: (password: string) => Promise<string>
 }
 
+const defaultLoginDependencies: LoginDependencies = {
+  findCredentials: async (email) => {
+    const user = await findUserCredentialsByEmail(email)
+    return user && {
+      id: user.id,
+      name: user.nome,
+      email: user.email,
+      passwordHash: user.senhaHash,
+      role: user.papel,
+      deactivatedAt: user.desativadoEm,
+    }
+  },
+  comparePassword: bcrypt.compare,
+  signToken: (id) => jwt.sign({}, env.jwtSecret, { subject: id, algorithm: 'HS256', expiresIn: '15m' }),
+}
+
 const defaultDependencies: RegistrationDependencies = {
   findByEmail: findUserByEmail,
   create: createDonor,
@@ -34,6 +77,29 @@ const defaultDependencies: RegistrationDependencies = {
 
 function isUniqueConstraintViolation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
+}
+
+export async function login(
+  emailInput: string,
+  password: string,
+  dependencies: LoginDependencies = defaultLoginDependencies,
+) {
+  const email = emailInput.trim().toLowerCase()
+  const user = await dependencies.findCredentials(email)
+  if (
+    !user
+    || user.deactivatedAt
+    || !isUserRole(user.role)
+    || !await dependencies.comparePassword(password, user.passwordHash)
+  ) {
+    throw new InvalidCredentialsError()
+  }
+
+  const role: UserRole = user.role
+  return {
+    token: dependencies.signToken(user.id),
+    user: { id: user.id, name: user.name, email: user.email, role },
+  }
 }
 
 export async function registerDonor(

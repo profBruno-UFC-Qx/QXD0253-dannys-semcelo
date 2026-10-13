@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import bcrypt from 'bcryptjs'
+process.env.JWT_SECRET ??= 'test-secret-at-least-32-bytes-long!!'
 
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
 
-const { EmailAlreadyRegisteredError, registerDonor } = await import('../src/services/auth.service.js')
+const { EmailAlreadyRegisteredError, InvalidCredentialsError, login, registerDonor } = await import('../src/services/auth.service.js')
 
 const registration = { name: ' Ana Silva ', email: ' ANA@EXAMPLE.COM ', password: 'senha-forte-123' }
 
@@ -73,5 +74,70 @@ test('maps a database uniqueness conflict to an email conflict error', async () 
     }),
     (error: unknown) => error instanceof EmailAlreadyRegisteredError
       && error.message === 'Este e-mail já está cadastrado.',
+  )
+})
+
+test('authenticates active users and issues a token without exposing the password hash', async () => {
+  let signedSubject: string | undefined
+  const result = await login(' ANA@EXAMPLE.COM ', 'correct-password', {
+    findCredentials: async (email) => {
+      assert.equal(email, 'ana@example.com')
+      return {
+        id: 'user-1',
+        name: 'Ana Silva',
+        email,
+        passwordHash: 'bcrypt-hash',
+        role: 'DOADOR',
+        deactivatedAt: null,
+      }
+    },
+    comparePassword: async (password, hash) => password === 'correct-password' && hash === 'bcrypt-hash',
+    signToken: (id) => {
+      signedSubject = id
+      return 'signed-token'
+    },
+  })
+
+  assert.equal(result.token, 'signed-token')
+  assert.equal(signedSubject, 'user-1')
+  assert.deepEqual(result.user, {
+    id: 'user-1',
+    name: 'Ana Silva',
+    email: 'ana@example.com',
+    role: 'DOADOR',
+  })
+})
+
+test('rejects invalid credentials, unknown roles, and deactivated accounts', async () => {
+  const base = {
+    id: 'user-1',
+    name: 'Ana Silva',
+    email: 'ana@example.com',
+    passwordHash: 'bcrypt-hash',
+    role: 'DOADOR',
+    deactivatedAt: null as Date | null,
+  }
+  const dependencies = {
+    findCredentials: async () => base,
+    comparePassword: async () => false,
+    signToken: () => 'must-not-be-issued',
+  }
+
+  await assert.rejects(login(base.email, 'wrong', dependencies), InvalidCredentialsError)
+  await assert.rejects(
+    login(base.email, 'password', {
+      ...dependencies,
+      comparePassword: async () => true,
+      findCredentials: async () => ({ ...base, role: 'INVALIDO' }),
+    }),
+    InvalidCredentialsError,
+  )
+  await assert.rejects(
+    login(base.email, 'password', {
+      ...dependencies,
+      comparePassword: async () => true,
+      findCredentials: async () => ({ ...base, deactivatedAt: new Date() }),
+    }),
+    InvalidCredentialsError,
   )
 })

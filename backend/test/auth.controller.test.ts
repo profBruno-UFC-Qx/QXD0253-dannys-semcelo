@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Request, Response } from 'express'
+process.env.JWT_SECRET ??= 'test-secret-at-least-32-bytes-long!!'
 
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
 
-const [{ createDonorRegistrationHandler }, { EmailAlreadyRegisteredError }] = await Promise.all([
+const [{ createDonorRegistrationHandler, createLoginHandler }, { EmailAlreadyRegisteredError, InvalidCredentialsError }] = await Promise.all([
   import('../src/controllers/auth.controller.js'),
   import('../src/services/auth.service.js'),
 ])
@@ -91,4 +92,35 @@ test('returns a generic error for unexpected failures', async () => {
   })
   assert.equal(response.status, 500)
   assert.deepEqual(response.body, { erro: 'Não foi possível concluir o cadastro.' })
+})
+
+test('returns a token and public identity after successful login', async () => {
+  const handler = createLoginHandler(async (email) => ({
+    token: 'signed-token',
+    user: { id: 'user-1', name: 'Ana Silva', email, role: 'DOADOR' },
+  }))
+
+  const response = await callHandler(handler, {
+    email: 'ana@example.com',
+    senha: 'correct-password',
+  })
+  assert.equal(response.status, 200)
+  assert.deepEqual(response.body, {
+    token: 'signed-token',
+    usuario: {
+      id: 'user-1',
+      nome: 'Ana Silva',
+      email: 'ana@example.com',
+      papel: 'DOADOR',
+    },
+  })
+})
+
+test('returns HTTP 401 for invalid login credentials', async () => {
+  const handler = createLoginHandler(async () => {
+    throw new InvalidCredentialsError()
+  })
+
+  const response = await callHandler(handler, { email: 'ana@example.com', senha: 'wrong' })
+  assert.equal(response.status, 401)
 })

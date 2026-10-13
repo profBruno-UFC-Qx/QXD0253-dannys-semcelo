@@ -30,6 +30,16 @@ docker compose down
 
 O banco usa um volume persistente. As credenciais de `compose.yaml` e `.env.example` são apenas para desenvolvimento local.
 
+## Autenticação e autorização
+
+Defina `JWT_SECRET` como um segredo aleatório de pelo menos 32 bytes antes de iniciar a API. Gere um valor local com `openssl rand -base64 32`; não use nem versione o segredo de exemplo.
+
+- `POST /auth/cadastro`: cadastro público de doador.
+- `POST /auth/login`: recebe `{"email":"...","senha":"..."}` e retorna um token Bearer com validade de 15 minutos.
+- `GET /auth/me`: exige `Authorization: Bearer <token>` e retorna o identificador e papel atuais do usuário.
+
+O middleware de autenticação valida assinatura HS256 e expiração e confere no banco se o usuário continua ativo, usando o papel atual cadastrado. Ausência ou invalidade do token resulta em `401`; papel sem permissão resulta em `403`. Para rotas de domínio, encadeie `authenticateToken` antes de `authorizeRoles('ADMINISTRADOR')` (ou dos papéis permitidos). A política definida em `PROPOSTA.md` é: doadores gerenciam somente os próprios agendamentos; voluntários e administradores visualizam/atualizam agendamentos e movimentam estoque; somente administradores gerenciam campanhas. As rotas de domínio ainda serão implementadas e deverão acrescentar a validação de propriedade dos recursos.
+
 ## Estrutura em camadas
 
 ```text

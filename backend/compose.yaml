@@ -20,6 +20,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET com pelo menos 32 bytes}
       DATABASE_URL: postgresql://ong:ong_dev_password@db:5432/ong
     ports:
       - "3000:3000"
