@@ -29,6 +29,8 @@ const accountEmail = ref('')
 const pendingEmail = ref<string | null>(null)
 const newEmail = ref('')
 const emailCurrentPassword = ref('')
+const emailDialogOpen = ref(false)
+const emailDialogError = ref('')
 const accountBusy = ref(false)
 const accountError = ref('')
 const accountSuccess = ref('')
@@ -116,8 +118,21 @@ async function saveAccountName() {
   }
 }
 
+function openEmailChangeDialog() {
+  emailDialogError.value = ''
+  newEmail.value = ''
+  emailCurrentPassword.value = ''
+  emailDialogOpen.value = true
+}
+
+function resetEmailChangeDialog() {
+  emailDialogError.value = ''
+  newEmail.value = ''
+  emailCurrentPassword.value = ''
+}
+
 async function submitEmailChange() {
-  accountError.value = ''
+  emailDialogError.value = ''
   accountSuccess.value = ''
   accountBusy.value = true
   try {
@@ -125,11 +140,10 @@ async function submitEmailChange() {
     const result = await requestEmailChange(auth.token, newEmail.value, emailCurrentPassword.value)
     accountEmail.value = result.email
     pendingEmail.value = result.pendingEmail
-    newEmail.value = ''
-    emailCurrentPassword.value = ''
     accountSuccess.value = `Enviamos um link de confirmação para ${result.pendingEmail}.`
+    emailDialogOpen.value = false
   } catch (error) {
-    accountError.value = error instanceof Error
+    emailDialogError.value = error instanceof Error
       ? error.message
       : 'Não foi possível solicitar a alteração do e-mail.'
   } finally {
@@ -244,35 +258,74 @@ onMounted(loadProfile)
             <q-separator class="q-my-lg" />
             <div class="email-change-fields">
               <q-input :model-value="accountEmail" outlined label="E-mail atual" readonly />
-              <q-input
-                v-model="newEmail"
-                outlined
-                label="Novo e-mail"
-                type="email"
-                autocomplete="email"
-                maxlength="255"
-                :disable="accountBusy"
-              />
-              <q-input
-                v-model="emailCurrentPassword"
-                outlined
-                label="Confirme sua senha atual"
-                type="password"
-                autocomplete="current-password"
-                :disable="accountBusy"
-              />
               <q-btn
                 class="account-action"
                 color="primary"
-                label="Enviar confirmação de e-mail"
-                icon="mark_email_read"
-                :loading="accountBusy"
+                label="Alterar e-mail"
+                icon="edit"
                 :disable="accountBusy"
-                @click="submitEmailChange"
+                @click="openEmailChangeDialog"
               />
             </div>
           </q-card-section>
         </q-card>
+
+        <q-dialog v-model="emailDialogOpen" :persistent="accountBusy" @hide="resetEmailChangeDialog">
+          <q-card class="email-change-dialog">
+            <q-card-section class="row items-center q-pb-none">
+              <div>
+                <h2>Alterar e-mail</h2>
+                <p>Enviaremos um link de confirmação para o novo endereço.</p>
+              </div>
+              <q-space />
+              <q-btn
+                v-close-popup
+                flat
+                round
+                dense
+                icon="close"
+                aria-label="Fechar janela de alteração de e-mail"
+                :disable="accountBusy"
+              />
+            </q-card-section>
+
+            <q-card-section>
+              <q-banner v-if="emailDialogError" rounded class="bg-red-1 text-negative q-mb-md" role="alert">
+                {{ emailDialogError }}
+              </q-banner>
+              <q-form class="email-dialog-form" @submit.prevent="submitEmailChange">
+                <q-input
+                  v-model="newEmail"
+                  outlined
+                  label="Novo e-mail"
+                  type="email"
+                  autocomplete="email"
+                  maxlength="255"
+                  :disable="accountBusy"
+                />
+                <q-input
+                  v-model="emailCurrentPassword"
+                  outlined
+                  label="Confirme sua senha atual"
+                  type="password"
+                  autocomplete="current-password"
+                  :disable="accountBusy"
+                />
+                <div class="email-dialog-actions">
+                  <q-btn v-close-popup flat no-caps label="Cancelar" :disable="accountBusy" />
+                  <q-btn
+                    color="primary"
+                    label="Enviar confirmação"
+                    icon="mark_email_read"
+                    type="submit"
+                    :loading="accountBusy"
+                    :disable="accountBusy"
+                  />
+                </div>
+              </q-form>
+            </q-card-section>
+          </q-card>
+        </q-dialog>
 
         <q-form class="profile-form" @submit.prevent="saveProfile">
         <q-card flat bordered class="profile-card">
@@ -536,9 +589,38 @@ onMounted(loadProfile)
 
 .email-change-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 0.75rem;
+}
+
+.email-change-dialog {
+  width: min(100%, 32rem);
+  border-radius: 1rem;
+}
+
+.email-change-dialog h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.email-change-dialog p {
+  margin: 0.25rem 0 0;
+  color: #444653;
+  line-height: 1.5;
+}
+
+.email-dialog-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.email-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
 }
 
 .account-action {
@@ -636,6 +718,10 @@ onMounted(loadProfile)
   .account-field,
   .email-change-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .email-dialog-actions > .q-btn {
+    flex: 1 1 auto;
   }
 
   .form-actions,
