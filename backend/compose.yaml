@@ -15,24 +15,38 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
-    build: .
+  migrate:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: backend-migrate
     environment:
       NODE_ENV: production
-      PORT: 3000
-      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET com pelo menos 32 bytes}
       DATABASE_URL: postgresql://ong:ong_dev_password@db:5432/ong
-    ports:
-      - "3000:3000"
     depends_on:
       db:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/db').then(response => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-      start_period: 30s
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: backend-dev
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET com pelo menos 32 bytes}
+      DATABASE_URL: postgresql://ong:ong_dev_password@db:5432/ong
+    command: pnpm dev
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - backend_node_modules:/app/node_modules
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   postgres_data:
+  backend_node_modules:

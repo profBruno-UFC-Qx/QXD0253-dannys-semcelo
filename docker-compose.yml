@@ -52,8 +52,6 @@ services:
       target: frontend-runtime
     image: dannys-web:${APP_VERSION:-local}
     init: true
-    ports:
-      - "${WEB_PORT:-8080}:8080"
     depends_on:
       - api
     restart: unless-stopped

@@ -6,7 +6,7 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_URL: postgresql://${POSTGRES_USER:-ong}:${POSTGRES_PASSWORD:-ong_dev_password}@db:5432/${POSTGRES_DB:-ong}
-    command: sh -c "pnpm db:generate && pnpm dev"
+    command: pnpm dev
     ports:
       - "${API_PORT:-3000}:3000"
     volumes:

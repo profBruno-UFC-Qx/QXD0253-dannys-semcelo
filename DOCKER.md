@@ -2,7 +2,8 @@
 
 ## Desenvolvimento
 
-Copie `.env.example` para `.env` e suba os serviços:
+Copie `.env.example` para `.env`, defina `JWT_SECRET` com pelo menos 32 bytes
+(por exemplo, gere um valor com `openssl rand -base64 32`) e suba os serviços:
 
 ```sh
 docker compose up --build

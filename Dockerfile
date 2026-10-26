@@ -3,7 +3,10 @@ ARG NODE_VERSION=24
 FROM node:${NODE_VERSION}-bookworm-slim AS node-base
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     NPM_CONFIG_UPDATE_NOTIFIER=false
-RUN corepack enable
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/* \
+    && corepack enable
 
 FROM node-base AS backend-deps
 WORKDIR /app
