@@ -14,8 +14,9 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
+    "admin:bootstrap": "node dist/scripts/bootstrap-admin.js",
     "test": "node --import tsx --test --test-reporter=tap test/*.test.ts",
-    "test:integration": "node --import tsx --test --test-reporter=tap test/auth.integration.test.ts"
+    "test:integration": "node --import tsx --test --test-reporter=tap test/auth.integration.test.ts test/campaign.integration.test.ts"
   },
   "packageManager": "pnpm@12.8.1",
   "dependencies": {

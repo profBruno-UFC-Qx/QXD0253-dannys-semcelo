@@ -1,6 +1,6 @@
 # Modelo relacional — Conecta Sertão
 
-Modelo lógico proposto a partir do diagrama de classes, do relatório, da proposta da disciplina e dos diagramas de sequência. Ainda não corresponde a tabelas implementadas: `backend/prisma/schema.prisma` contém apenas a configuração do PostgreSQL.
+Modelo lógico proposto a partir do diagrama de classes, do relatório, da proposta da disciplina e dos diagramas de sequência. O schema Prisma implementa atualmente usuário, endereço e a primeira versão de campanha; os demais modelos e relações descritos aqui continuam planejados.
 
 ```mermaid
 erDiagram

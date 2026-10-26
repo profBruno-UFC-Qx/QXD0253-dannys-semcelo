@@ -27,18 +27,37 @@ model Endereco {
 }
 
 model Usuario {
-  id                 String    @id @default(uuid()) @db.Uuid
-  nome               String    @db.VarChar(255)
-  email              String    @unique @db.VarChar(255)
-  senhaHash          String    @map("senha_hash") @db.VarChar(255)
-  telefone           String?   @db.VarChar(20)
-  papel              String    @db.VarChar(20)
-  notificacoesAtivas Boolean   @default(true) @map("notificacoes_ativas")
-  enderecoId         String?   @map("endereco_id") @db.Uuid
-  endereco           Endereco? @relation(fields: [enderecoId], references: [id], onDelete: SetNull)
-  criadoEm           DateTime  @default(now()) @map("criado_em") @db.Timestamp(3)
-  desativadoEm       DateTime? @map("desativado_em") @db.Timestamp(3)
+  id                     String     @id @default(uuid()) @db.Uuid
+  nome                   String     @db.VarChar(255)
+  email                  String     @unique @db.VarChar(255)
+  senhaHash              String     @map("senha_hash") @db.VarChar(255)
+  telefone               String?    @db.VarChar(20)
+  papel                  String     @db.VarChar(20)
+  notificacoesAtivas     Boolean    @default(true) @map("notificacoes_ativas")
+  enderecoId             String?    @map("endereco_id") @db.Uuid
+  endereco               Endereco?  @relation(fields: [enderecoId], references: [id], onDelete: SetNull)
+  campanhasAdministradas Campanha[] @relation("CampanhaAdministrador")
+  criadoEm               DateTime   @default(now()) @map("criado_em") @db.Timestamp(3)
+  desativadoEm           DateTime?  @map("desativado_em") @db.Timestamp(3)
 
   @@index([enderecoId])
   @@map("usuario")
+}
+
+model Campanha {
+  id                 String    @id @default(uuid()) @db.Uuid
+  administradorId    String    @map("administrador_id") @db.Uuid
+  administrador      Usuario   @relation("CampanhaAdministrador", fields: [administradorId], references: [id], onDelete: Restrict)
+  titulo             String    @db.VarChar(255)
+  descricao          String    @db.Text
+  fotoUrl            String?   @map("foto_url") @db.VarChar(2048)
+  inicioEm           DateTime  @map("inicio_em") @db.Date
+  encerraEm          DateTime? @map("encerra_em") @db.Date
+  status             String    @default("RASCUNHO") @db.VarChar(20)
+  motivoEncerramento String?   @map("motivo_encerramento") @db.Text
+  criadoEm           DateTime  @default(now()) @map("criado_em") @db.Timestamp(3)
+
+  @@index([status, inicioEm, encerraEm])
+  @@index([administradorId])
+  @@map("campanha")
 }

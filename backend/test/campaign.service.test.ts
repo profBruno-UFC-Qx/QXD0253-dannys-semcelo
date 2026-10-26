@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { CampaignRepository } from '../src/services/campaign.service.js'
+
+process.env.JWT_SECRET ??= 'test-secret-at-least-32-bytes-long!!'
+process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
+
+const {
+  CampaignNotFoundError,
+  CampaignValidationError,
+  createCampaign,
+  deleteCampaign,
+  getCampaign,
+  listCampaigns,
+  updateCampaign,
+} = await import('../src/services/campaign.service.js')
+
+const today = new Date('2026-10-26T00:00:00.000Z')
+const campaign = {
+  id: 'campaign-1',
+  title: 'Campanha de alimentos',
+  description: 'Arrecadação de alimentos.',
+  photoUrl: null,
+  startsAt: today,
+  endsAt: null,
+  status: 'RASCUNHO' as const,
+  createdAt: today,
+}
+
+function repository(overrides: Partial<CampaignRepository> = {}): CampaignRepository {
+  return {
+    createCampaign: async () => campaign,
+    deleteCampaign: async () => true,
+    findCampaignById: async () => campaign,
+    listCampaigns: async () => ({ campaigns: [campaign], total: 1 }),
+    updateCampaign: async () => campaign,
+    ...overrides,
+  }
+}
+
+test('creates a normalized draft attributed to the authenticated administrator', async () => {
+  let persisted: { administratorId: string; input: unknown } | undefined
+  const created = await createCampaign('admin-1', {
+    title: '  Campanha de alimentos  ',
+    description: '  Arrecadação de alimentos.  ',
+    startsAt: today,
+  }, repository({
+    createCampaign: async (administratorId, input) => {
+      persisted = { administratorId, input }
+      return { ...campaign, title: input.title, description: input.description }
+    },
+  }))
+
+  assert.equal(persisted?.administratorId, 'admin-1')
+  assert.deepEqual(persisted?.input, {
+    title: 'Campanha de alimentos',
+    description: 'Arrecadação de alimentos.',
+    startsAt: today,
+    photoUrl: null,
+    status: 'RASCUNHO',
+  })
+  assert.equal(created.status, 'RASCUNHO')
+})
+
+test('rejects invalid campaign fields and date ranges before persistence', async () => {
+  let called = false
+  const fakeRepository = repository({
+    createCampaign: async () => {
+      called = true
+      return campaign
+    },
+  })
+
+  await assert.rejects(createCampaign('admin-1', {
+    title: ' ',
+    description: 'Descrição',
+    startsAt: today,
+  }, fakeRepository), CampaignValidationError)
+  await assert.rejects(createCampaign('admin-1', {
+    title: 'Campanha',
+    description: 'Descrição',
+    startsAt: new Date('invalid'),
+  }, fakeRepository), CampaignValidationError)
+  await assert.rejects(createCampaign('admin-1', {
+    title: 'Campanha',
+    description: 'Descrição',
+    startsAt: today,
+    endsAt: new Date('2026-10-25T00:00:00.000Z'),
+  }, fakeRepository), CampaignValidationError)
+  assert.equal(called, false)
+})
+
+test('campaigns start as drafts and cannot reopen after closing', async () => {
+  let persisted = false
+  await assert.rejects(createCampaign('admin-1', {
+    title: 'Campanha',
+    description: 'Descrição',
+    startsAt: today,
+    status: 'ATIVA',
+  }, repository({
+    createCampaign: async () => {
+      persisted = true
+      return campaign
+    },
+  })), CampaignValidationError)
+  assert.equal(persisted, false)
+
+  await assert.rejects(updateCampaign('campaign-1', { status: 'ATIVA' }, repository({
+    findCampaignById: async () => ({ ...campaign, status: 'ENCERRADA' }),
+  })), CampaignValidationError)
+})
+
+test('public listing validates pagination and passes an active-only filter', async () => {
+  let criteria: unknown
+  await listCampaigns({ publicOnly: true, page: 2, limit: 10, today }, repository({
+    listCampaigns: async (options) => {
+      criteria = options
+      return { campaigns: [campaign], total: 1 }
+    },
+  }))
+  assert.deepEqual(criteria, { publicOnly: true, page: 2, limit: 10, today })
+
+  await assert.rejects(listCampaigns({ page: 1, limit: 101 }, repository()), CampaignValidationError)
+})
+
+test('public detail never returns a draft and missing campaigns return not found', async () => {
+  await assert.rejects(getCampaign('campaign-1', true, {
+    ...repository(),
+    findCampaignById: async () => campaign,
+  }), CampaignNotFoundError)
+
+  await assert.rejects(getCampaign('missing', false, {
+    ...repository(),
+    findCampaignById: async () => null,
+  }), CampaignNotFoundError)
+})
+
+test('updates require fields and deletion reports a missing campaign', async () => {
+  await assert.rejects(updateCampaign('campaign-1', {}, repository()), CampaignValidationError)
+  await assert.rejects(updateCampaign('missing', { title: 'Novo título' }, repository({
+    findCampaignById: async () => null,
+    updateCampaign: async () => null,
+  })), CampaignNotFoundError)
+  await assert.rejects(deleteCampaign('missing', repository({
+    deleteCampaign: async () => false,
+  })), CampaignNotFoundError)
+})

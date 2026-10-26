@@ -1,0 +1,41 @@
+import { Router } from 'express'
+import {
+  createAdminCampaignCreateHandler,
+  createAdminCampaignDeleteHandler,
+  createAdminCampaignListHandler,
+  createAdminCampaignUpdateHandler,
+  createPublicCampaignDetailHandler,
+  createPublicCampaignListHandler,
+} from '../controllers/campaign.controller.js'
+import { authenticateToken } from '../middleware/authentication.middleware.js'
+import { authorizeRoles } from '../middleware/role.middleware.js'
+
+export const campaignRouter = Router()
+
+campaignRouter.get('/campanhas', createPublicCampaignListHandler())
+campaignRouter.get('/campanhas/:id', createPublicCampaignDetailHandler())
+
+campaignRouter.get(
+  '/admin/campanhas',
+  authenticateToken,
+  authorizeRoles('ADMINISTRADOR'),
+  createAdminCampaignListHandler(),
+)
+campaignRouter.post(
+  '/admin/campanhas',
+  authenticateToken,
+  authorizeRoles('ADMINISTRADOR'),
+  createAdminCampaignCreateHandler(),
+)
+campaignRouter.patch(
+  '/admin/campanhas/:id',
+  authenticateToken,
+  authorizeRoles('ADMINISTRADOR'),
+  createAdminCampaignUpdateHandler(),
+)
+campaignRouter.delete(
+  '/admin/campanhas/:id',
+  authenticateToken,
+  authorizeRoles('ADMINISTRADOR'),
+  createAdminCampaignDeleteHandler(),
+)

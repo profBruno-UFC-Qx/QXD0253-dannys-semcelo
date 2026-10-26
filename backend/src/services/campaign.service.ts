@@ -1,0 +1,190 @@
+import {
+  createCampaign as persistCampaign,
+  deleteCampaign as removeCampaign,
+  findCampaignById,
+  listCampaigns as findCampaigns,
+  updateCampaign as persistCampaignUpdate,
+} from '../repositories/campaign.repository.js'
+import type { Campaign, CampaignInput } from '../types/campaign.js'
+import { isCampaignStatus } from '../types/campaign.js'
+
+export class CampaignValidationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'CampaignValidationError'
+  }
+}
+
+export class CampaignNotFoundError extends Error {
+  constructor() {
+    super('Campanha não encontrada.')
+    this.name = 'CampaignNotFoundError'
+  }
+}
+
+export type CampaignRepository = {
+  createCampaign: (administratorId: string, input: CampaignInput) => Promise<Campaign>
+  deleteCampaign: (id: string) => Promise<boolean>
+  findCampaignById: (id: string) => Promise<Campaign | null>
+  listCampaigns: (options: {
+    publicOnly: boolean
+    page: number
+    limit: number
+    today: Date
+  }) => Promise<{ campaigns: Campaign[]; total: number }>
+  updateCampaign: (id: string, input: Partial<CampaignInput>) => Promise<Campaign | null>
+}
+
+const defaultRepository: CampaignRepository = {
+  createCampaign: persistCampaign,
+  deleteCampaign: removeCampaign,
+  findCampaignById,
+  listCampaigns: findCampaigns,
+  updateCampaign: persistCampaignUpdate,
+}
+
+function validateCampaignInput(input: Partial<CampaignInput>, partial: boolean): void {
+  if (!partial || input.title !== undefined) {
+    if (typeof input.title !== 'string' || input.title.trim().length === 0 || input.title.trim().length > 255) {
+      throw new CampaignValidationError('Informe um título com até 255 caracteres.')
+    }
+  }
+
+  if (!partial || input.description !== undefined) {
+    if (typeof input.description !== 'string' || input.description.trim().length === 0) {
+      throw new CampaignValidationError('Informe a descrição da campanha.')
+    }
+  }
+
+  if (input.photoUrl !== undefined && input.photoUrl !== null) {
+    if (typeof input.photoUrl !== 'string' || input.photoUrl.length > 2048) {
+      throw new CampaignValidationError('Informe uma URL de imagem válida com até 2048 caracteres.')
+    }
+    try {
+      const url = new URL(input.photoUrl)
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+        throw new Error('Protocolo inválido')
+      }
+    } catch {
+      throw new CampaignValidationError('Informe uma URL de imagem HTTP ou HTTPS válida.')
+    }
+  }
+
+  if ((!partial || input.startsAt !== undefined) && !(input.startsAt instanceof Date && Number.isFinite(input.startsAt.getTime()))) {
+    throw new CampaignValidationError('Informe uma data de início válida.')
+  }
+  if (input.endsAt !== undefined && input.endsAt !== null && !(input.endsAt instanceof Date && Number.isFinite(input.endsAt.getTime()))) {
+    throw new CampaignValidationError('Informe uma data de encerramento válida.')
+  }
+
+  if (input.status !== undefined && !isCampaignStatus(input.status)) {
+    throw new CampaignValidationError('Informe um status de campanha válido.')
+  }
+
+  if (input.startsAt instanceof Date && input.endsAt instanceof Date && input.endsAt < input.startsAt) {
+    throw new CampaignValidationError('A data de encerramento deve ser igual ou posterior à data de início.')
+  }
+}
+
+function normalizeInput(input: CampaignInput): CampaignInput {
+  return {
+    ...input,
+    title: input.title.trim(),
+    description: input.description.trim(),
+    photoUrl: input.photoUrl?.trim() || null,
+    status: input.status ?? 'RASCUNHO',
+  }
+}
+
+export async function createCampaign(
+  administratorId: string,
+  input: CampaignInput,
+  repository: CampaignRepository = defaultRepository,
+): Promise<Campaign> {
+  validateCampaignInput(input, false)
+  if (input.status !== undefined && input.status !== 'RASCUNHO') {
+    throw new CampaignValidationError('Uma campanha deve ser criada como rascunho.')
+  }
+  const normalized = normalizeInput(input)
+  return repository.createCampaign(administratorId, normalized)
+}
+
+export async function listCampaigns(
+  options: { publicOnly?: boolean; page?: number; limit?: number; today?: Date } = {},
+  repository: CampaignRepository = defaultRepository,
+) {
+  const page = options.page ?? 1
+  const limit = options.limit ?? 20
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new CampaignValidationError('A paginação deve usar página positiva e limite entre 1 e 100.')
+  }
+
+  return repository.listCampaigns({
+    publicOnly: options.publicOnly ?? false,
+    page,
+    limit,
+    today: options.today ?? new Date(),
+  })
+}
+
+export async function getCampaign(
+  id: string,
+  publicOnly = false,
+  repository: CampaignRepository = defaultRepository,
+): Promise<Campaign> {
+  const campaign = await repository.findCampaignById(id)
+  const today = new Date()
+  today.setUTCHours(0, 0, 0, 0)
+  if (
+    !campaign
+    || (publicOnly && (
+      campaign.status !== 'ATIVA'
+      || campaign.startsAt > today
+      || (campaign.endsAt !== null && campaign.endsAt < today)
+    ))
+  ) {
+    throw new CampaignNotFoundError()
+  }
+  return campaign
+}
+
+export async function updateCampaign(
+  id: string,
+  input: Partial<CampaignInput>,
+  repository: CampaignRepository = defaultRepository,
+): Promise<Campaign> {
+  if (Object.keys(input).length === 0) {
+    throw new CampaignValidationError('Informe ao menos um campo para atualizar.')
+  }
+  const existing = await repository.findCampaignById(id)
+  if (!existing) {
+    throw new CampaignNotFoundError()
+  }
+  const merged = {
+    ...existing,
+    ...input,
+  }
+  validateCampaignInput(merged, false)
+  if (
+    input.status !== undefined
+    && input.status !== existing.status
+    && !(existing.status === 'RASCUNHO' && ['ATIVA', 'ENCERRADA'].includes(input.status))
+    && !(existing.status === 'ATIVA' && input.status === 'ENCERRADA')
+  ) {
+    throw new CampaignValidationError('A transição de status da campanha não é permitida.')
+  }
+  const campaign = await repository.updateCampaign(id, input)
+  if (!campaign) {
+    throw new CampaignNotFoundError()
+  }
+  return campaign
+}
+
+export async function deleteCampaign(
+  id: string,
+  repository: CampaignRepository = defaultRepository,
+): Promise<void> {
+  if (!await repository.deleteCampaign(id)) {
+    throw new CampaignNotFoundError()
+  }
+}

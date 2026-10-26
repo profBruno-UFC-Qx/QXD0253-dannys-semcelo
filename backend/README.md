@@ -14,6 +14,7 @@ cd backend
 cp .env.example .env
 pnpm install --frozen-lockfile
 docker compose up -d db
+pnpm db:deploy
 pnpm dev
 ```
 
@@ -37,21 +38,37 @@ Defina `JWT_SECRET` como um segredo aleatório de pelo menos 32 bytes antes de i
 - `POST /auth/cadastro`: cadastro público de doador.
 - `POST /auth/login`: recebe `{"email":"...","senha":"..."}` e retorna um token Bearer com validade de 15 minutos.
 - `GET /auth/me`: exige `Authorization: Bearer <token>` e retorna o identificador e papel atuais do usuário.
+- `GET /api/campanhas`: lista campanhas ativas e dentro do período, com paginação `page`/`limit`; `GET /api/campanhas/:id` retorna apenas campanhas públicas.
+- `/api/admin/campanhas`: lista, cria, atualiza e remove campanhas; todas as operações exigem token válido e papel `ADMINISTRADOR`. Novas campanhas começam como rascunho.
+
+O cadastro público nunca cria papel privilegiado. Depois de aplicar as migrations e compilar a API, provisione o primeiro administrador pelo comando local `pnpm admin:bootstrap`, fornecendo `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL` e `BOOTSTRAP_ADMIN_PASSWORD` por um gerenciador de segredos. O comando usa bcrypt, cria somente o primeiro administrador, falha se já houver um administrador ou se o e-mail pertencer a qualquer usuário e serializa execuções concorrentes com lock transacional no PostgreSQL. Não coloque a senha em scripts versionados, no histórico do shell ou em uma rota HTTP.
+
+No Compose, com as três variáveis já fornecidas ao ambiente do operador, execute o bootstrap no container da API:
+
+```bash
+docker compose exec \
+  -e BOOTSTRAP_ADMIN_NAME \
+  -e BOOTSTRAP_ADMIN_EMAIL \
+  -e BOOTSTRAP_ADMIN_PASSWORD \
+  api pnpm admin:bootstrap
+```
 
 O login permite até cinco falhas (`401`) por endereço IP a cada 15 minutos; ao exceder o limite, responde `429` com cabeçalhos `RateLimit`. Respostas bem-sucedidas e erros de validação não consomem tentativas. No Compose, a API confia em exatamente um salto de proxy, correspondente ao Nginx da aplicação, para identificar o cliente. Não exponha a porta da API diretamente à internet nem coloque outro proxy sem rever `trustedProxyHops` em `src/config/security.ts`: essa contagem precisa corresponder à topologia e somente a proxies controlados podem encaminhar o tráfego. O contador padrão é mantido em memória por processo e reinicia junto com a API; use um armazenamento compartilhado antes de executar múltiplas réplicas.
 
-O JWT inclui `sub`, `id`, `papel`, `iat` e `exp`; `id` e `sub` devem corresponder e a duração máxima aceita é de 15 minutos. O middleware valida assinatura HS256, claims e expiração e confere no banco se o usuário continua ativo e se o papel não mudou desde a emissão do token. A API limita payloads JSON a 16 KB e devolve erros genéricos sem stack trace. Ausência ou invalidade do token resulta em `401`; papel sem permissão resulta em `403`. Para rotas de domínio, encadeie `authenticateToken` antes de `authorizeRoles('ADMINISTRADOR')` (ou dos papéis permitidos). A política definida em `PROPOSTA.md` é: doadores gerenciam somente os próprios agendamentos; voluntários e administradores visualizam/atualizam agendamentos e movimentam estoque; somente administradores gerenciam campanhas. As rotas de domínio ainda serão implementadas e deverão acrescentar a validação de propriedade dos recursos.
+O JWT inclui `sub`, `id`, `papel`, `iat` e `exp`; `id` e `sub` devem corresponder e a duração máxima aceita é de 15 minutos. O middleware valida assinatura HS256, claims e expiração e confere no banco se o usuário continua ativo e se o papel não mudou desde a emissão do token. A API limita payloads JSON a 16 KB e devolve erros genéricos sem stack trace. Ausência ou invalidade do token resulta em `401`; papel sem permissão resulta em `403`. Para rotas de domínio, encadeie `authenticateToken` antes de `authorizeRoles` com os papéis permitidos. A política definida em `PROPOSTA.md` é: doadores gerenciam somente os próprios agendamentos; voluntários e administradores visualizam/atualizam agendamentos e movimentam estoque; somente administradores gerenciam campanhas. As rotas restantes ainda deverão aplicar essa política e a validação de propriedade dos recursos.
+
+O CRUD inicial de campanhas implementa a listagem pública e a administração por papel. A associação de itens e metas, necessária para progresso de arrecadação, ainda será implementada junto ao catálogo e às movimentações de estoque; o cadastro atual de campanha não representa esses dados.
 
 Os critérios e os casos de teste da história de login estão em [`docs/criterios-de-aceite-login.md`](../docs/criterios-de-aceite-login.md).
 
-Para executar o teste HTTP de integração do login, configure `TEST_DATABASE_URL` para um banco PostgreSQL descartável cujo nome termine em `_test` ou `-test`, aplique as migrations nesse banco e rode:
+Para executar os testes HTTP de integração de autenticação e campanhas, configure `TEST_DATABASE_URL` para um banco PostgreSQL descartável cujo nome termine em `_test` ou `-test`, aplique as migrations nesse banco e rode:
 
 ```bash
 DATABASE_URL="$TEST_DATABASE_URL" pnpm db:deploy
 pnpm test:integration
 ```
 
-O teste cria um usuário com e-mail aleatório pelo endpoint de cadastro, verifica login e JWT pela rota HTTP, exercita credenciais incorretas e o limite de tentativas e remove o usuário criado. O teste não executa sem `TEST_DATABASE_URL` e rejeita bancos cujo nome não tenha sufixo de teste.
+Os testes verificam login, JWT, tentativas inválidas, proteção por papel e CRUD de campanhas pela API; criam e removem os dados de teste. Eles não executam sem `TEST_DATABASE_URL` e rejeitam bancos cujo nome não tenha sufixo de teste.
 
 ## Estrutura em camadas
 

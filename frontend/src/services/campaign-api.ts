@@ -1,0 +1,142 @@
+import { campaignStatuses, type Campaign, type CampaignInput, type CampaignStatus } from '../types/campaign'
+
+export class CampaignApiError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'CampaignApiError'
+    this.status = status
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isCampaignStatus(value: unknown): value is CampaignStatus {
+  return typeof value === 'string' && campaignStatuses.some((status) => status === value)
+}
+
+function parseCampaign(value: unknown): Campaign | null {
+  if (!isRecord(value)) return null
+  if (
+    typeof value.id !== 'string'
+    || typeof value.titulo !== 'string'
+    || typeof value.descricao !== 'string'
+    || !(typeof value.fotoUrl === 'string' || value.fotoUrl === null)
+    || typeof value.inicioEm !== 'string'
+    || !(typeof value.encerraEm === 'string' || value.encerraEm === null)
+    || !isCampaignStatus(value.status)
+    || typeof value.criadoEm !== 'string'
+  ) {
+    return null
+  }
+
+  return {
+    id: value.id,
+    title: value.titulo,
+    description: value.descricao,
+    photoUrl: value.fotoUrl,
+    startsAt: value.inicioEm,
+    endsAt: value.encerraEm,
+    status: value.status,
+    createdAt: value.criadoEm,
+  }
+}
+
+async function readError(response: Response): Promise<CampaignApiError> {
+  try {
+    const body: unknown = await response.json()
+    if (isRecord(body) && typeof body.erro === 'string') {
+      return new CampaignApiError(body.erro, response.status)
+    }
+  } catch {
+    // Keep a safe fallback when the API response is not JSON.
+  }
+  return new CampaignApiError('Não foi possível concluir a operação da campanha.', response.status)
+}
+
+async function sendRequest(path: string, token?: string, init: RequestInit = {}): Promise<unknown> {
+  if (token !== undefined && token.length === 0) {
+    throw new Error('Sessão administrativa inválida.')
+  }
+  const requestInit = { ...init }
+  if (token !== undefined || init.headers !== undefined) {
+    const headers = { ...(init.headers as Record<string, string> | undefined) }
+    if (token !== undefined) headers.Authorization = `Bearer ${token}`
+    requestInit.headers = headers
+  }
+  const response = Object.keys(requestInit).length === 0
+    ? await fetch(path)
+    : await fetch(path, requestInit)
+  if (!response.ok) throw await readError(response)
+  if (response.status === 204) return null
+  try {
+    return await response.json()
+  } catch {
+    throw new Error('Resposta inválida da API de campanhas.')
+  }
+}
+
+function parseCampaignList(value: unknown): Campaign[] {
+  if (!isRecord(value) || !Array.isArray(value.campanhas)) {
+    throw new Error('Resposta inválida da API de campanhas.')
+  }
+  const campaigns = value.campanhas.map(parseCampaign)
+  if (campaigns.some((campaign) => campaign === null)) {
+    throw new Error('Resposta inválida da API de campanhas.')
+  }
+  return campaigns as Campaign[]
+}
+
+function toApiInput(input: Partial<CampaignInput>): Record<string, unknown> {
+  return {
+    ...(input.title !== undefined ? { titulo: input.title } : {}),
+    ...(input.description !== undefined ? { descricao: input.description } : {}),
+    ...(input.photoUrl !== undefined ? { fotoUrl: input.photoUrl } : {}),
+    ...(input.startsAt !== undefined ? { inicioEm: input.startsAt } : {}),
+    ...(input.endsAt !== undefined ? { encerraEm: input.endsAt } : {}),
+  }
+}
+
+function requireCampaign(value: unknown): Campaign {
+  if (!isRecord(value)) throw new Error('Resposta inválida da API de campanhas.')
+  const campaign = parseCampaign(value.campanha)
+  if (!campaign) throw new Error('Resposta inválida da API de campanhas.')
+  return campaign
+}
+
+export async function listPublicCampaigns(page = 1, limit = 20): Promise<Campaign[]> {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit) })
+  return parseCampaignList(await sendRequest(`/api/campanhas?${query.toString()}`))
+}
+
+export async function listAdminCampaigns(token: string): Promise<Campaign[]> {
+  const query = new URLSearchParams({ page: '1', limit: '100' })
+  return parseCampaignList(await sendRequest(`/api/admin/campanhas?${query.toString()}`, token))
+}
+
+export async function createCampaign(token: string, input: CampaignInput): Promise<Campaign> {
+  return requireCampaign(await sendRequest('/api/admin/campanhas', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(toApiInput(input)),
+  }))
+}
+
+export async function updateCampaign(
+  token: string,
+  id: string,
+  input: Partial<CampaignInput> & { status?: CampaignStatus },
+): Promise<Campaign> {
+  return requireCampaign(await sendRequest(`/api/admin/campanhas/${encodeURIComponent(id)}`, token, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...toApiInput(input), ...(input.status ? { status: input.status } : {}) }),
+  }))
+}
+
+export async function deleteCampaign(token: string, id: string): Promise<void> {
+  await sendRequest(`/api/admin/campanhas/${encodeURIComponent(id)}`, token, { method: 'DELETE' })
+}
