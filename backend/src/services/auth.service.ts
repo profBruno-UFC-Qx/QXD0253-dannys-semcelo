@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { env } from '../config/env.js'
+import { accessTokenLifetimeSeconds } from '../config/security.js'
 import {
   createDonor,
   findUserByEmail,
@@ -57,7 +58,7 @@ export function createAuthToken(id: string, role: UserRole): string {
   return jwt.sign(
     { id, papel: role },
     env.jwtSecret,
-    { subject: id, algorithm: 'HS256', expiresIn: '15m' },
+    { subject: id, algorithm: 'HS256', expiresIn: accessTokenLifetimeSeconds },
   )
 }
 

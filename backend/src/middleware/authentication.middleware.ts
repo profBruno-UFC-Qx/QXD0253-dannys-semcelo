@@ -1,12 +1,30 @@
 import type { RequestHandler } from 'express'
 import jwt from 'jsonwebtoken'
 import { env } from '../config/env.js'
+import { accessTokenLifetimeSeconds } from '../config/security.js'
 import { findActiveUserById } from '../repositories/auth.repository.js'
 import { isUserRole } from '../types/auth.js'
 
 type AuthenticationDependencies = {
   secret: string
   findActiveUser: (id: string) => Promise<{ id: string; role: string } | null>
+}
+
+function hasValidTokenLifetime(payload: jwt.JwtPayload): boolean {
+  const issuedAt = payload.iat
+  const expiresAt = payload.exp
+  if (
+    typeof issuedAt !== 'number'
+    || !Number.isSafeInteger(issuedAt)
+    || typeof expiresAt !== 'number'
+    || !Number.isSafeInteger(expiresAt)
+    || issuedAt > Math.floor(Date.now() / 1000)
+  ) {
+    return false
+  }
+
+  return expiresAt > issuedAt
+    && expiresAt - issuedAt <= accessTokenLifetimeSeconds
 }
 
 export function createAuthenticationMiddleware(
@@ -32,6 +50,7 @@ export function createAuthenticationMiddleware(
         || payload.id !== payload.sub
         || typeof payload.papel !== 'string'
         || !isUserRole(payload.papel)
+        || !hasValidTokenLifetime(payload)
       ) {
         response.status(401).json({ erro: 'Token de autenticação inválido.' })
         return

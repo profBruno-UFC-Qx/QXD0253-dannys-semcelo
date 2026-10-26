@@ -107,6 +107,34 @@ test('rejects nonexistent or invalid-role accounts after token verification', as
   assert.equal((await runMiddleware(forStaleRole, `Bearer ${token}`)).status, 401)
 })
 
+test('rejects tokens without a valid bounded lifetime', async () => {
+  const middleware = createAuthenticationMiddleware({
+    secret,
+    findActiveUser: async (id) => ({ id, role: 'DOADOR' }),
+  })
+  const tokenWithoutExpiration = jwt.sign(
+    { id: 'user-1', papel: 'DOADOR' },
+    secret,
+    { subject: 'user-1', algorithm: 'HS256' },
+  )
+  const tokenWithLongLifetime = jwt.sign(
+    { id: 'user-1', papel: 'DOADOR' },
+    secret,
+    { subject: 'user-1', algorithm: 'HS256', expiresIn: '16m' },
+  )
+  const tokenWithoutIssuedAt = jwt.sign(
+    { id: 'user-1', papel: 'DOADOR', exp: Math.floor(Date.now() / 1000) + 60 },
+    secret,
+    { subject: 'user-1', algorithm: 'HS256', noTimestamp: true },
+  )
+
+  for (const token of [tokenWithoutExpiration, tokenWithLongLifetime, tokenWithoutIssuedAt]) {
+    const result = await runMiddleware(middleware, `Bearer ${token}`)
+    assert.equal(result.status, 401)
+    assert.equal(result.continued, false)
+  }
+})
+
 test('allows only the configured roles', async () => {
   const admin = await runMiddleware(authorizeRoles('ADMINISTRADOR'), undefined, {
     id: 'user-admin',
