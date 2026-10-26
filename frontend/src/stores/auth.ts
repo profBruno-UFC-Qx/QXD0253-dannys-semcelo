@@ -61,8 +61,35 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(null)
   const initialized = ref(false)
   const sessionUnavailable = ref(false)
+  let sessionRevision = 0
+  let restorePromise: Promise<AuthUser | null> | null = null
+  let restorePromiseToken: string | null = null
 
-  function clearSession() {
+  function tokenStorage(): Storage {
+    return window.localStorage ?? window.sessionStorage
+  }
+
+  function readStoredToken(): string | null {
+    const persistentStorage = window.localStorage
+    if (!persistentStorage) return window.sessionStorage.getItem(tokenStorageKey)
+
+    const storage = tokenStorage()
+    const persistedToken = storage.getItem(tokenStorageKey)
+    const legacyToken = window.sessionStorage.getItem(tokenStorageKey)
+    window.sessionStorage.removeItem(tokenStorageKey)
+
+    if (persistedToken) return persistedToken
+    if (!legacyToken) return null
+
+    storage.setItem(tokenStorageKey, legacyToken)
+    return legacyToken
+  }
+
+  function clearSession(removeStoredToken = true) {
+    sessionRevision += 1
+    restorePromise = null
+    restorePromiseToken = null
+    if (removeStoredToken) tokenStorage().removeItem(tokenStorageKey)
     window.sessionStorage.removeItem(tokenStorageKey)
     user.value = null
     token.value = null
@@ -70,22 +97,15 @@ export const useAuthStore = defineStore('auth', () => {
     sessionUnavailable.value = false
   }
 
-  async function restoreSession(): Promise<AuthUser | null> {
-    if (initialized.value) {
-      return user.value
-    }
+  async function validateStoredSession(storedToken: string, revision: number): Promise<AuthUser | null> {
+    const isCurrentSession = () => sessionRevision === revision
+      && tokenStorage().getItem(tokenStorageKey) === storedToken
 
-    const storedToken = window.sessionStorage.getItem(tokenStorageKey)
-    if (!storedToken) {
-      initialized.value = true
-      return null
-    }
-
-    token.value = storedToken
     try {
       const response = await fetch('/auth/me', {
         headers: { Authorization: `Bearer ${storedToken}` },
       })
+      if (!isCurrentSession()) return null
       if (response.status === 401) {
         clearSession()
         return null
@@ -95,6 +115,7 @@ export const useAuthStore = defineStore('auth', () => {
       }
 
       const body: unknown = await response.json()
+      if (!isCurrentSession()) return null
       const currentUser = typeof body === 'object' && body !== null && 'usuario' in body
         ? parseUser(body.usuario)
         : null
@@ -108,14 +129,72 @@ export const useAuthStore = defineStore('auth', () => {
       sessionUnavailable.value = false
       return currentUser
     } catch (error) {
+      if (!isCurrentSession()) return null
       sessionUnavailable.value = true
       throw error
     }
   }
 
+  async function restoreSession(): Promise<AuthUser | null> {
+    if (initialized.value) {
+      return user.value
+    }
+
+    const storedToken = readStoredToken()
+    if (!storedToken) {
+      clearSession(false)
+      return null
+    }
+
+    token.value = storedToken
+    if (restorePromise && restorePromiseToken === storedToken) return restorePromise
+
+    const revision = ++sessionRevision
+    restorePromiseToken = storedToken
+    const pendingRestore = validateStoredSession(storedToken, revision)
+    restorePromise = pendingRestore
+    try {
+      return await pendingRestore
+    } finally {
+      if (restorePromise === pendingRestore) {
+        restorePromise = null
+        restorePromiseToken = null
+      }
+    }
+  }
+
   async function refreshSession(): Promise<AuthUser | null> {
+    sessionRevision += 1
+    restorePromise = null
+    restorePromiseToken = null
     initialized.value = false
     return restoreSession()
+  }
+
+  function synchronizeStorage(event: StorageEvent) {
+    if (event.storageArea !== window.localStorage
+      || (event.key !== tokenStorageKey && event.key !== null)) return
+
+    window.sessionStorage.removeItem(tokenStorageKey)
+    const latestToken = tokenStorage().getItem(tokenStorageKey)
+    if (!latestToken) {
+      clearSession(false)
+      return
+    }
+    if (latestToken === token.value && user.value) return
+
+    sessionRevision += 1
+    restorePromise = null
+    restorePromiseToken = null
+    token.value = latestToken
+    user.value = null
+    initialized.value = false
+    sessionUnavailable.value = false
+    void restoreSession().catch(() => undefined)
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', synchronizeStorage)
   }
 
   async function login(email: string, password: string): Promise<AuthUser> {
@@ -156,7 +235,11 @@ export const useAuthStore = defineStore('auth', () => {
       throw new Error('Resposta inválida do servidor de autenticação.')
     }
 
-    window.sessionStorage.setItem(tokenStorageKey, body.token)
+    sessionRevision += 1
+    restorePromise = null
+    restorePromiseToken = null
+    tokenStorage().setItem(tokenStorageKey, body.token)
+    window.sessionStorage.removeItem(tokenStorageKey)
     token.value = body.token
     user.value = authenticatedUser
     initialized.value = true

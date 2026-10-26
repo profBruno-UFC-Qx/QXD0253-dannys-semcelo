@@ -38,11 +38,12 @@
 ### Login, token e sessão
 
 - [x] Enviar credenciais válidas chama `POST /auth/login`; a resposta é validada antes de atualizar o estado de autenticação.
-- [x] Login bem-sucedido salva o token na store Pinia e em `sessionStorage` para a aba atual, junto da identidade/papel público; não salva senha nem dados sensíveis desnecessários.
+- [x] Login bem-sucedido salva o token na store Pinia e em `localStorage`, junto da identidade/papel público; não salva senha nem dados sensíveis desnecessários.
 - [x] Credenciais inválidas, conta desativada ou papel inválido não criam sessão nem deixam token antigo incorretamente ativo.
 - [x] Após o login, a pessoa segue para o destino interno solicitado ou para a página inicial; URLs externas e destinos de login não podem ser usados como redirecionamento.
 - [x] Ao restaurar uma sessão, o frontend valida o token em `GET /auth/me`; token expirado/inválido é removido e não concede acesso. Indisponibilidade da API é informada e não libera rota protegida.
-- [x] Logout remove o token da store e do `sessionStorage`; fechar a aba encerra a persistência da sessão.
+- [x] Logout remove o token da store e do `localStorage`; o evento de armazenamento encerra a sessão nas outras guias abertas.
+- [x] Ao abrir ou recarregar a aplicação, o token persistido é validado com `/auth/me`; tokens inválidos são removidos. Tokens antigos da sessão da guia são migrados uma vez para `localStorage`.
 - [x] As chamadas usam o proxy da aplicação em desenvolvimento e produção; o frontend não depende de URL local fixa nem contorna as configurações de CORS/proxy.
 
 ### API e proteção operacional

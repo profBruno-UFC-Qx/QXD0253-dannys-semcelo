@@ -26,7 +26,7 @@ pnpm preview
 
 ## Autenticação e testes
 
-Cadastro e login usam `/auth/cadastro` e `/auth/login`; a validação de sessão usa `/auth/me`, sempre pelo proxy configurado no Vite e no Nginx. Após o cadastro, a pessoa segue para o modo de login; somente um login bem-sucedido armazena o JWT na store e em `sessionStorage`, limitado à aba. O logout limpa a sessão local e redireciona à página inicial. A guarda de rotas fica em `src/router`.
+Cadastro e login usam `/auth/cadastro` e `/auth/login`; a validação de sessão usa `/auth/me`, sempre pelo proxy configurado no Vite e no Nginx. Após o cadastro, a pessoa segue para o modo de login; somente um login bem-sucedido armazena o JWT na store Pinia e em `localStorage`. Ao abrir ou recarregar a aplicação, a store valida o token em `/auth/me`; eventos de `storage` sincronizam login e logout entre guias. A sessão permanece até o logout ou a expiração do JWT. O logout limpa a sessão compartilhada e redireciona à página inicial. A guarda de rotas fica em `src/router`.
 
 O link **Esqueci minha senha** no login abre a solicitação de redefinição. O e-mail contém um link de uso único; após definir e confirmar a nova senha, a pessoa volta ao login. A tela de perfil permite editar nome, e-mail e dados complementares.
 

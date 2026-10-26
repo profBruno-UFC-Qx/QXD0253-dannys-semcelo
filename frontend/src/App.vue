@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useAppStore } from './stores/app'
 import { useAuthStore } from './stores/auth'
 import { useRoute, useRouter } from 'vue-router'
@@ -9,6 +9,10 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const isAuthenticationPage = computed(() => ['/login', '/esqueci-senha', '/redefinir-senha'].includes(route.path))
+
+onMounted(() => {
+  void auth.restoreSession().catch(() => undefined)
+})
 
 async function logout() {
   auth.logout()
