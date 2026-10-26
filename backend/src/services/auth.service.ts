@@ -23,6 +23,25 @@ export class InvalidCredentialsError extends Error {
   }
 }
 
+export const passwordPolicyMessage = 'Use 8 a 72 bytes, incluindo maiúscula, minúscula, número e caractere especial.'
+
+export class WeakPasswordError extends Error {
+  constructor() {
+    super(passwordPolicyMessage)
+    this.name = 'WeakPasswordError'
+  }
+}
+
+export function isStrongPassword(password: string): boolean {
+  const passwordBytes = Buffer.byteLength(password, 'utf8')
+  return passwordBytes >= 8
+    && passwordBytes <= 72
+    && /\p{Ll}/u.test(password)
+    && /\p{Lu}/u.test(password)
+    && /\p{N}/u.test(password)
+    && /[\p{P}\p{S}]/u.test(password)
+}
+
 type NewDonor = {
   name: string
   email: string
@@ -37,9 +56,10 @@ type LoginDependencies = {
     passwordHash: string
     role: string
     deactivatedAt: Date | null
+    sessionVersion: number
   } | null>
   comparePassword: (password: string, passwordHash: string) => Promise<boolean>
-  signToken: (id: string, role: UserRole) => string
+  signToken: (id: string, role: UserRole, sessionVersion: number) => string
 }
 
 type RegistrationDependencies = {
@@ -54,9 +74,9 @@ type RegistrationDependencies = {
   hashPassword: (password: string) => Promise<string>
 }
 
-export function createAuthToken(id: string, role: UserRole): string {
+export function createAuthToken(id: string, role: UserRole, sessionVersion = 0): string {
   return jwt.sign(
-    { id, papel: role },
+    { id, papel: role, versaoSessao: sessionVersion },
     env.jwtSecret,
     { subject: id, algorithm: 'HS256', expiresIn: accessTokenLifetimeSeconds },
   )
@@ -72,6 +92,7 @@ const defaultLoginDependencies: LoginDependencies = {
       passwordHash: user.senhaHash,
       role: user.papel,
       deactivatedAt: user.desativadoEm,
+      sessionVersion: user.versaoSessao,
     }
   },
   comparePassword: bcrypt.compare,
@@ -106,7 +127,7 @@ export async function login(
 
   const role: UserRole = user.role
   return {
-    token: dependencies.signToken(user.id, role),
+    token: dependencies.signToken(user.id, role, user.sessionVersion),
     user: { id: user.id, name: user.name, email: user.email, role },
   }
 }
@@ -115,6 +136,10 @@ export async function registerDonor(
   newDonor: NewDonor,
   dependencies: RegistrationDependencies = defaultDependencies,
 ) {
+  if (!isStrongPassword(newDonor.password)) {
+    throw new WeakPasswordError()
+  }
+
   const email = newDonor.email.trim().toLowerCase()
   if (await dependencies.findByEmail(email)) {
     throw new EmailAlreadyRegisteredError()

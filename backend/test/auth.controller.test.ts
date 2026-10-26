@@ -39,6 +39,56 @@ test('returns HTTP 400 and skips the service for invalid input', async () => {
   assert.equal(serviceCalled, false)
 })
 
+test('validates the registration password length in UTF-8 bytes', async () => {
+  let serviceCalled = false
+  const handler = createDonorRegistrationHandler(async (data) => {
+    serviceCalled = true
+    return {
+      id: 'user-1',
+      name: data.name,
+      email: data.email,
+      role: 'DOADOR',
+      createdAt: new Date('2026-01-01T12:00:00Z'),
+    }
+  })
+
+  const tooShort = await callHandler(handler, {
+    nome: 'Ana Silva',
+    email: 'ana@example.com',
+    senha: 'é'.repeat(3),
+  })
+  assert.equal(tooShort.status, 400)
+  assert.equal(serviceCalled, false)
+
+  const minimumValid = await callHandler(handler, {
+    nome: 'Ana Silva',
+    email: 'ana@example.com',
+    senha: `${'é'.repeat(4)}A1!`,
+  })
+  assert.equal(minimumValid.status, 201)
+  assert.equal(serviceCalled, true)
+})
+
+test('rejects weak registration passwords before calling the registration service', async () => {
+  let serviceCalled = false
+  const handler = createDonorRegistrationHandler(async () => {
+    serviceCalled = true
+    throw new Error('não deveria chamar')
+  })
+
+  const response = await callHandler(handler, {
+    nome: 'Ana Silva',
+    email: 'ana@example.com',
+    senha: 'senha-forte-123',
+  })
+
+  assert.equal(response.status, 400)
+  assert.deepEqual(response.body, {
+    erro: 'Use 8 a 72 bytes, incluindo maiúscula, minúscula, número e caractere especial.',
+  })
+  assert.equal(serviceCalled, false)
+})
+
 test('returns HTTP 201 with public user data and a normalized email', async () => {
   let receivedData: unknown
   const handler = createDonorRegistrationHandler(async (data) => {
@@ -55,13 +105,13 @@ test('returns HTTP 201 with public user data and a normalized email', async () =
   const response = await callHandler(handler, {
     nome: ' Ana Silva ',
     email: ' ANA@EXAMPLE.COM ',
-    senha: 'senha-forte-123',
+    senha: 'Senha-forte-123!',
   })
   assert.equal(response.status, 201)
   assert.deepEqual(receivedData, {
     name: 'Ana Silva',
     email: 'ana@example.com',
-    password: 'senha-forte-123',
+    password: 'Senha-forte-123!',
   })
   assert.equal(JSON.stringify(response.body).includes('senhaHash'), false)
 })
@@ -74,7 +124,7 @@ test('returns HTTP 409 with a clear message for an existing email', async () => 
   const response = await callHandler(handler, {
     nome: 'Ana Silva',
     email: 'ana@example.com',
-    senha: 'senha-forte-123',
+    senha: 'Senha-forte-123!',
   })
   assert.equal(response.status, 409)
   assert.deepEqual(response.body, { erro: 'Este e-mail já está cadastrado.' })
@@ -88,7 +138,7 @@ test('returns a generic error for unexpected failures', async () => {
   const response = await callHandler(handler, {
     nome: 'Ana Silva',
     email: 'ana@example.com',
-    senha: 'senha-forte-123',
+    senha: 'Senha-forte-123!',
   })
   assert.equal(response.status, 500)
   assert.deepEqual(response.body, { erro: 'Não foi possível concluir o cadastro.' })

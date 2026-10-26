@@ -1,9 +1,42 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+import type { UserRole } from '../types/auth'
+import { createAuthGuard } from './auth-guard'
 
-export default createRouter({
+declare module 'vue-router' {
+  interface RouteMeta {
+    requiresAuth?: boolean
+    roles?: UserRole[]
+  }
+}
+
+const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', component: () => import('../views/HomeView.vue') },
     { path: '/sobre', component: () => import('../views/AboutView.vue') },
+    { path: '/login', name: 'login', component: () => import('../views/LoginView.vue') },
+    {
+      path: '/confirmar-email',
+      name: 'email-confirmation',
+      component: () => import('../views/EmailConfirmationView.vue'),
+    },
+    {
+      path: '/perfil',
+      name: 'profile',
+      component: () => import('../views/ProfileView.vue'),
+      meta: { requiresAuth: true },
+    },
+    { path: '/403', name: 'forbidden', component: () => import('../views/ForbiddenView.vue') },
+    {
+      path: '/admin',
+      name: 'admin',
+      component: () => import('../views/AdminView.vue'),
+      meta: { requiresAuth: true, roles: ['ADMINISTRADOR'] },
+    },
   ],
 })
+
+router.beforeEach(createAuthGuard(() => useAuthStore()))
+
+export default router

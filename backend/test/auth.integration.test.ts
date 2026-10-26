@@ -23,7 +23,7 @@ test('POST /auth/login returns a valid JWT and limits repeated failed attempts',
   ])
 
   const email = `login-${randomUUID()}@example.test`
-  const password = 'integration-password-123'
+  const password = 'Integration-password-123!'
   const server = app.listen(0, '127.0.0.1')
 
   try {
@@ -42,11 +42,38 @@ test('POST /auth/login returns a valid JWT and limits repeated failed attempts',
       body: JSON.stringify({ nome: 'Teste Login', email, senha: password }),
     })
     assert.equal(registration.status, 201)
+    const registrationBody = await registration.json() as {
+      usuario: {
+        id: string
+        nome: string
+        email: string
+        papel: string
+        criadoEm: string
+      }
+      token?: unknown
+    }
+    assert.deepEqual(Object.keys(registrationBody.usuario).sort(), [
+      'criadoEm',
+      'email',
+      'id',
+      'nome',
+      'papel',
+    ])
+    assert.equal(registrationBody.usuario.email, email)
+    assert.equal(registrationBody.usuario.papel, 'DOADOR')
+    assert.equal('token' in registrationBody, false)
+
+    const duplicateRegistration = await fetch(`${baseUrl}/auth/cadastro`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ nome: 'Teste Login', email, senha: password }),
+    })
+    assert.equal(duplicateRegistration.status, 409)
 
     const loginResponse = await fetch(`${baseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, senha: password }),
+      body: JSON.stringify({ email: email.toUpperCase(), senha: password }),
     })
     assert.equal(loginResponse.status, 200)
     assert.ok(loginResponse.headers.get('ratelimit'))
@@ -65,6 +92,74 @@ test('POST /auth/login returns a valid JWT and limits repeated failed attempts',
     assert.equal(claims.papel, 'DOADOR')
     assert.equal(loginBody.usuario.papel, claims.papel)
 
+    const currentUser = await fetch(`${baseUrl}/auth/me`, {
+      headers: { Authorization: `Bearer ${loginBody.token}` },
+    })
+    assert.equal(currentUser.status, 200)
+    assert.deepEqual(await currentUser.json(), {
+      usuario: { id: loginBody.usuario.id, role: 'DOADOR' },
+    })
+
+    const anonymousCurrentUser = await fetch(`${baseUrl}/auth/me`)
+    assert.equal(anonymousCurrentUser.status, 401)
+
+    const anonymousProfile = await fetch(`${baseUrl}/auth/perfil`)
+    assert.equal(anonymousProfile.status, 401)
+
+    const emptyProfile = await fetch(`${baseUrl}/auth/perfil`, {
+      headers: { Authorization: `Bearer ${loginBody.token}` },
+    })
+    assert.equal(emptyProfile.status, 200)
+    assert.deepEqual(await emptyProfile.json(), {
+      perfil: {
+        telefone: null,
+        notificacoesAtivas: true,
+        preferenciasNotificacao: [],
+        endereco: null,
+      },
+    })
+
+    const savedProfile = await fetch(`${baseUrl}/auth/perfil`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${loginBody.token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        telefone: '(88) 99999-0000',
+        notificacoesAtivas: false,
+        preferenciasNotificacao: ['ALIMENTOS', 'VOLUNTARIADO'],
+        endereco: {
+          rua: 'Rua Central',
+          numero: '10',
+          complemento: null,
+          bairro: 'Centro',
+          cidade: 'Quixadá',
+          uf: 'CE',
+          cep: '63900000',
+          pontoReferencia: null,
+        },
+      }),
+    })
+    assert.equal(savedProfile.status, 200)
+    assert.deepEqual(await savedProfile.json(), {
+      perfil: {
+        telefone: '(88) 99999-0000',
+        notificacoesAtivas: false,
+        preferenciasNotificacao: ['ALIMENTOS', 'VOLUNTARIADO'],
+        endereco: {
+          rua: 'Rua Central',
+          numero: '10',
+          complemento: null,
+          bairro: 'Centro',
+          cidade: 'Quixadá',
+          uf: 'CE',
+          cep: '63900000',
+          pontoReferencia: null,
+        },
+      },
+    })
+
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const invalidLogin = await fetch(`${baseUrl}/auth/login`, {
         method: 'POST',
@@ -82,6 +177,7 @@ test('POST /auth/login returns a valid JWT and limits repeated failed attempts',
     assert.equal(rateLimitedLogin.status, 429)
   } finally {
     await prisma.usuario.deleteMany({ where: { email } })
+    await prisma.$executeRaw`DELETE FROM endereco WHERE NOT EXISTS (SELECT 1 FROM usuario WHERE usuario.endereco_id = endereco.id)`
     await new Promise<void>((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve())
     })

@@ -7,7 +7,7 @@ import { isUserRole } from '../types/auth.js'
 
 type AuthenticationDependencies = {
   secret: string
-  findActiveUser: (id: string) => Promise<{ id: string; role: string } | null>
+  findActiveUser: (id: string) => Promise<{ id: string; role: string; sessionVersion: number } | null>
 }
 
 function hasValidTokenLifetime(payload: jwt.JwtPayload): boolean {
@@ -40,6 +40,7 @@ export function createAuthenticationMiddleware(
 
     let subject: string
     let tokenRole: string
+    let tokenSessionVersion: number
     try {
       const payload = jwt.verify(match[1], dependencies.secret, { algorithms: ['HS256'] })
       if (
@@ -50,6 +51,9 @@ export function createAuthenticationMiddleware(
         || payload.id !== payload.sub
         || typeof payload.papel !== 'string'
         || !isUserRole(payload.papel)
+        || typeof payload.versaoSessao !== 'number'
+        || !Number.isSafeInteger(payload.versaoSessao)
+        || payload.versaoSessao < 0
         || !hasValidTokenLifetime(payload)
       ) {
         response.status(401).json({ erro: 'Token de autenticação inválido.' })
@@ -57,6 +61,7 @@ export function createAuthenticationMiddleware(
       }
       subject = payload.sub
       tokenRole = payload.papel
+      tokenSessionVersion = payload.versaoSessao
     } catch (error) {
       if (error instanceof jwt.JsonWebTokenError) {
         response.status(401).json({ erro: 'Token de autenticação inválido ou expirado.' })
@@ -66,7 +71,12 @@ export function createAuthenticationMiddleware(
     }
 
     const user = await dependencies.findActiveUser(subject)
-    if (!user || !isUserRole(user.role) || user.role !== tokenRole) {
+    if (
+      !user
+      || !isUserRole(user.role)
+      || user.role !== tokenRole
+      || user.sessionVersion !== tokenSessionVersion
+    ) {
       response.status(401).json({ erro: 'Usuário inválido ou desativado.' })
       return
     }

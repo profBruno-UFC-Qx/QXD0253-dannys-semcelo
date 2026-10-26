@@ -18,13 +18,19 @@ em volumes nomeados para evitar incompatibilidade com dependências do host.
 Se o hot reload não detectar alterações no Docker Desktop, defina
 `VITE_USE_POLLING=true` no `.env`.
 
+Sem `RESEND_API_KEY`, a API registra o link de confirmação de e-mail no log do
+container para uso local. Para enviar mensagens reais, configure `RESEND_API_KEY`
+e `EMAIL_FROM` com um remetente permitido pelo provedor. O endereço do frontend
+usado nos links é definido por `FRONTEND_URL`.
+
 Para encerrar sem apagar o banco, use `docker compose down`. Para apagar também
 os dados locais do PostgreSQL, use `docker compose down -v`.
 
 ## Produção
 
 Configure `.env` com credenciais fortes para PostgreSQL e uma tag de imagem,
-por exemplo `APP_VERSION=1.0.0`. Construa e inicie usando os arquivos explícitos
+por exemplo `APP_VERSION=1.0.0`, e informe `FRONTEND_URL`, `RESEND_API_KEY` e
+`EMAIL_FROM` para habilitar confirmações por e-mail. Construa e inicie usando os arquivos explícitos
 de produção (isso não carrega o override de desenvolvimento):
 
 ```sh

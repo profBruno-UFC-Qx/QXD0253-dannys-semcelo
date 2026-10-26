@@ -47,10 +47,10 @@ async function runMiddleware(
 test('rejects absent, malformed, invalid, and expired bearer tokens', async () => {
   const middleware = createAuthenticationMiddleware({
     secret,
-    findActiveUser: async () => ({ id: 'user-1', role: 'DOADOR' }),
+    findActiveUser: async () => ({ id: 'user-1', role: 'DOADOR', sessionVersion: 0 }),
   })
   const expiredToken = jwt.sign(
-    { id: 'user-1', papel: 'DOADOR' },
+    { id: 'user-1', papel: 'DOADOR', versaoSessao: 0 },
     secret,
     { subject: 'user-1', algorithm: 'HS256', expiresIn: -1 },
   )
@@ -64,7 +64,7 @@ test('rejects absent, malformed, invalid, and expired bearer tokens', async () =
 
 test('validates the active account and attaches its current role', async () => {
   const token = jwt.sign(
-    { id: 'user-1', papel: 'VOLUNTARIO' },
+    { id: 'user-1', papel: 'VOLUNTARIO', versaoSessao: 3 },
     secret,
     { subject: 'user-1', algorithm: 'HS256', expiresIn: '1m' },
   )
@@ -73,7 +73,7 @@ test('validates the active account and attaches its current role', async () => {
     secret,
     findActiveUser: async (id) => {
       lookedUpId = id
-      return { id, role: 'VOLUNTARIO' }
+      return { id, role: 'VOLUNTARIO', sessionVersion: 3 }
     },
   })
   const result = await runMiddleware(middleware, `Bearer ${token}`)
@@ -83,9 +83,26 @@ test('validates the active account and attaches its current role', async () => {
   assert.deepEqual(result.user, { id: 'user-1', role: 'VOLUNTARIO' })
 })
 
+test('rejects a token after the account session version changes', async () => {
+  const token = jwt.sign(
+    { id: 'user-1', papel: 'DOADOR', versaoSessao: 2 },
+    secret,
+    { subject: 'user-1', algorithm: 'HS256', expiresIn: '1m' },
+  )
+  const middleware = createAuthenticationMiddleware({
+    secret,
+    findActiveUser: async (id) => ({ id, role: 'DOADOR', sessionVersion: 3 }),
+  })
+
+  const result = await runMiddleware(middleware, `Bearer ${token}`)
+
+  assert.equal(result.status, 401)
+  assert.equal(result.continued, false)
+})
+
 test('rejects nonexistent or invalid-role accounts after token verification', async () => {
   const token = jwt.sign(
-    { id: 'user-1', papel: 'DOADOR' },
+    { id: 'user-1', papel: 'DOADOR', versaoSessao: 0 },
     secret,
     { subject: 'user-1', algorithm: 'HS256', expiresIn: '1m' },
   )
@@ -95,11 +112,11 @@ test('rejects nonexistent or invalid-role accounts after token verification', as
   })
   const forInvalidRole = createAuthenticationMiddleware({
     secret,
-    findActiveUser: async (id) => ({ id, role: 'INVALIDO' }),
+    findActiveUser: async (id) => ({ id, role: 'INVALIDO', sessionVersion: 0 }),
   })
   const forStaleRole = createAuthenticationMiddleware({
     secret,
-    findActiveUser: async (id) => ({ id, role: 'ADMINISTRADOR' }),
+    findActiveUser: async (id) => ({ id, role: 'ADMINISTRADOR', sessionVersion: 0 }),
   })
 
   assert.equal((await runMiddleware(forMissingUser, `Bearer ${token}`)).status, 401)
@@ -110,20 +127,20 @@ test('rejects nonexistent or invalid-role accounts after token verification', as
 test('rejects tokens without a valid bounded lifetime', async () => {
   const middleware = createAuthenticationMiddleware({
     secret,
-    findActiveUser: async (id) => ({ id, role: 'DOADOR' }),
+    findActiveUser: async (id) => ({ id, role: 'DOADOR', sessionVersion: 0 }),
   })
   const tokenWithoutExpiration = jwt.sign(
-    { id: 'user-1', papel: 'DOADOR' },
+    { id: 'user-1', papel: 'DOADOR', versaoSessao: 0 },
     secret,
     { subject: 'user-1', algorithm: 'HS256' },
   )
   const tokenWithLongLifetime = jwt.sign(
-    { id: 'user-1', papel: 'DOADOR' },
+    { id: 'user-1', papel: 'DOADOR', versaoSessao: 0 },
     secret,
     { subject: 'user-1', algorithm: 'HS256', expiresIn: '16m' },
   )
   const tokenWithoutIssuedAt = jwt.sign(
-    { id: 'user-1', papel: 'DOADOR', exp: Math.floor(Date.now() / 1000) + 60 },
+    { id: 'user-1', papel: 'DOADOR', versaoSessao: 0, exp: Math.floor(Date.now() / 1000) + 60 },
     secret,
     { subject: 'user-1', algorithm: 'HS256', noTimestamp: true },
   )

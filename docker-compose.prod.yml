@@ -1,6 +1,10 @@
 services:
   api:
     image: dannys-api:${APP_VERSION:?defina APP_VERSION para produção}
+    environment:
+      FRONTEND_URL: ${FRONTEND_URL:?defina FRONTEND_URL com o endereço público do site}
+      RESEND_API_KEY: ${RESEND_API_KEY:?defina RESEND_API_KEY para enviar confirmações de e-mail}
+      EMAIL_FROM: "${EMAIL_FROM:?defina EMAIL_FROM com um remetente verificado}"
     read_only: true
     tmpfs:
       - /tmp

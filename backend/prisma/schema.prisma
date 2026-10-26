@@ -31,17 +31,33 @@ model Usuario {
   nome                   String     @db.VarChar(255)
   email                  String     @unique @db.VarChar(255)
   senhaHash              String     @map("senha_hash") @db.VarChar(255)
+  versaoSessao           Int        @default(0) @map("versao_sessao")
   telefone               String?    @db.VarChar(20)
   papel                  String     @db.VarChar(20)
   notificacoesAtivas     Boolean    @default(true) @map("notificacoes_ativas")
+  preferenciasNotificacao String[]   @default([]) @map("preferencias_notificacao")
   enderecoId             String?    @map("endereco_id") @db.Uuid
   endereco               Endereco?  @relation(fields: [enderecoId], references: [id], onDelete: SetNull)
+  verificacaoEmailPendente VerificacaoEmailPendente?
   campanhasAdministradas Campanha[] @relation("CampanhaAdministrador")
   criadoEm               DateTime   @default(now()) @map("criado_em") @db.Timestamp(3)
   desativadoEm           DateTime?  @map("desativado_em") @db.Timestamp(3)
 
   @@index([enderecoId])
   @@map("usuario")
+}
+
+model VerificacaoEmailPendente {
+  id        String   @id @default(uuid()) @db.Uuid
+  usuarioId String   @unique @map("usuario_id") @db.Uuid
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  email     String   @db.VarChar(255)
+  tokenHash String   @unique @map("token_hash") @db.Char(64)
+  expiraEm  DateTime @map("expira_em") @db.Timestamp(3)
+  criadoEm  DateTime @default(now()) @map("criado_em") @db.Timestamp(3)
+
+  @@index([expiraEm])
+  @@map("verificacao_email_pendente")
 }
 
 model Campanha {

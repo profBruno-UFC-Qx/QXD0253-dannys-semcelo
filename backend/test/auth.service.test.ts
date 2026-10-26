@@ -12,9 +12,29 @@ const {
   InvalidCredentialsError,
   login,
   registerDonor,
+  WeakPasswordError,
 } = await import('../src/services/auth.service.js')
 
-const registration = { name: ' Ana Silva ', email: ' ANA@EXAMPLE.COM ', password: 'senha-forte-123' }
+const registration = { name: ' Ana Silva ', email: ' ANA@EXAMPLE.COM ', password: 'Senha-forte-123!' }
+
+test('rejects a weak password before querying or storing the user', async () => {
+  let repositoryCalled = false
+  await assert.rejects(
+    registerDonor({ ...registration, password: 'senha-forte-123' }, {
+      findByEmail: async () => {
+        repositoryCalled = true
+        return false
+      },
+      hashPassword: async () => 'hash',
+      create: async () => {
+        repositoryCalled = true
+        throw new Error('não deveria criar')
+      },
+    }),
+    WeakPasswordError,
+  )
+  assert.equal(repositoryCalled, false)
+})
 
 test('registers a donor with a normalized email and a bcrypt password hash', async () => {
   let persistedData: { name: string; email: string; passwordHash: string } | undefined
@@ -97,12 +117,14 @@ test('authenticates active users and issues a token without exposing the passwor
         passwordHash: 'bcrypt-hash',
         role: 'DOADOR',
         deactivatedAt: null,
+        sessionVersion: 2,
       }
     },
     comparePassword: async (password, hash) => password === 'correct-password' && hash === 'bcrypt-hash',
-    signToken: (id, role) => {
+    signToken: (id, role, sessionVersion) => {
       signedSubject = id
       signedRole = role
+      assert.equal(sessionVersion, 2)
       return 'signed-token'
     },
   })
@@ -127,6 +149,7 @@ test('issues a signed JWT with the user id, papel, and expiry claims', async () 
       passwordHash: 'bcrypt-hash',
       role: 'VOLUNTARIO',
       deactivatedAt: null,
+      sessionVersion: 0,
     }),
     comparePassword: async () => true,
     signToken: createAuthToken,
@@ -154,6 +177,7 @@ test('rejects invalid credentials, unknown roles, and deactivated accounts', asy
     passwordHash: 'bcrypt-hash',
     role: 'DOADOR',
     deactivatedAt: null as Date | null,
+    sessionVersion: 0,
   }
   const dependencies = {
     findCredentials: async () => base,

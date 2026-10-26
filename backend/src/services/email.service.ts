@@ -1,0 +1,66 @@
+import { env } from '../config/env.js'
+
+type EmailMessage = {
+  to: string
+  subject: string
+  text: string
+  html: string
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character]!)
+}
+
+export async function sendTransactionalEmail(message: EmailMessage): Promise<void> {
+  if (!env.resendApiKey) {
+    if (env.nodeEnv === 'production') throw new Error('RESEND_API_KEY não configurada')
+    console.info(`E-mail de desenvolvimento: ${message.subject}\nPara: ${message.to}\n${message.text}`)
+    return
+  }
+
+  let response: Response
+  try {
+    response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: env.emailFrom,
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+      }),
+    })
+  } catch {
+    throw new Error('O provedor de e-mail não está disponível.')
+  }
+
+  if (!response.ok) throw new Error('O provedor de e-mail rejeitou a mensagem.')
+}
+
+export function sendVerificationEmail(email: string, url: string): Promise<void> {
+  return sendTransactionalEmail({
+    to: email,
+    subject: 'Confirme seu novo e-mail — Conecta Sertão',
+    text: `Recebemos uma solicitação para alterar o e-mail da sua conta. Confirme em até 30 minutos: ${url}\n\nSe você não solicitou a alteração, ignore esta mensagem.`,
+    html: `<p>Recebemos uma solicitação para alterar o e-mail da sua conta Conecta Sertão.</p><p><a href="${escapeHtml(url)}">Confirmar novo e-mail</a></p><p>O link expira em 30 minutos. Se você não solicitou a alteração, ignore esta mensagem.</p>`,
+  })
+}
+
+export function sendEmailChangedNotice(previousEmail: string, newEmail: string): Promise<void> {
+  return sendTransactionalEmail({
+    to: previousEmail,
+    subject: 'O e-mail da sua conta foi alterado — Conecta Sertão',
+    text: `O e-mail principal da sua conta foi alterado para ${newEmail}. Se você não fez esta alteração, redefina sua senha e entre em contato com o suporte.`,
+    html: `<p>O e-mail principal da sua conta foi alterado para <strong>${escapeHtml(newEmail)}</strong>.</p><p>Se você não fez esta alteração, redefina sua senha e entre em contato com o suporte.</p>`,
+  })
+}

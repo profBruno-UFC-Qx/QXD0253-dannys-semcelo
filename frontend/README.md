@@ -24,6 +24,16 @@ pnpm build
 pnpm preview
 ```
 
+## Autenticação e testes
+
+Cadastro e login usam `/auth/cadastro` e `/auth/login`; a validação de sessão usa `/auth/me`, sempre pelo proxy configurado no Vite e no Nginx. Após o cadastro, a pessoa segue para o modo de login; somente um login bem-sucedido armazena o JWT na store e em `sessionStorage`, limitado à aba. O logout limpa a sessão local e redireciona à página inicial. A guarda de rotas fica em `src/router`.
+
+```bash
+pnpm test
+```
+
+Os testes cobrem validações do formulário, operações da store de autenticação e o guard de navegação. Critérios e plano ponta a ponta de cadastro/login estão em [`../docs/criterios-de-aceite-login.md`](../docs/criterios-de-aceite-login.md); critérios e limites da autorização no backend estão em [`../docs/criterios-de-aceite-autorizacao.md`](../docs/criterios-de-aceite-autorizacao.md).
+
 As páginas ficam em `src/views`, as rotas em `src/router` e os stores do Pinia em `src/stores`.
 
 ## Padrão de componentes

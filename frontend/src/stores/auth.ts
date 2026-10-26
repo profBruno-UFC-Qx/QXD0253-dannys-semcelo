@@ -1,0 +1,213 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import { isUserRole, type AuthUser, type RegisteredUser } from '../types/auth'
+
+const tokenStorageKey = 'conecta-sertao-token'
+
+function parseUser(value: unknown): AuthUser | null {
+  if (typeof value !== 'object' || value === null || !('id' in value)) {
+    return null
+  }
+
+  const id = value.id
+  const role = ('role' in value ? value.role : undefined)
+    ?? ('papel' in value ? value.papel : undefined)
+  if (typeof id !== 'string' || id.length === 0 || !isUserRole(role)) {
+    return null
+  }
+
+  return { id, role }
+}
+
+function parseRegisteredUser(value: unknown): RegisteredUser | null {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+
+  const user = value as Record<string, unknown>
+  const parsedUser = parseUser(user)
+  if (
+    !parsedUser
+    || typeof user.nome !== 'string'
+    || typeof user.email !== 'string'
+    || typeof user.criadoEm !== 'string'
+  ) {
+    return null
+  }
+
+  return {
+    ...parsedUser,
+    name: user.nome,
+    email: user.email,
+    createdAt: user.criadoEm,
+  }
+}
+
+async function responseError(response: Response, fallback: string): Promise<Error> {
+  try {
+    const body: unknown = await response.json()
+    if (typeof body === 'object' && body !== null && 'erro' in body && typeof body.erro === 'string') {
+      return new Error(body.erro)
+    }
+  } catch {
+    // Use the fallback message when the server did not return a JSON error.
+  }
+
+  return new Error(fallback)
+}
+
+export const useAuthStore = defineStore('auth', () => {
+  const user = ref<AuthUser | null>(null)
+  const token = ref<string | null>(null)
+  const initialized = ref(false)
+  const sessionUnavailable = ref(false)
+
+  function clearSession() {
+    window.sessionStorage.removeItem(tokenStorageKey)
+    user.value = null
+    token.value = null
+    initialized.value = true
+    sessionUnavailable.value = false
+  }
+
+  async function restoreSession(): Promise<AuthUser | null> {
+    if (initialized.value) {
+      return user.value
+    }
+
+    const storedToken = window.sessionStorage.getItem(tokenStorageKey)
+    if (!storedToken) {
+      initialized.value = true
+      return null
+    }
+
+    token.value = storedToken
+    try {
+      const response = await fetch('/auth/me', {
+        headers: { Authorization: `Bearer ${storedToken}` },
+      })
+      if (response.status === 401) {
+        clearSession()
+        return null
+      }
+      if (!response.ok) {
+        throw await responseError(response, 'Não foi possível validar sua sessão.')
+      }
+
+      const body: unknown = await response.json()
+      const currentUser = typeof body === 'object' && body !== null && 'usuario' in body
+        ? parseUser(body.usuario)
+        : null
+      if (!currentUser) {
+        clearSession()
+        return null
+      }
+
+      user.value = currentUser
+      initialized.value = true
+      sessionUnavailable.value = false
+      return currentUser
+    } catch (error) {
+      sessionUnavailable.value = true
+      throw error
+    }
+  }
+
+  async function refreshSession(): Promise<AuthUser | null> {
+    initialized.value = false
+    return restoreSession()
+  }
+
+  async function login(email: string, password: string): Promise<AuthUser> {
+    const response = await fetch('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim().toLowerCase(), senha: password }),
+    })
+    if (!response.ok) {
+      if (response.status === 401) {
+        clearSession()
+      }
+      throw await responseError(response, 'Não foi possível entrar. Tente novamente.')
+    }
+
+    let body: unknown
+    try {
+      body = await response.json()
+    } catch {
+      clearSession()
+      throw new Error('Resposta inválida do servidor de autenticação.')
+    }
+    if (
+      typeof body !== 'object'
+      || body === null
+      || !('token' in body)
+      || typeof body.token !== 'string'
+      || body.token.length === 0
+      || !('usuario' in body)
+    ) {
+      clearSession()
+      throw new Error('Resposta inválida do servidor de autenticação.')
+    }
+
+    const authenticatedUser = parseUser(body.usuario)
+    if (!authenticatedUser) {
+      clearSession()
+      throw new Error('Resposta inválida do servidor de autenticação.')
+    }
+
+    window.sessionStorage.setItem(tokenStorageKey, body.token)
+    token.value = body.token
+    user.value = authenticatedUser
+    initialized.value = true
+    sessionUnavailable.value = false
+    return authenticatedUser
+  }
+
+  async function register(name: string, email: string, password: string): Promise<RegisteredUser> {
+    const response = await fetch('/auth/cadastro', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nome: name.trim(),
+        email: email.trim().toLowerCase(),
+        senha: password,
+      }),
+    })
+    if (!response.ok) {
+      throw await responseError(response, 'Não foi possível concluir o cadastro. Tente novamente.')
+    }
+
+    let body: unknown
+    try {
+      body = await response.json()
+    } catch {
+      throw new Error('Resposta inválida do servidor de cadastro.')
+    }
+
+    const registeredUser = typeof body === 'object' && body !== null && 'usuario' in body
+      ? parseRegisteredUser(body.usuario)
+      : null
+    if (!registeredUser || registeredUser.role !== 'DOADOR') {
+      throw new Error('Resposta inválida do servidor de cadastro.')
+    }
+
+    return registeredUser
+  }
+
+  function logout() {
+    clearSession()
+  }
+
+  return {
+    user,
+    token,
+    initialized,
+    sessionUnavailable,
+    restoreSession,
+    refreshSession,
+    login,
+    register,
+    logout,
+  }
+})

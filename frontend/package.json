@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "eslint src && vue-tsc -b && vite build",
+    "test": "vitest run",
     "preview": "vite preview",
     "lint": "eslint src"
   },
@@ -27,6 +28,7 @@
     "sass-embedded": "^1.105.1",
     "typescript": "~6.0.2",
     "vite": "^8.3.0",
+    "vitest": "^5.0.4",
     "vue-tsc": "^3.3.11"
   },
   "packageManager": "pnpm@12.8.1"

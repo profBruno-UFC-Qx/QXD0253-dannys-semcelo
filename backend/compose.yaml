@@ -37,6 +37,9 @@ services:
       PORT: 3000
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET com pelo menos 32 bytes}
       DATABASE_URL: postgresql://ong:ong_dev_password@db:5432/ong
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: "${EMAIL_FROM:-Conecta Sertão <onboarding@resend.dev>}"
     command: pnpm dev
     ports:
       - "3000:3000"

@@ -2,7 +2,9 @@ import type { RequestHandler } from 'express'
 import {
   EmailAlreadyRegisteredError,
   InvalidCredentialsError,
+  isStrongPassword,
   login,
+  passwordPolicyMessage,
   registerDonor,
 } from '../services/auth.service.js'
 
@@ -24,8 +26,8 @@ export function createDonorRegistrationHandler(
       return
     }
 
-    if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
-      response.status(400).json({ erro: 'A senha deve ter entre 8 e 72 bytes.' })
+    if (typeof password !== 'string' || !isStrongPassword(password)) {
+      response.status(400).json({ erro: passwordPolicyMessage })
       return
     }
 
