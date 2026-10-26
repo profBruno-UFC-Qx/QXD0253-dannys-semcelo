@@ -40,7 +40,8 @@ Defina `JWT_SECRET` como um segredo aleatório de pelo menos 32 bytes antes de i
 - `GET /auth/me`: exige `Authorization: Bearer <token>` e retorna o identificador e papel atuais do usuário.
 - `GET /auth/conta` e `PATCH /auth/conta/nome`: consulta e atualiza o nome da conta autenticada.
 - `POST /auth/conta/email`: exige senha atual, envia uma confirmação para o novo endereço e mantém o e-mail atual até o link ser confirmado. `POST /auth/email/confirmar` consome o link de uso único, válido por 30 minutos.
-- `POST /auth/conta/senha`: exige a senha atual e uma nova senha forte; revoga os tokens existentes da conta.
+- `POST /auth/senha/recuperar`: recebe `{"email":"..."}` e sempre responde `202` para um e-mail válido, exista ou não a conta. O link de redefinição é enviado ao endereço atual da conta.
+- `POST /auth/senha/redefinir`: recebe `{"token":"...","senhaNova":"..."}`; exige token válido e senha forte, consome o link e revoga as sessões anteriores.
 - `GET /api/campanhas`: lista campanhas ativas e dentro do período, com paginação `page`/`limit`; `GET /api/campanhas/:id` retorna apenas campanhas públicas.
 - `/api/admin/campanhas`: lista, cria, atualiza e remove campanhas; todas as operações exigem token válido e papel `ADMINISTRADOR`. Novas campanhas começam como rascunho.
 
@@ -58,7 +59,7 @@ docker compose exec \
 
 O login permite até cinco falhas (`401`) por endereço IP a cada 15 minutos; ao exceder o limite, responde `429` com cabeçalhos `RateLimit`. Respostas bem-sucedidas e erros de validação não consomem tentativas. No Compose, a API confia em exatamente um salto de proxy, correspondente ao Nginx da aplicação, para identificar o cliente. Não exponha a porta da API diretamente à internet nem coloque outro proxy sem rever `trustedProxyHops` em `src/config/security.ts`: essa contagem precisa corresponder à topologia e somente a proxies controlados podem encaminhar o tráfego. O contador padrão é mantido em memória por processo e reinicia junto com a API; use um armazenamento compartilhado antes de executar múltiplas réplicas.
 
-Alterações de e-mail exigem a senha atual, armazenam somente o hash do token de confirmação, expiram após 30 minutos e notificam o endereço anterior após a conclusão. Alterações de senha usam bcrypt e invalidam as sessões existentes com a versão da sessão da conta. Em desenvolvimento, configure `FRONTEND_URL` para a origem do frontend; a ausência de `RESEND_API_KEY` faz o link de confirmação ser exibido no log local da API. Em produção, configure `FRONTEND_URL`, `RESEND_API_KEY` e `EMAIL_FROM` com valores do ambiente de implantação.
+Alterações de e-mail exigem a senha atual, armazenam somente o hash do token de confirmação, expiram após 30 minutos e notificam o endereço anterior após a conclusão. A recuperação de senha começa na tela de login, limita solicitações por IP e por conta e usa um token aleatório com hash no banco, válido por 30 minutos e de uso único. A senha nova é salva com bcrypt; a versão da sessão aumenta e invalida os JWTs anteriores. Uma mensagem avisa quando a senha é redefinida. Em desenvolvimento, configure `FRONTEND_URL` para a origem do frontend; a ausência de `RESEND_API_KEY` faz o link ser exibido no log local da API. Em produção, configure `FRONTEND_URL` com HTTPS, `RESEND_API_KEY` e `EMAIL_FROM` com valores do ambiente de implantação.
 
 O JWT inclui `sub`, `id`, `papel`, `versaoSessao`, `iat` e `exp`; `id` e `sub` devem corresponder e a duração máxima aceita é de 15 minutos. O middleware valida assinatura HS256, claims e expiração e confere no banco se o usuário continua ativo, se o papel não mudou e se a versão da sessão ainda corresponde. A API limita payloads JSON a 16 KB e devolve erros genéricos sem stack trace. Ausência ou invalidade do token resulta em `401`; papel sem permissão resulta em `403`. Para rotas de domínio, encadeie `authenticateToken` antes de `authorizeRoles` com os papéis permitidos. A política definida em `PROPOSTA.md` é: doadores gerenciam somente os próprios agendamentos; voluntários e administradores visualizam/atualizam agendamentos e movimentam estoque; somente administradores gerenciam campanhas. As rotas restantes ainda deverão aplicar essa política e a validação de propriedade dos recursos.
 
@@ -73,7 +74,7 @@ DATABASE_URL="$TEST_DATABASE_URL" pnpm db:deploy
 pnpm test:integration
 ```
 
-Os testes verificam login, JWT, tentativas inválidas, proteção por papel e CRUD de campanhas pela API; criam e removem os dados de teste. Eles não executam sem `TEST_DATABASE_URL` e rejeitam bancos cujo nome não tenha sufixo de teste.
+Os testes verificam login, recuperação de senha, revogação das sessões, proteção por papel e CRUD de campanhas pela API; criam e removem os dados de teste. Eles não executam sem `TEST_DATABASE_URL` e rejeitam bancos cujo nome não tenha sufixo de teste.
 
 ## Estrutura em camadas
 

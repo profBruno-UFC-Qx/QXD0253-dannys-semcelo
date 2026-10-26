@@ -64,3 +64,21 @@ export function sendEmailChangedNotice(previousEmail: string, newEmail: string):
     html: `<p>O e-mail principal da sua conta foi alterado para <strong>${escapeHtml(newEmail)}</strong>.</p><p>Se você não fez esta alteração, redefina sua senha e entre em contato com o suporte.</p>`,
   })
 }
+
+export function sendPasswordResetEmail(email: string, url: string): Promise<void> {
+  return sendTransactionalEmail({
+    to: email,
+    subject: 'Redefina sua senha — Conecta Sertão',
+    text: `Recebemos uma solicitação para redefinir a senha da sua conta. Use este link em até 30 minutos: ${url}\n\nSe você não fez a solicitação, ignore esta mensagem.`,
+    html: `<p>Recebemos uma solicitação para redefinir a senha da sua conta Conecta Sertão.</p><p><a href="${escapeHtml(url)}">Redefinir senha</a></p><p>O link expira em 30 minutos. Se você não fez a solicitação, ignore esta mensagem.</p>`,
+  })
+}
+
+export function sendPasswordResetNotice(email: string): Promise<void> {
+  return sendTransactionalEmail({
+    to: email,
+    subject: 'Sua senha foi redefinida — Conecta Sertão',
+    text: 'A senha da sua conta foi redefinida. Todas as sessões anteriores foram encerradas. Se você não fez essa alteração, entre em contato com o suporte.',
+    html: '<p>A senha da sua conta foi redefinida. Todas as sessões anteriores foram encerradas.</p><p>Se você não fez essa alteração, entre em contato com o suporte.</p>',
+  })
+}

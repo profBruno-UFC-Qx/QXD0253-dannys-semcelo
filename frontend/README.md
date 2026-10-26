@@ -28,6 +28,8 @@ pnpm preview
 
 Cadastro e login usam `/auth/cadastro` e `/auth/login`; a validação de sessão usa `/auth/me`, sempre pelo proxy configurado no Vite e no Nginx. Após o cadastro, a pessoa segue para o modo de login; somente um login bem-sucedido armazena o JWT na store e em `sessionStorage`, limitado à aba. O logout limpa a sessão local e redireciona à página inicial. A guarda de rotas fica em `src/router`.
 
+O link **Esqueci minha senha** no login abre a solicitação de redefinição. O e-mail contém um link de uso único; após definir e confirmar a nova senha, a pessoa volta ao login. A tela de perfil permite editar nome, e-mail e dados complementares.
+
 ```bash
 pnpm test
 ```

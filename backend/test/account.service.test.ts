@@ -5,13 +5,11 @@ import {
   AccountEmailConflictError,
   AccountReauthenticationError,
   AccountValidationError,
-  changePassword,
   confirmEmailChange,
   requestEmailChange,
   updateAccountName,
   type AccountDependencies,
 } from '../src/services/account.service.js'
-import { WeakPasswordError } from '../src/services/auth.service.js'
 
 const existingAccount = {
   id: 'user-1',
@@ -31,10 +29,8 @@ function createDependencies(overrides: Partial<AccountDependencies> = {}): Accou
       saveEmailChange: async () => undefined,
       deleteEmailChange: async () => undefined,
       completeEmailChange: async () => ({ email: 'ana.nova@example.com', previousEmail: existingAccount.email }),
-      updatePassword: async () => true,
     },
     comparePassword: async (password, hash) => password === 'Current-password-123!' && hash === 'bcrypt-hash',
-    hashPassword: async (password) => `hash:${password}`,
     sendVerificationEmail: async () => undefined,
     sendEmailChangedNotice: async () => undefined,
     generateToken: () => 'a'.repeat(64),
@@ -143,44 +139,4 @@ test('confirms only the hashed token and notifies the previous address', async (
   assert.deepEqual(result, { email: 'ana.nova@example.com' })
   assert.equal(consumedHash, createHash('sha256').update('a'.repeat(64)).digest('hex'))
   assert.deepEqual(notified, ['ana@example.com', 'ana.nova@example.com'])
-})
-
-test('changes a password only after reauthentication and increments the session version', async () => {
-  let update: { userId: string; passwordHash: string } | undefined
-  const dependencies = createDependencies({
-    repository: {
-      ...createDependencies().repository,
-      updatePassword: async (userId, passwordHash) => {
-        update = { userId, passwordHash }
-        return true
-      },
-    },
-  })
-
-  await changePassword('user-1', {
-    currentPassword: 'Current-password-123!',
-    newPassword: 'Brand-new-password-456!',
-  }, dependencies)
-
-  assert.deepEqual(update, { userId: 'user-1', passwordHash: 'hash:Brand-new-password-456!' })
-})
-
-test('rejects wrong current passwords and weak new passwords without updating credentials', async () => {
-  let updated = false
-  const dependencies = createDependencies({
-    repository: {
-      ...createDependencies().repository,
-      updatePassword: async () => { updated = true; return true },
-    },
-  })
-
-  await assert.rejects(changePassword('user-1', {
-    currentPassword: 'wrong-password',
-    newPassword: 'Brand-new-password-456!',
-  }, dependencies), AccountReauthenticationError)
-  await assert.rejects(changePassword('user-1', {
-    currentPassword: 'Current-password-123!',
-    newPassword: 'weak-password',
-  }, dependencies), WeakPasswordError)
-  assert.equal(updated, false)
 })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useAppStore } from './stores/app'
 import { useAuthStore } from './stores/auth'
 import { useRoute, useRouter } from 'vue-router'
@@ -7,6 +8,7 @@ const app = useAppStore()
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+const isAuthenticationPage = computed(() => ['/login', '/esqueci-senha', '/redefinir-senha'].includes(route.path))
 
 async function logout() {
   auth.logout()
@@ -16,7 +18,7 @@ async function logout() {
 
 <template>
   <q-layout view="hHh Lpr fFf">
-    <q-header v-if="route.path !== '/login'" elevated class="bg-primary text-white">
+    <q-header v-if="!isAuthenticationPage" elevated class="bg-primary text-white">
       <q-toolbar>
         <q-btn flat dense round icon="menu" aria-label="Abrir menu" @click="app.toggleDrawer" />
         <q-toolbar-title>Gestão de ONG</q-toolbar-title>
@@ -31,7 +33,7 @@ async function logout() {
       </q-toolbar>
     </q-header>
 
-    <q-drawer v-if="route.path !== '/login'" v-model="app.drawerOpen" show-if-above bordered>
+    <q-drawer v-if="!isAuthenticationPage" v-model="app.drawerOpen" show-if-above bordered>
       <q-list>
         <q-item-label header>Navegação</q-item-label>
         <q-item clickable v-ripple to="/" exact>

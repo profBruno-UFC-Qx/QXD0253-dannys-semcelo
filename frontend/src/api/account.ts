@@ -86,19 +86,6 @@ export async function requestEmailChange(
   return { email: body.email, pendingEmail: body.emailPendente }
 }
 
-export async function changePassword(
-  token: string,
-  currentPassword: string,
-  newPassword: string,
-): Promise<void> {
-  const response = await fetch('/auth/conta/senha', {
-    method: 'POST',
-    headers: authenticatedHeaders(token, true),
-    body: JSON.stringify({ senhaAtual: currentPassword, senhaNova: newPassword }),
-  })
-  if (!response.ok) throw await parseError(response, 'Não foi possível alterar a senha.')
-}
-
 export async function confirmEmailChange(token: string): Promise<{ email: string }> {
   const response = await fetch('/auth/email/confirmar', {
     method: 'POST',

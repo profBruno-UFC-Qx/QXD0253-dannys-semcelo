@@ -7,7 +7,6 @@ export class AccountEmailUniqueConstraintError extends Error {
     this.name = 'AccountEmailUniqueConstraintError'
   }
 }
-
 export async function findAccountById(userId: string) {
   const user = await prisma.usuario.findFirst({
     where: { id: userId, desativadoEm: null },
@@ -129,15 +128,4 @@ export async function completeEmailChange(tokenHash: string, now: Date) {
     }
     throw error
   }
-}
-
-export async function updatePassword(userId: string, passwordHash: string): Promise<boolean> {
-  const result = await prisma.usuario.updateMany({
-    where: { id: userId, desativadoEm: null },
-    data: {
-      senhaHash: passwordHash,
-      versaoSessao: { increment: 1 },
-    },
-  })
-  return result.count > 0
 }

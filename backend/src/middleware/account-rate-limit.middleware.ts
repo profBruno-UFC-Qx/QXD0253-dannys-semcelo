@@ -18,16 +18,23 @@ export const emailChangeRateLimiter = createAccountRateLimiter(
   'Limite de solicitações de alteração de e-mail excedido. Tente novamente em uma hora.',
 )
 
-export const passwordChangeRateLimiter = createAccountRateLimiter(
-  'account-password-change',
-  5,
-  15 * 60 * 1000,
-  'Limite de tentativas de alteração de senha excedido. Tente novamente em 15 minutos.',
-)
-
 export const emailConfirmationRateLimiter = createAccountRateLimiter(
   'account-email-confirmation',
   10,
   15 * 60 * 1000,
   'Limite de confirmações de e-mail excedido. Tente novamente em 15 minutos.',
+)
+
+export const passwordResetRequestRateLimiter = createAccountRateLimiter(
+  'password-reset-request',
+  5,
+  60 * 60 * 1000,
+  'Limite de solicitações de redefinição excedido. Tente novamente em uma hora.',
+)
+
+export const passwordResetCompletionRateLimiter = createAccountRateLimiter(
+  'password-reset-completion',
+  10,
+  15 * 60 * 1000,
+  'Limite de tentativas de redefinição excedido. Tente novamente em 15 minutos.',
 )

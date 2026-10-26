@@ -4,7 +4,6 @@ import {
   AccountNotFoundError,
   AccountReauthenticationError,
   AccountValidationError,
-  changePassword,
   confirmEmailChange,
   EmailDeliveryError,
   getAccount,
@@ -12,7 +11,6 @@ import {
   updateAccountName,
   requestEmailChange,
 } from '../services/account.service.js'
-import { isStrongPassword, passwordPolicyMessage, WeakPasswordError } from '../services/auth.service.js'
 import type { AccountDetails } from '../types/account.js'
 
 export type AccountControllerOperations = {
@@ -20,7 +18,6 @@ export type AccountControllerOperations = {
   updateName: typeof updateAccountName
   requestEmailChange: typeof requestEmailChange
   confirmEmailChange: typeof confirmEmailChange
-  changePassword: typeof changePassword
 }
 
 const defaultOperations: AccountControllerOperations = {
@@ -28,7 +25,6 @@ const defaultOperations: AccountControllerOperations = {
   updateName: updateAccountName,
   requestEmailChange,
   confirmEmailChange,
-  changePassword,
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -40,7 +36,7 @@ function hasOnlyFields(body: Record<string, unknown>, fields: string[]): boolean
 }
 
 function sendAccountError(error: unknown, response: Parameters<RequestHandler>[1]): void {
-  if (error instanceof AccountValidationError || error instanceof WeakPasswordError) {
+  if (error instanceof AccountValidationError) {
     response.status(400).json({ erro: error.message })
     return
   }
@@ -150,33 +146,6 @@ export function createEmailConfirmationHandler(
     }
     const result = await operations.confirmEmailChange(request.body.token)
     response.status(200).json(result)
-  })
-}
-
-export function createPasswordChangeHandler(
-  operations: Pick<AccountControllerOperations, 'changePassword'> = defaultOperations,
-): RequestHandler {
-  return handleAsync(async (request, response) => {
-    const userId = authenticatedUserId(request)
-    if (!userId) return returnUnauthorized(response)
-    if (
-      !isRecord(request.body)
-      || !hasOnlyFields(request.body, ['senhaAtual', 'senhaNova'])
-      || typeof request.body.senhaAtual !== 'string'
-      || typeof request.body.senhaNova !== 'string'
-    ) {
-      response.status(400).json({ erro: 'Informe a senha atual e a nova senha.' })
-      return
-    }
-    if (!isStrongPassword(request.body.senhaNova)) {
-      response.status(400).json({ erro: passwordPolicyMessage })
-      return
-    }
-    await operations.changePassword(userId, {
-      currentPassword: request.body.senhaAtual,
-      newPassword: request.body.senhaNova,
-    })
-    response.status(204).send()
   })
 }
 

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  changePassword,
   confirmEmailChange,
   getAccount,
   requestEmailChange,
@@ -52,20 +51,15 @@ describe('account API', () => {
     })
   })
 
-  it('updates name and posts a password change separately', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(createResponse(200, {
-        conta: { nome: 'Ana Santos', email: 'ana@example.com', emailPendente: null },
-      }))
-      .mockResolvedValueOnce(createResponse(204))
+  it('updates the account name', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(createResponse(200, {
+      conta: { nome: 'Ana Santos', email: 'ana@example.com', emailPendente: null },
+    }))
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(updateAccountName('jwt-token', 'Ana Santos')).resolves.toEqual({
       name: 'Ana Santos', email: 'ana@example.com', pendingEmail: null,
     })
-    await expect(changePassword('jwt-token', 'Current-password-123!', 'Brand-new-password-456!'))
-      .resolves.toBeUndefined()
-
     expect(fetchMock.mock.calls[0]).toEqual(['/auth/conta/nome', {
       method: 'PATCH',
       headers: {
@@ -73,14 +67,6 @@ describe('account API', () => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ nome: 'Ana Santos' }),
-    }])
-    expect(fetchMock.mock.calls[1]).toEqual(['/auth/conta/senha', {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer jwt-token',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ senhaAtual: 'Current-password-123!', senhaNova: 'Brand-new-password-456!' }),
     }])
   })
 

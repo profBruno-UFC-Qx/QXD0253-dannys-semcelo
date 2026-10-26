@@ -67,7 +67,7 @@ O plano abaixo foi executado para completar a história. O teste HTTP com persis
 | 5. Frontend — store e sessão | Concluído: cadastro sem criar sessão; login integrado, token validado antes de salvar, limpeza após `401`, restauração e logout. | `frontend/src/stores/auth.ts`; `frontend/src/types/auth.ts`; guard e router | Testes da store e do guard executados. |
 | 6. Testes de backend | Concluído em unitários; integração ampliada para contrato público, duplicidade e login normalizado. | `backend/test/auth*.test.ts` | A execução HTTP real depende de `TEST_DATABASE_URL`. |
 | 7. Testes de frontend | Concluído para store e regras da tela; cobre cadastro, normalização, erro de conflito, limites UTF-8, sessão e guard. | `frontend/test/auth-store.test.ts`; `frontend/test/auth-form-validation.test.ts`; `frontend/test/auth-guard.test.ts` | Testes executados sem credenciais reais. |
-| 8. Integração e entrega | Proxy e documentação conferidos; resta a execução integrada com PostgreSQL e revisão manual em navegador/leitor de tela. | `frontend/vite.config.ts`; `docker/nginx.conf`; documentação | Depende de ambiente de teste disponível. |
+| 8. Integração e entrega | Proxy e documentação conferidos; integração HTTP executada com PostgreSQL descartável. | `frontend/vite.config.ts`; `docker/nginx.conf`; documentação | Revisão manual em navegador/leitor de tela continua indicada. |
 
 ## Estratégia de testes e definição de pronto
 
@@ -94,7 +94,15 @@ O plano abaixo foi executado para completar a história. O teste HTTP com persis
 (cd frontend && pnpm build)
 ```
 
-`pnpm test:integration` só conta como validado quando rodar com `TEST_DATABASE_URL` seguro e migrations aplicadas; uma execução ignorada por falta dessa variável não comprova integração. A implementação e os testes unitários/build estão concluídos; a validação ponta a ponta com API/PostgreSQL e a conferência manual em navegador são os únicos passos pendentes neste ambiente.
+`pnpm test:integration` só conta como validado quando rodar com `TEST_DATABASE_URL` seguro e migrations aplicadas; uma execução ignorada por falta dessa variável não comprova integração. As migrations e os testes HTTP foram executados em banco descartável; a revisão manual em navegador/leitor de tela continua indicada.
+
+## Recuperação de senha
+
+- [x] A opção **Esqueci minha senha** aparece somente no modo de login e abre um formulário de e-mail.
+- [x] Para um e-mail válido, a solicitação responde sempre da mesma forma, exista ou não uma conta. Há limite por IP e intervalo mínimo entre envios para a mesma conta.
+- [x] O link enviado ao e-mail atual contém token aleatório de uso único, com hash armazenado no banco e expiração em 30 minutos. A tela remove o token da URL e usa política de referência `no-referrer`.
+- [x] A redefinição exige senha forte e confirmação no frontend; o backend valida a senha, consome o token e grava o hash na mesma transação. Tokens expirados ou reutilizados são rejeitados.
+- [x] Depois da redefinição, todas as sessões anteriores deixam de funcionar, a pessoa retorna ao login e recebe um aviso por e-mail. A rota antiga de alteração direta no perfil foi removida.
 
 ## Pendências operacionais para produção
 
@@ -106,4 +114,4 @@ O plano abaixo foi executado para completar a história. O teste HTTP com persis
 
 - **Backend:** cadastro de doador, login, validação, persistência com bcrypt, JWT, `/auth/me`, middleware e rate limit estão implementados; existem testes unitários e de integração HTTP.
 - **Frontend:** tela de login/cadastro, validação, feedback, integração com a API e persistência de token após login implementados.
-- **Validação pendente:** teste de integração PostgreSQL não executado sem `TEST_DATABASE_URL`; navegador e leitor de tela não foram exercitados neste ambiente.
+- **Validação:** testes HTTP com PostgreSQL descartável executados; navegador e leitor de tela ainda pedem revisão manual.

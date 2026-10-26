@@ -9,11 +9,9 @@ import {
   findAccountById,
   saveEmailChange,
   updateAccountName as persistAccountName,
-  updatePassword as persistPassword,
 } from '../repositories/account.repository.js'
 import type { AccountDetails } from '../types/account.js'
 import { sendEmailChangedNotice, sendVerificationEmail } from './email.service.js'
-import { isStrongPassword, WeakPasswordError } from './auth.service.js'
 
 const verificationLifetimeMinutes = 30
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -80,13 +78,11 @@ export type AccountRepository = {
     email: string
     previousEmail: string
   } | null>
-  updatePassword: (userId: string, passwordHash: string) => Promise<boolean>
 }
 
 export type AccountDependencies = {
   repository: AccountRepository
   comparePassword: (password: string, passwordHash: string) => Promise<boolean>
-  hashPassword: (password: string) => Promise<string>
   sendVerificationEmail: (email: string, url: string) => Promise<void>
   sendEmailChangedNotice: (previousEmail: string, newEmail: string) => Promise<void>
   generateToken: () => string
@@ -102,10 +98,8 @@ const defaultDependencies: AccountDependencies = {
     saveEmailChange,
     deleteEmailChange,
     completeEmailChange,
-    updatePassword: persistPassword,
   },
   comparePassword: bcrypt.compare,
-  hashPassword: (password) => bcrypt.hash(password, 12),
   sendVerificationEmail,
   sendEmailChangedNotice,
   generateToken: () => randomBytes(32).toString('hex'),
@@ -218,26 +212,4 @@ export async function confirmEmailChange(
   }
 
   return { email: change.email }
-}
-
-export async function changePassword(
-  userId: string,
-  input: { currentPassword: string; newPassword: string },
-  dependencies: AccountDependencies = defaultDependencies,
-): Promise<void> {
-  const account = await requireAccount(userId, dependencies.repository)
-  if (!input.currentPassword || Buffer.byteLength(input.currentPassword, 'utf8') > 72) {
-    throw new AccountReauthenticationError()
-  }
-  if (!await dependencies.comparePassword(input.currentPassword, account.passwordHash)) {
-    throw new AccountReauthenticationError()
-  }
-  if (!isStrongPassword(input.newPassword)) throw new WeakPasswordError()
-  if (input.currentPassword === input.newPassword) {
-    throw new AccountValidationError('A nova senha deve ser diferente da senha atual.')
-  }
-
-  const passwordHash = await dependencies.hashPassword(input.newPassword)
-  const updated = await dependencies.repository.updatePassword(userId, passwordHash)
-  if (!updated) throw new AccountNotFoundError()
 }

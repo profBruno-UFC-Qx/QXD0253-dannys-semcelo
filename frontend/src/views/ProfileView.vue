@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, ref } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import {
-  changePassword,
   getAccount,
   requestEmailChange,
   updateAccountName,
@@ -15,10 +13,8 @@ import {
   updateUserProfile,
 } from '../api/profile'
 import type { ProfileAddress, ProfileCategory, UserProfile } from '../api/profile'
-import { getPasswordRequirements, isStrongPassword } from '../utils/password-policy'
 
 const auth = useAuthStore()
-const router = useRouter()
 const loading = ref(true)
 const saving = ref(false)
 const hasAddress = ref(false)
@@ -33,18 +29,9 @@ const accountEmail = ref('')
 const pendingEmail = ref<string | null>(null)
 const newEmail = ref('')
 const emailCurrentPassword = ref('')
-const currentPassword = ref('')
-const newPassword = ref('')
-const confirmNewPassword = ref('')
-const showCurrentPassword = ref(false)
-const showNewPassword = ref(false)
-const showConfirmNewPassword = ref(false)
 const accountBusy = ref(false)
-const passwordBusy = ref(false)
 const accountError = ref('')
 const accountSuccess = ref('')
-const passwordError = ref('')
-const passwordChecks = computed(() => getPasswordRequirements(newPassword.value))
 
 function emptyAddress(): ProfileAddress {
   return {
@@ -147,32 +134,6 @@ async function submitEmailChange() {
       : 'Não foi possível solicitar a alteração do e-mail.'
   } finally {
     accountBusy.value = false
-  }
-}
-
-async function submitPasswordChange() {
-  passwordError.value = ''
-  if (!isStrongPassword(newPassword.value)) {
-    passwordError.value = 'A nova senha ainda não atende a todos os critérios.'
-    return
-  }
-  if (newPassword.value !== confirmNewPassword.value) {
-    passwordError.value = 'A confirmação da senha não coincide.'
-    return
-  }
-  passwordBusy.value = true
-  try {
-    if (!auth.token) throw new Error('Sua sessão expirou. Entre novamente para continuar.')
-    await changePassword(auth.token, currentPassword.value, newPassword.value)
-    currentPassword.value = ''
-    newPassword.value = ''
-    confirmNewPassword.value = ''
-    auth.logout()
-    await router.replace({ name: 'login', query: { reason: 'password-updated' } })
-  } catch (error) {
-    passwordError.value = error instanceof Error ? error.message : 'Não foi possível alterar a senha.'
-  } finally {
-    passwordBusy.value = false
   }
 }
 
@@ -467,99 +428,6 @@ onMounted(loadProfile)
         </div>
         </q-form>
 
-        <q-card flat bordered class="profile-card">
-          <q-card-section>
-            <div class="section-heading">
-              <q-icon name="lock_reset" aria-hidden="true" />
-              <div>
-                <h2>Alterar senha</h2>
-                <p>Confirme sua senha atual. Após a alteração, encerraremos todas as sessões da conta.</p>
-              </div>
-            </div>
-
-            <q-banner v-if="passwordError" rounded class="bg-red-1 text-negative q-mb-md" role="alert">
-              {{ passwordError }}
-            </q-banner>
-
-            <div class="password-fields">
-              <q-input
-                v-model="currentPassword"
-                outlined
-                label="Senha atual"
-                :type="showCurrentPassword ? 'text' : 'password'"
-                autocomplete="current-password"
-                :disable="passwordBusy"
-              >
-                <template #append>
-                  <q-btn
-                    flat round dense
-                    :icon="showCurrentPassword ? 'visibility' : 'visibility_off'"
-                    :aria-label="showCurrentPassword ? 'Ocultar senha atual' : 'Mostrar senha atual'"
-                    :aria-pressed="showCurrentPassword"
-                    type="button"
-                    @click="showCurrentPassword = !showCurrentPassword"
-                  />
-                </template>
-              </q-input>
-              <q-input
-                v-model="newPassword"
-                outlined
-                label="Nova senha"
-                :type="showNewPassword ? 'text' : 'password'"
-                autocomplete="new-password"
-                :disable="passwordBusy"
-              >
-                <template #append>
-                  <q-btn
-                    flat round dense
-                    :icon="showNewPassword ? 'visibility' : 'visibility_off'"
-                    :aria-label="showNewPassword ? 'Ocultar nova senha' : 'Mostrar nova senha'"
-                    :aria-pressed="showNewPassword"
-                    type="button"
-                    @click="showNewPassword = !showNewPassword"
-                  />
-                </template>
-              </q-input>
-              <ul class="password-guidance" aria-label="Critérios para uma senha forte">
-                <li v-for="requirement in passwordChecks" :key="requirement.label" :class="{ 'password-check-valid': requirement.valid }">
-                  <q-icon :name="requirement.valid ? 'check_circle' : 'radio_button_unchecked'" aria-hidden="true" />
-                  {{ requirement.label }}
-                </li>
-              </ul>
-              <q-input
-                v-model="confirmNewPassword"
-                outlined
-                label="Confirme a nova senha"
-                :type="showConfirmNewPassword ? 'text' : 'password'"
-                autocomplete="new-password"
-                :error="Boolean(confirmNewPassword) && confirmNewPassword !== newPassword"
-                :error-message="confirmNewPassword && confirmNewPassword !== newPassword ? 'As senhas não coincidem.' : undefined"
-                :disable="passwordBusy"
-              >
-                <template #append>
-                  <q-btn
-                    flat round dense
-                    :icon="showConfirmNewPassword ? 'visibility' : 'visibility_off'"
-                    :aria-label="showConfirmNewPassword ? 'Ocultar confirmação' : 'Mostrar confirmação'"
-                    :aria-pressed="showConfirmNewPassword"
-                    type="button"
-                    @click="showConfirmNewPassword = !showConfirmNewPassword"
-                  />
-                </template>
-              </q-input>
-              <q-btn
-                class="save-button"
-                color="primary"
-                label="Alterar senha e encerrar sessões"
-                icon="lock_reset"
-                type="button"
-                :loading="passwordBusy"
-                :disable="passwordBusy"
-                @click="submitPasswordChange"
-              />
-            </div>
-          </q-card-section>
-        </q-card>
       </div>
     </div>
   </q-page>
@@ -676,38 +544,6 @@ onMounted(loadProfile)
 .account-action {
   min-height: 3rem;
   border-radius: 0.5rem;
-}
-
-.password-fields {
-  display: grid;
-  max-width: 40rem;
-  gap: 0.75rem;
-}
-
-.password-guidance {
-  display: grid;
-  gap: 0.3rem;
-  margin: -0.25rem 0 0;
-  padding: 0;
-  color: #444653;
-  font-size: 0.8125rem;
-  list-style: none;
-}
-
-.password-guidance li {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.password-guidance :deep(.q-icon) {
-  color: #757684;
-  font-size: 1rem;
-}
-
-.password-guidance .password-check-valid,
-.password-guidance .password-check-valid :deep(.q-icon) {
-  color: #237a4b;
 }
 
 .address-fields {

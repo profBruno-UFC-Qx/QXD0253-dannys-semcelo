@@ -12,13 +12,17 @@ import {
   createAccountNameUpdateHandler,
   createEmailChangeRequestHandler,
   createEmailConfirmationHandler,
-  createPasswordChangeHandler,
 } from '../controllers/account.controller.js'
 import {
   emailChangeRateLimiter,
   emailConfirmationRateLimiter,
-  passwordChangeRateLimiter,
+  passwordResetCompletionRateLimiter,
+  passwordResetRequestRateLimiter,
 } from '../middleware/account-rate-limit.middleware.js'
+import {
+  createPasswordResetCompletionHandler,
+  createPasswordResetRequestHandler,
+} from '../controllers/password-reset.controller.js'
 
 export const authRouter = Router()
 
@@ -30,5 +34,6 @@ authRouter.put('/perfil', authenticateToken, createProfileUpdateHandler())
 authRouter.get('/conta', authenticateToken, createAccountGetHandler())
 authRouter.patch('/conta/nome', authenticateToken, createAccountNameUpdateHandler())
 authRouter.post('/conta/email', authenticateToken, emailChangeRateLimiter, createEmailChangeRequestHandler())
-authRouter.post('/conta/senha', authenticateToken, passwordChangeRateLimiter, createPasswordChangeHandler())
 authRouter.post('/email/confirmar', emailConfirmationRateLimiter, createEmailConfirmationHandler())
+authRouter.post('/senha/recuperar', passwordResetRequestRateLimiter, createPasswordResetRequestHandler())
+authRouter.post('/senha/redefinir', passwordResetCompletionRateLimiter, createPasswordResetCompletionHandler())

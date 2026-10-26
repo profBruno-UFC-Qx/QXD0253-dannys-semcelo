@@ -16,6 +16,8 @@ const router = createRouter({
     { path: '/', component: () => import('../views/HomeView.vue') },
     { path: '/sobre', component: () => import('../views/AboutView.vue') },
     { path: '/login', name: 'login', component: () => import('../views/LoginView.vue') },
+    { path: '/esqueci-senha', name: 'forgot-password', component: () => import('../views/ForgotPasswordView.vue') },
+    { path: '/redefinir-senha', name: 'reset-password', component: () => import('../views/ResetPasswordView.vue') },
     {
       path: '/confirmar-email',
       name: 'email-confirmation',

@@ -23,7 +23,6 @@ test('account changes verify email and revoke previous sessions', {
   const email = `account-${randomUUID()}@example.test`
   const newEmail = `account-new-${randomUUID()}@example.test`
   const password = 'Current-password-123!'
-  const newPassword = 'New-password-456!'
   let server: ReturnType<typeof app.listen> | undefined
   let userId: string | undefined
   const originalConsoleInfo = console.info
@@ -114,36 +113,13 @@ test('account changes verify email and revoke previous sessions', {
       body: JSON.stringify({ email: newEmail, senha: password }),
     })
     assert.equal(newEmailLogin.status, 200)
-    const newEmailLoginBody = await newEmailLogin.json() as { token: string }
 
-    const passwordChange = await fetch(`${baseUrl}/auth/conta/senha`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${newEmailLoginBody.token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ senhaAtual: password, senhaNova: newPassword }),
-    })
-    assert.equal(passwordChange.status, 204)
-
-    const stalePasswordSession = await fetch(`${baseUrl}/auth/conta`, {
-      headers: { Authorization: `Bearer ${newEmailLoginBody.token}` },
-    })
-    assert.equal(stalePasswordSession.status, 401)
-
-    const oldPasswordLogin = await fetch(`${baseUrl}/auth/login`, {
+    const oldPasswordChange = await fetch(`${baseUrl}/auth/conta/senha`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: newEmail, senha: password }),
+      body: JSON.stringify({ senhaAtual: password, senhaNova: 'Another-password-456!' }),
     })
-    assert.equal(oldPasswordLogin.status, 401)
-
-    const newPasswordLogin = await fetch(`${baseUrl}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: newEmail, senha: newPassword }),
-    })
-    assert.equal(newPasswordLogin.status, 200)
+    assert.equal(oldPasswordChange.status, 404)
   } finally {
     console.info = originalConsoleInfo
     if (server) {

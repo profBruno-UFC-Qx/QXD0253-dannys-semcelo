@@ -15,22 +15,32 @@ if (!jwtSecret || Buffer.byteLength(jwtSecret, 'utf8') < 32) {
   throw new Error('JWT_SECRET deve conter pelo menos 32 bytes')
 }
 
+const nodeEnv = process.env.NODE_ENV ?? 'development'
 const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173'
+let frontendOrigin: string
 try {
   const parsedFrontendUrl = new URL(frontendUrl)
   if (parsedFrontendUrl.protocol !== 'http:' && parsedFrontendUrl.protocol !== 'https:') {
     throw new Error('Protocolo inválido')
   }
+  if (nodeEnv === 'production' && parsedFrontendUrl.protocol !== 'https:') {
+    throw new Error('HTTPS obrigatório em produção')
+  }
+  if (parsedFrontendUrl.username || parsedFrontendUrl.password
+    || parsedFrontendUrl.pathname !== '/' || parsedFrontendUrl.search || parsedFrontendUrl.hash) {
+    throw new Error('Informe apenas a origem do site')
+  }
+  frontendOrigin = parsedFrontendUrl.origin
 } catch {
-  throw new Error('FRONTEND_URL deve ser uma URL HTTP ou HTTPS válida')
+  throw new Error('FRONTEND_URL deve ser a origem HTTP do site, com HTTPS em produção')
 }
 
 export const env = {
   databaseUrl,
   jwtSecret,
   port,
-  frontendUrl: frontendUrl.replace(/\/$/, ''),
+  frontendUrl: frontendOrigin,
   resendApiKey: process.env.RESEND_API_KEY,
   emailFrom: process.env.EMAIL_FROM ?? 'Conecta Sertão <onboarding@resend.dev>',
-  nodeEnv: process.env.NODE_ENV ?? 'development',
+  nodeEnv,
 }

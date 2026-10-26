@@ -136,9 +136,9 @@ async function submitForm() {
           </q-banner>
         </q-card-section>
 
-        <q-card-section v-if="route.query.reason === 'password-updated'">
+        <q-card-section v-if="route.query.reason === 'password-reset'">
           <q-banner rounded class="bg-green-1 text-positive status-banner" role="status">
-            Senha alterada. Entre novamente; todas as sessões anteriores foram encerradas.
+            Senha redefinida. Entre novamente; todas as sessões anteriores foram encerradas.
           </q-banner>
         </q-card-section>
         <q-card-section v-if="route.query.reason === 'email-updated'">
@@ -220,6 +220,9 @@ async function submitForm() {
                 </template>
               </q-input>
             </div>
+            <div v-if="mode === 'login'" class="forgot-password-link">
+              <q-btn flat no-caps color="primary" label="Esqueci minha senha" to="/esqueci-senha" />
+            </div>
             <ul v-if="mode === 'register'" class="password-guidance" aria-label="Critérios de senha forte">
               <li v-for="check in passwordChecks" :key="check.label" :class="{ 'password-check-valid': check.valid }">
                 <q-icon :name="check.valid ? 'check_circle' : 'radio_button_unchecked'" aria-hidden="true" />
@@ -297,6 +300,12 @@ async function submitForm() {
 </template>
 
 <style scoped>
+.forgot-password-link {
+  display: flex;
+  justify-content: flex-end;
+  margin: -0.25rem 0 0.5rem;
+}
+
 .auth-page {
   min-height: 100vh;
   background: #f8f9ff;

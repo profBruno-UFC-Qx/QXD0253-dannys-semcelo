@@ -5,7 +5,6 @@ import {
   createAccountNameUpdateHandler,
   createEmailChangeRequestHandler,
   createEmailConfirmationHandler,
-  createPasswordChangeHandler,
 } from '../src/controllers/account.controller.js'
 
 function createResponse() {
@@ -59,22 +58,6 @@ test('requires reauthentication before requesting an email change', async () => 
   await handler({
     user: { id: 'user-1', role: 'DOADOR' },
     body: { novoEmail: 'ana.nova@example.com' },
-  } as Request, response as unknown as Response, () => {})
-
-  assert.equal(response.statusCode, 400)
-  assert.equal(called, false)
-})
-
-test('rejects a weak password before calling the password service', async () => {
-  let called = false
-  const handler = createPasswordChangeHandler({
-    changePassword: async () => { called = true },
-  })
-  const response = createResponse()
-
-  await handler({
-    user: { id: 'user-1', role: 'DOADOR' },
-    body: { senhaAtual: 'old-password', senhaNova: 'weak-password' },
   } as Request, response as unknown as Response, () => {})
 
   assert.equal(response.statusCode, 400)
