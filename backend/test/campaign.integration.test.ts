@@ -194,6 +194,23 @@ test('campaign API protects administration by role and publishes active records'
     assert.equal(activation.status, 200)
     let campaignVersion = (await activation.json() as { campanha: { versao: number } }).campanha.versao
 
+    const publicCategoriesResponse = await fetch(`${baseUrl}/api/categorias`)
+    assert.equal(publicCategoriesResponse.status, 200)
+    const publicCategoriesBody = await publicCategoriesResponse.json() as {
+      categorias: Array<{ id: string; nome: string }>
+    }
+    assert.ok(publicCategoriesBody.categorias.some((category) => category.id === categoryId))
+    const filteredPublicList = await fetch(`${baseUrl}/api/campanhas?page=1&limit=20&categoriaId=${categoryId}`)
+    assert.equal(filteredPublicList.status, 200)
+    const filteredPublicListBody = await filteredPublicList.json() as {
+      campanhas: Array<{ id: string }>
+      total: number
+    }
+    assert.ok(filteredPublicListBody.campanhas.some((publicCampaign) => publicCampaign.id === campaignId))
+    assert.ok(filteredPublicListBody.total >= filteredPublicListBody.campanhas.length)
+    const invalidCategoryFilter = await fetch(`${baseUrl}/api/campanhas?categoriaId=invalid`)
+    assert.equal(invalidCategoryFilter.status, 400)
+
     const staleReplacement = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': '"1"' },

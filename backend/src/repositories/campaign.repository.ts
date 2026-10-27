@@ -108,12 +108,16 @@ export async function listCampaigns(options: {
   page: number
   limit: number
   today: Date
+  categoryId?: string
 }): Promise<{ campaigns: Campaign[]; total: number }> {
   const where = options.publicOnly
     ? {
       status: 'ATIVA',
       inicioEm: { lte: options.today },
       OR: [{ encerraEm: null }, { encerraEm: { gte: options.today } }],
+      ...(options.categoryId ? {
+        metas: { some: { item: { categoriaId: options.categoryId } } },
+      } : {}),
     }
     : {}
 
@@ -129,6 +133,15 @@ export async function listCampaigns(options: {
   ], { isolationLevel: 'RepeatableRead' })
 
   return { campaigns: records.map(toCampaign), total }
+}
+
+export async function listActiveCampaignCategories(): Promise<Array<{ id: string; name: string }>> {
+  const categories = await prisma.categoria.findMany({
+    where: { itens: { some: { ativo: true } } },
+    select: { id: true, nome: true },
+    orderBy: { nome: 'asc' },
+  })
+  return categories.map((category) => ({ id: category.id, name: category.nome }))
 }
 
 export async function updateCampaign(id: string, input: Partial<CampaignInput>): Promise<Campaign | null> {

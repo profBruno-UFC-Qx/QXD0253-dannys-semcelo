@@ -13,6 +13,19 @@ export type Campaign = {
   createdAt: string
 }
 
+export type CampaignPage = {
+  campaigns: Campaign[]
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export type CampaignCategory = {
+  id: string
+  name: string
+}
+
 export type CampaignInput = {
   title: string
   description: string

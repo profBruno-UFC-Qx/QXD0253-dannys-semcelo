@@ -7,6 +7,7 @@ import {
   deleteCampaign,
   getCampaign,
   listCampaigns,
+  listPublicCampaignCategories,
   replaceCampaign,
   updateCampaign,
 } from '../services/campaign.service.js'
@@ -24,6 +25,7 @@ export type CampaignOperations = {
   delete: typeof deleteCampaign
   get: typeof getCampaign
   list: typeof listCampaigns
+  listCategories: typeof listPublicCampaignCategories
   replace: typeof replaceCampaign
   update: typeof updateCampaign
 }
@@ -33,6 +35,7 @@ const defaultOperations: CampaignOperations = {
   delete: deleteCampaign,
   get: getCampaign,
   list: listCampaigns,
+  listCategories: listPublicCampaignCategories,
   replace: replaceCampaign,
   update: updateCampaign,
 }
@@ -213,6 +216,8 @@ export function createPublicCampaignListHandler(operations = defaultOperations):
   return handleAsync(async (request, response) => {
     const page = parsePagination(request.query.page, 1)
     const limit = parsePagination(request.query.limit, 20)
+    const categoryValue = request.query.categoriaId
+    const categoryId = categoryValue === undefined ? undefined : categoryValue
     if (
       page === null
       || limit === null
@@ -220,11 +225,17 @@ export function createPublicCampaignListHandler(operations = defaultOperations):
       || limit < 1
       || limit > 100
       || !Number.isSafeInteger((page - 1) * limit)
+      || (categoryId !== undefined && (typeof categoryId !== 'string' || !isUuid(categoryId)))
     ) {
       response.status(400).json({ erro: 'Informe parâmetros de paginação válidos.' })
       return
     }
-    const result = await operations.list({ publicOnly: true, page, limit })
+    const result = await operations.list({
+      publicOnly: true,
+      page,
+      limit,
+      ...(typeof categoryId === 'string' ? { categoryId } : {}),
+    })
     response.status(200).json({
       campanhas: result.campaigns.map(toPublicCampaign),
       pagina: page,
@@ -232,6 +243,13 @@ export function createPublicCampaignListHandler(operations = defaultOperations):
       total: result.total,
       totalPaginas: Math.ceil(result.total / limit),
     })
+  })
+}
+
+export function createPublicCampaignCategoriesHandler(operations = defaultOperations): RequestHandler {
+  return handleAsync(async (_request, response) => {
+    const categories = await operations.listCategories()
+    response.status(200).json({ categorias: categories.map((category) => ({ id: category.id, nome: category.name })) })
   })
 }
 

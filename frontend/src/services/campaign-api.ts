@@ -1,4 +1,11 @@
-import { campaignStatuses, type Campaign, type CampaignInput, type CampaignStatus } from '../types/campaign'
+import {
+  campaignStatuses,
+  type Campaign,
+  type CampaignCategory,
+  type CampaignInput,
+  type CampaignPage,
+  type CampaignStatus,
+} from '../types/campaign'
 
 export class CampaignApiError extends Error {
   readonly status: number
@@ -79,7 +86,7 @@ async function sendRequest(path: string, token?: string, init: RequestInit = {})
   }
 }
 
-function parseCampaignList(value: unknown): Campaign[] {
+function parseCampaigns(value: unknown): Campaign[] {
   if (!isRecord(value) || !Array.isArray(value.campanhas)) {
     throw new Error('Resposta inválida da API de campanhas.')
   }
@@ -88,6 +95,44 @@ function parseCampaignList(value: unknown): Campaign[] {
     throw new Error('Resposta inválida da API de campanhas.')
   }
   return campaigns as Campaign[]
+}
+
+function parseCampaignPage(value: unknown): CampaignPage {
+  if (
+    !isRecord(value)
+    || !Array.isArray(value.campanhas)
+    || !Number.isSafeInteger(value.pagina)
+    || !Number.isSafeInteger(value.limite)
+    || !Number.isSafeInteger(value.total)
+    || !Number.isSafeInteger(value.totalPaginas)
+    || (value.pagina as number) < 1
+    || (value.limite as number) < 1
+    || (value.limite as number) > 100
+    || (value.total as number) < 0
+    || (value.totalPaginas as number) !== Math.ceil((value.total as number) / (value.limite as number))
+    || value.campanhas.length > (value.limite as number)
+  ) {
+    throw new Error('Resposta inválida da API de campanhas.')
+  }
+  return {
+    campaigns: parseCampaigns(value),
+    page: value.pagina as number,
+    limit: value.limite as number,
+    total: value.total as number,
+    totalPages: value.totalPaginas as number,
+  }
+}
+
+function parseCampaignCategories(value: unknown): CampaignCategory[] {
+  if (!isRecord(value) || !Array.isArray(value.categorias)) {
+    throw new Error('Resposta inválida do catálogo de categorias.')
+  }
+  const categories = value.categorias.map((category): CampaignCategory | null => {
+    if (!isRecord(category) || typeof category.id !== 'string' || typeof category.nome !== 'string') return null
+    return { id: category.id, name: category.nome }
+  })
+  if (categories.some((category) => category === null)) throw new Error('Resposta inválida do catálogo de categorias.')
+  return categories as CampaignCategory[]
 }
 
 function toApiInput(input: Partial<CampaignInput>): Record<string, unknown> {
@@ -107,14 +152,19 @@ function requireCampaign(value: unknown): Campaign {
   return campaign
 }
 
-export async function listPublicCampaigns(page = 1, limit = 20): Promise<Campaign[]> {
+export async function listPublicCampaigns(page = 1, limit = 20, categoryId?: string): Promise<CampaignPage> {
   const query = new URLSearchParams({ page: String(page), limit: String(limit) })
-  return parseCampaignList(await sendRequest(`/api/campanhas?${query.toString()}`))
+  if (categoryId) query.set('categoriaId', categoryId)
+  return parseCampaignPage(await sendRequest(`/api/campanhas?${query.toString()}`))
+}
+
+export async function listPublicCampaignCategories(): Promise<CampaignCategory[]> {
+  return parseCampaignCategories(await sendRequest('/api/categorias'))
 }
 
 export async function listAdminCampaigns(token: string): Promise<Campaign[]> {
   const query = new URLSearchParams({ page: '1', limit: '100' })
-  return parseCampaignList(await sendRequest(`/api/admin/campanhas?${query.toString()}`, token))
+  return parseCampaigns(await sendRequest(`/api/admin/campanhas?${query.toString()}`, token))
 }
 
 export async function createCampaign(token: string, input: CampaignInput): Promise<Campaign> {

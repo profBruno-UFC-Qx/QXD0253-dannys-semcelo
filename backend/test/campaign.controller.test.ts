@@ -14,6 +14,7 @@ const {
   createAdminCampaignReplaceHandler,
   createAdminCampaignUpdateHandler,
   createPublicCampaignDetailHandler,
+  createPublicCampaignCategoriesHandler,
   createPublicCampaignListHandler,
 } = await import('../src/controllers/campaign.controller.js')
 
@@ -37,6 +38,7 @@ function operations(overrides: Partial<CampaignOperations> = {}): CampaignOperat
     delete: async () => undefined,
     get: async () => campaign,
     list: async () => ({ campaigns: [campaign], total: 1 }),
+    listCategories: async () => [],
     update: async () => campaign,
     replace: async () => campaign,
     ...overrides,
@@ -125,6 +127,39 @@ test('public campaign listing asks only for campaigns visible to visitors', asyn
     status: 'RASCUNHO',
     criadoEm: campaign.createdAt,
   })
+})
+
+test('public category catalogue is anonymous and maps the public contract', async () => {
+  const response = await callHandler(createPublicCampaignCategoriesHandler(operations({
+    listCategories: async () => [{ id: 'category-1', name: 'Alimentos' }],
+  })))
+  assert.equal(response.status, 200)
+  assert.deepEqual(response.body, { categorias: [{ id: 'category-1', nome: 'Alimentos' }] })
+})
+
+test('public campaign listing forwards a validated category id to the server query', async () => {
+  const categoryId = '10000000-0000-4000-8000-000000000001'
+  let requestedCategory: string | undefined
+  const response = await callHandler(createPublicCampaignListHandler(operations({
+    list: async (options) => {
+      requestedCategory = options.categoryId
+      return { campaigns: [], total: 0 }
+    },
+  })), { query: { categoriaId: categoryId } })
+  assert.equal(response.status, 200)
+  assert.equal(requestedCategory, categoryId)
+})
+
+test('public campaign listing rejects malformed or repeated category ids before querying', async () => {
+  let queried = false
+  const handler = createPublicCampaignListHandler(operations({
+    list: async () => { queried = true; return { campaigns: [], total: 0 } },
+  }))
+  for (const categoriaId of ['not-a-uuid', ['10000000-0000-4000-8000-000000000001']]) {
+    const response = await callHandler(handler, { query: { categoriaId } })
+    assert.equal(response.status, 400)
+  }
+  assert.equal(queried, false)
 })
 
 test('public campaign listing returns zero pages for an empty result and preserves requested page', async () => {

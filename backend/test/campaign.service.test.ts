@@ -38,6 +38,7 @@ function repository(overrides: Partial<CampaignRepository> = {}): CampaignReposi
     deleteCampaign: async () => true,
     findCampaignById: async () => campaign,
     listCampaigns: async () => ({ campaigns: [campaign], total: 1 }),
+    listActiveCategories: async () => [],
     updateCampaign: async () => campaign,
     replaceCampaign: async () => campaign,
     ...overrides,
@@ -174,6 +175,35 @@ test('public listing validates pagination and passes an active-only filter', asy
   assert.deepEqual(criteria, { publicOnly: true, page: 2, limit: 10, today })
 
   await assert.rejects(listCampaigns({ page: 1, limit: 101 }, repository()), CampaignValidationError)
+})
+
+test('public listing forwards a category filter to the repository', async () => {
+  let criteria: unknown
+  await listCampaigns({
+    publicOnly: true, page: 2, limit: 10, today, categoryId: '10000000-0000-4000-8000-000000000001',
+  }, repository({
+    listCampaigns: async (options) => {
+      criteria = options
+      return { campaigns: [], total: 0 }
+    },
+  }))
+  assert.deepEqual(criteria, {
+    publicOnly: true,
+    page: 2,
+    limit: 10,
+    today,
+    categoryId: '10000000-0000-4000-8000-000000000001',
+  })
+})
+
+test('public category catalogue returns only categories with active items', async () => {
+  const { listPublicCampaignCategories } = await import('../src/services/campaign.service.js')
+  let called = false
+  const result = await listPublicCampaignCategories({
+    listActiveCategories: async () => { called = true; return [{ id: 'cat-1', name: 'Alimentos' }] },
+  })
+  assert.equal(called, true)
+  assert.deepEqual(result, [{ id: 'cat-1', name: 'Alimentos' }])
 })
 
 test('public listing rejects pagination offsets outside the safe integer range before persistence', async () => {

@@ -4,6 +4,7 @@ import {
   deleteCampaign,
   listAdminCampaigns,
   listPublicCampaigns,
+  listPublicCampaignCategories,
   updateCampaign,
 } from '../src/services/campaign-api'
 
@@ -32,13 +33,16 @@ describe('campaign API client', () => {
   })
 
   it('lists public campaigns without sending an access token', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(response(200, { campanhas: [campaignResponse], total: 1 }))
+    const fetchMock = vi.fn().mockResolvedValue(response(200, {
+      campanhas: [campaignResponse], pagina: 1, limite: 20, total: 1, totalPaginas: 1,
+    }))
     vi.stubGlobal('fetch', fetchMock)
 
     const campaigns = await listPublicCampaigns()
 
     expect(fetchMock).toHaveBeenCalledWith('/api/campanhas?page=1&limit=20')
-    expect(campaigns[0]).toEqual({
+    expect(campaigns).toEqual({
+      campaigns: [{
       id: 'campaign-1',
       title: 'Campanha de alimentos',
       description: 'Arrecadação de alimentos.',
@@ -47,7 +51,43 @@ describe('campaign API client', () => {
       endsAt: null,
       status: 'ATIVA',
       createdAt: '2026-10-01T00:00:00.000Z',
+      }],
+      page: 1,
+      limit: 20,
+      total: 1,
+      totalPages: 1,
     })
+  })
+
+  it('sends page and category filters and returns server pagination metadata', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(200, {
+      campanhas: [], pagina: 3, limite: 10, total: 21, totalPaginas: 3,
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await listPublicCampaigns(3, 10, '10000000-0000-4000-8000-000000000001')
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/campanhas?page=3&limit=10&categoriaId=10000000-0000-4000-8000-000000000001')
+    expect(result).toMatchObject({ page: 3, limit: 10, total: 21, totalPages: 3, campaigns: [] })
+  })
+
+  it('accepts an empty paginated result and rejects invalid metadata', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, {
+      campanhas: [], pagina: 1, limite: 20, total: 0, totalPaginas: 0,
+    })))
+    await expect(listPublicCampaigns()).resolves.toMatchObject({ total: 0, totalPages: 0, campaigns: [] })
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, {
+      campanhas: [], pagina: 1, limite: 20, total: 0, totalPaginas: 1,
+    })))
+    await expect(listPublicCampaigns()).rejects.toThrow('Resposta inválida da API de campanhas.')
+  })
+
+  it('loads only public categories without credentials', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(200, { categorias: [{ id: 'cat-1', nome: 'Alimentos' }] }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(listPublicCampaignCategories()).resolves.toEqual([{ id: 'cat-1', name: 'Alimentos' }])
+    expect(fetchMock).toHaveBeenCalledWith('/api/categorias')
   })
 
   it('sends the bearer token for administrative campaign operations', async () => {

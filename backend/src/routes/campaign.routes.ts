@@ -6,6 +6,7 @@ import {
   createAdminCampaignReplaceHandler,
   createAdminCampaignUpdateHandler,
   createPublicCampaignDetailHandler,
+  createPublicCampaignCategoriesHandler,
   createPublicCampaignListHandler,
 } from '../controllers/campaign.controller.js'
 import { authenticateToken } from '../middleware/authentication.middleware.js'
@@ -15,6 +16,7 @@ export const campaignRouter = Router()
 
 campaignRouter.get('/campanhas', createPublicCampaignListHandler())
 campaignRouter.get('/campanhas/:id', createPublicCampaignDetailHandler())
+campaignRouter.get('/categorias', createPublicCampaignCategoriesHandler())
 
 campaignRouter.get(
   '/admin/campanhas',

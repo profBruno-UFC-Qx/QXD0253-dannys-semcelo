@@ -2,6 +2,7 @@ import {
   createCampaign as persistCampaign,
   deleteCampaign as removeCampaign,
   findCampaignById,
+  listActiveCampaignCategories,
   listCampaigns as findCampaigns,
   replaceCampaign as persistCampaignReplacement,
   updateCampaign as persistCampaignUpdate,
@@ -21,7 +22,9 @@ export type CampaignRepository = {
     page: number
     limit: number
     today: Date
+    categoryId?: string
   }) => Promise<{ campaigns: Campaign[]; total: number }>
+  listActiveCategories: () => Promise<Array<{ id: string; name: string }>>
   updateCampaign: (id: string, input: Partial<CampaignInput>) => Promise<Campaign | null>
   replaceCampaign: (id: string, administratorId: string, expectedVersion: number, input: CampaignReplacementInput) => Promise<Campaign | null>
 }
@@ -31,6 +34,7 @@ const defaultRepository: CampaignRepository = {
   deleteCampaign: removeCampaign,
   findCampaignById,
   listCampaigns: findCampaigns,
+  listActiveCategories: listActiveCampaignCategories,
   updateCampaign: persistCampaignUpdate,
   replaceCampaign: persistCampaignReplacement,
 }
@@ -129,7 +133,7 @@ export async function createCampaign(
 }
 
 export async function listCampaigns(
-  options: { publicOnly?: boolean; page?: number; limit?: number; today?: Date } = {},
+  options: { publicOnly?: boolean; page?: number; limit?: number; today?: Date; categoryId?: string } = {},
   repository: CampaignRepository = defaultRepository,
 ) {
   const page = options.page ?? 1
@@ -146,7 +150,14 @@ export async function listCampaigns(
     page,
     limit,
     today: options.today ?? getBusinessDate(),
+    ...(options.publicOnly && options.categoryId ? { categoryId: options.categoryId } : {}),
   })
+}
+
+export async function listPublicCampaignCategories(
+  repository: Pick<CampaignRepository, 'listActiveCategories'> = defaultRepository,
+): Promise<Array<{ id: string; name: string }>> {
+  return repository.listActiveCategories()
 }
 
 export async function getCampaign(

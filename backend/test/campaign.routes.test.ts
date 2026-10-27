@@ -58,4 +58,6 @@ test('public campaign routes do not require an authentication middleware', () =>
   const publicRoutes = layers.filter((layer) => layer.route?.path.startsWith('/campanhas'))
   assert.equal(publicRoutes.length, 2)
   assert.ok(publicRoutes.every((layer) => layer.route?.stack.length === 1))
+  const categoryRoute = layers.find((layer) => layer.route?.path === '/categorias')
+  assert.equal(categoryRoute?.route?.stack.length, 1)
 })
