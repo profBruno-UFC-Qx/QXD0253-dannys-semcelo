@@ -36,6 +36,7 @@ const deleteTarget = ref<AdminCampaign | null>(null)
 const errorMessage = ref('')
 const successMessage = ref('')
 const formError = ref('')
+const deleteError = ref('')
 const conflict = ref(false)
 let listRequest = 0
 let formRequest = 0
@@ -180,12 +181,18 @@ async function submitForm() {
     formRequest += 1
     await loadCampaigns(wasEditing ? page.value : 1)
   } catch (error) {
-    if (error instanceof CampaignApiError && error.status === 409) conflict.value = true
     if (error instanceof CampaignApiError && error.status === 404) {
       errorMessage.value = 'Esta campanha não existe mais. A lista foi atualizada.'
       await loadCampaigns()
-    } else {
+    } else if (error instanceof CampaignApiError && [401, 403].includes(error.status)) {
       await handleError(error, 'Não foi possível salvar a campanha.')
+    } else if (error instanceof CampaignApiError && error.status === 409) {
+      conflict.value = true
+      formError.value = error.message
+    } else if (error instanceof CampaignApiError && error.status === 400) {
+      formError.value = error.message
+    } else {
+      formError.value = error instanceof Error ? error.message : 'Não foi possível salvar a campanha.'
     }
   } finally {
     saving.value = false
@@ -218,6 +225,7 @@ async function reloadEditingCampaign() {
 
 function confirmDelete(campaign: AdminCampaign) {
   deleteTarget.value = campaign
+  deleteError.value = ''
   deleteOpen.value = true
 }
 
@@ -238,8 +246,10 @@ async function removeCampaign() {
       deleteOpen.value = false
       errorMessage.value = 'Esta campanha já foi removida. A lista foi atualizada.'
       await loadCampaigns()
-    } else {
+    } else if (error instanceof CampaignApiError && [401, 403].includes(error.status)) {
       await handleError(error, 'Não foi possível excluir a campanha.')
+    } else {
+      deleteError.value = error instanceof Error ? error.message : 'Não foi possível excluir a campanha.'
     }
   } finally {
     deleting.value = false
@@ -364,6 +374,9 @@ onMounted(() => loadCampaigns())
         <q-card-section>
           <div class="text-h6">Excluir campanha?</div>
           <p class="q-mb-none q-mt-sm">A exclusão de <strong>{{ deleteTarget?.title }}</strong> é permanente quando permitida. Campanhas com doações ou agendamentos vinculados não podem ser excluídas.</p>
+        </q-card-section>
+        <q-card-section v-if="deleteError" class="q-pt-none">
+          <q-banner rounded class="bg-red-1 text-negative" role="alert" aria-live="assertive">{{ deleteError }}</q-banner>
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat label="Cancelar" :disable="deleting" v-close-popup />
