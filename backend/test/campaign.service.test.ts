@@ -18,6 +18,7 @@ const {
 const today = new Date('2026-10-26T00:00:00.000Z')
 const campaign = {
   id: 'campaign-1',
+  administratorId: 'admin-1',
   title: 'Campanha de alimentos',
   description: 'Arrecadação de alimentos.',
   photoUrl: null,
@@ -25,6 +26,7 @@ const campaign = {
   endsAt: null,
   status: 'RASCUNHO' as const,
   createdAt: today,
+  goals: [],
 }
 
 function repository(overrides: Partial<CampaignRepository> = {}): CampaignRepository {
@@ -44,6 +46,7 @@ test('creates a normalized draft attributed to the authenticated administrator',
     title: '  Campanha de alimentos  ',
     description: '  Arrecadação de alimentos.  ',
     startsAt: today,
+    goals: [],
   }, repository({
     createCampaign: async (administratorId, input) => {
       persisted = { administratorId, input }
@@ -58,8 +61,54 @@ test('creates a normalized draft attributed to the authenticated administrator',
     startsAt: today,
     photoUrl: null,
     status: 'RASCUNHO',
+    goals: [],
   })
   assert.equal(created.status, 'RASCUNHO')
+})
+
+test('creates a draft with normalized item goals', async () => {
+  let capturedInput: unknown
+  await createCampaign('admin-1', {
+    title: 'Campanha',
+    description: 'Descrição',
+    startsAt: today,
+    goals: [
+      { itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '500.250' },
+      { itemId: '10000000-0000-4000-8000-000000000002', targetQuantity: '2' },
+    ],
+  }, repository({
+    createCampaign: async (_administratorId, input) => {
+      capturedInput = input
+      return campaign
+    },
+  }))
+
+  assert.deepEqual(capturedInput && (capturedInput as { goals: unknown }).goals, [
+    { itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '500.250' },
+    { itemId: '10000000-0000-4000-8000-000000000002', targetQuantity: '2' },
+  ])
+})
+
+test('rejects repeated items and invalid goal quantities before persistence', async () => {
+  let persisted = false
+  const fakeRepository = repository({
+    createCampaign: async () => {
+      persisted = true
+      return campaign
+    },
+  })
+  const baseInput = { title: 'Campanha', description: 'Descrição', startsAt: today }
+
+  for (const goals of [
+    [{ itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '1' }, { itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '2' }],
+    [{ itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '0' }],
+    [{ itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '-1' }],
+    [{ itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '1.1234' }],
+    [{ itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '1000000000' }],
+  ]) {
+    await assert.rejects(createCampaign('admin-1', { ...baseInput, goals }, fakeRepository), CampaignValidationError)
+  }
+  assert.equal(persisted, false)
 })
 
 test('rejects invalid campaign fields and date ranges before persistence', async () => {
@@ -137,6 +186,13 @@ test('public detail never returns a draft and missing campaigns return not found
 
 test('updates require fields and deletion reports a missing campaign', async () => {
   await assert.rejects(updateCampaign('campaign-1', {}, repository()), CampaignValidationError)
+  const updatedWithExistingGoals = await updateCampaign('campaign-1', { title: 'Título atualizado' }, repository({
+    findCampaignById: async () => ({
+      ...campaign,
+      goals: [{ itemId: '10000000-0000-4000-8000-000000000001', itemName: 'Arroz', unit: 'kg', targetQuantity: '10' }],
+    }),
+  }))
+  assert.equal(updatedWithExistingGoals.status, 'RASCUNHO')
   await assert.rejects(updateCampaign('missing', { title: 'Novo título' }, repository({
     findCampaignById: async () => null,
     updateCampaign: async () => null,

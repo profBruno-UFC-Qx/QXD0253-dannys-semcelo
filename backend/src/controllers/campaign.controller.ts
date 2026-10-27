@@ -8,7 +8,8 @@ import {
   listCampaigns,
   updateCampaign,
 } from '../services/campaign.service.js'
-import { isCampaignStatus, type Campaign, type CampaignInput } from '../types/campaign.js'
+import { CampaignGoalItemError } from '../errors/campaign.errors.js'
+import { isCampaignStatus, type Campaign, type CampaignInput, type CampaignGoalInput } from '../types/campaign.js'
 
 export type CampaignOperations = {
   create: typeof createCampaign
@@ -39,26 +40,52 @@ function toPublicCampaign(campaign: Campaign) {
   }
 }
 
-function parseDate(value: unknown): Date | undefined | null {
+function toAdminCampaign(campaign: Campaign) {
+  return {
+    ...toPublicCampaign(campaign),
+    administradorId: campaign.administratorId,
+    metas: campaign.goals.map((goal) => ({
+      itemId: goal.itemId,
+      itemNome: goal.itemName,
+      unidadeMedida: goal.unit,
+      quantidadeMeta: goal.targetQuantity,
+    })),
+  }
+}
+
+function parseDate(value: unknown): Date | undefined | false {
   if (value === undefined) return undefined
-  if (value === null || typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const date = new Date(`${value}T00:00:00.000Z`)
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? date : null
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? date : false
 }
 
 function parseCampaignInput(value: unknown, partial: boolean): CampaignInput | Partial<CampaignInput> | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
   const body = value as Record<string, unknown>
   const allowedFields = new Set(['titulo', 'descricao', 'fotoUrl', 'inicioEm', 'encerraEm', 'status'])
+  if (!partial) allowedFields.add('metas')
   if (Object.keys(body).some((field) => !allowedFields.has(field))) return null
 
   const startsAt = parseDate(body.inicioEm)
-  const endsAt = parseDate(body.encerraEm)
-  if (startsAt === null || endsAt === null) return null
+  const endsAt = body.encerraEm === null ? null : parseDate(body.encerraEm)
+  if (startsAt === false || endsAt === false) return null
   if (body.fotoUrl !== undefined && body.fotoUrl !== null && typeof body.fotoUrl !== 'string') return null
   if (body.titulo !== undefined && typeof body.titulo !== 'string') return null
   if (body.descricao !== undefined && typeof body.descricao !== 'string') return null
   if (body.status !== undefined && !isCampaignStatus(body.status)) return null
+  let goals: CampaignGoalInput[] | undefined
+  if (body.metas !== undefined) {
+    if (partial || !Array.isArray(body.metas)) return null
+    goals = []
+    for (const value of body.metas) {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+      const goal = value as Record<string, unknown>
+      if (Object.keys(goal).some((field) => !['itemId', 'quantidadeMeta'].includes(field))) return null
+      if (typeof goal.itemId !== 'string' || typeof goal.quantidadeMeta !== 'string') return null
+      goals.push({ itemId: goal.itemId, targetQuantity: goal.quantidadeMeta })
+    }
+  }
   if (!partial && (body.titulo === undefined || body.descricao === undefined || startsAt === undefined)) return null
 
   return {
@@ -68,6 +95,7 @@ function parseCampaignInput(value: unknown, partial: boolean): CampaignInput | P
     ...(startsAt !== undefined ? { startsAt } : {}),
     ...(endsAt !== undefined ? { endsAt } : {}),
     ...(body.status !== undefined ? { status: body.status as CampaignInput['status'] } : {}),
+    ...(goals !== undefined ? { goals } : {}),
   }
 }
 
@@ -90,6 +118,15 @@ function sendCampaignError(error: unknown, response: Parameters<RequestHandler>[
   }
   if (error instanceof CampaignNotFoundError) {
     response.status(404).json({ erro: error.message })
+    return
+  }
+  if (error instanceof CampaignGoalItemError) {
+    response.status(400).json({ erro: error.message })
+    return
+  }
+  if (typeof error === 'object' && error !== null && 'code' in error
+    && ['P2002', 'P2003', 'P2025'].includes(String(error.code))) {
+    response.status(400).json({ erro: 'Os dados da campanha ou de suas metas não atendem às regras de integridade.' })
     return
   }
   response.status(500).json({ erro: 'Não foi possível concluir a operação da campanha.' })
@@ -162,11 +199,19 @@ export function createAdminCampaignCreateHandler(operations = defaultOperations)
     }
     const input = parseCampaignInput(request.body, false)
     if (!input) {
-      response.status(400).json({ erro: 'Informe título, descrição e data de início válidos.' })
+      const hasGoals = typeof request.body === 'object'
+        && request.body !== null
+        && !Array.isArray(request.body)
+        && 'metas' in request.body
+      response.status(400).json({
+        erro: hasGoals
+          ? 'Metas deve ser uma lista de objetos com itemId e quantidadeMeta válidos.'
+          : 'Informe título, descrição e data de início válidos, sem campos não permitidos.',
+      })
       return
     }
     const campaign = await operations.create(request.user.id, input as CampaignInput)
-    response.status(201).json({ campanha: toPublicCampaign(campaign) })
+    response.status(201).json({ campanha: toAdminCampaign(campaign) })
   })
 }
 

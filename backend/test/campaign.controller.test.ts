@@ -18,6 +18,7 @@ const {
 
 const campaign: Campaign = {
   id: 'campaign-1',
+  administratorId: 'admin-42',
   title: 'Campanha de alimentos',
   description: 'Arrecadação de alimentos.',
   photoUrl: null,
@@ -25,6 +26,7 @@ const campaign: Campaign = {
   endsAt: null,
   status: 'RASCUNHO',
   createdAt: new Date('2026-10-01T00:00:00.000Z'),
+  goals: [],
 }
 
 function operations(overrides: Partial<CampaignOperations> = {}): CampaignOperations {
@@ -124,6 +126,70 @@ test('campaign creation rejects unknown fields and calendar-invalid dates', asyn
   })
   assert.equal(invalidDate.status, 400)
   assert.equal(elevatedRole.status, 400)
+})
+
+test('campaign creation parses goals and returns the authenticated administrator and saved goals', async () => {
+  let capturedInput: unknown
+  const createdCampaign: Campaign = {
+    ...campaign,
+    administratorId: 'admin-42',
+    goals: [{
+      itemId: '10000000-0000-4000-8000-000000000001',
+      itemName: 'Arroz',
+      unit: 'kg',
+      targetQuantity: '500.25',
+    }],
+  }
+  const handler = createAdminCampaignCreateHandler(operations({
+    create: async (_administratorId, input) => {
+      capturedInput = input
+      return createdCampaign
+    },
+  }))
+  const response = await callHandler(handler, {
+    body: {
+      titulo: 'Campanha',
+      descricao: 'Descrição',
+      inicioEm: '2026-10-26',
+      encerraEm: null,
+      metas: [{ itemId: '10000000-0000-4000-8000-000000000001', quantidadeMeta: '500.25' }],
+    },
+    user: { id: 'admin-42', role: 'ADMINISTRADOR' },
+  })
+
+  assert.equal(response.status, 201)
+  assert.deepEqual((capturedInput as { goals: unknown }).goals, [{ itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '500.25' }])
+  assert.equal((capturedInput as { endsAt: unknown }).endsAt, null)
+  assert.deepEqual((response.body as { campanha: unknown }).campanha, {
+    id: 'campaign-1',
+    administradorId: 'admin-42',
+    titulo: 'Campanha de alimentos',
+    descricao: 'Arrecadação de alimentos.',
+    fotoUrl: null,
+    inicioEm: '2026-10-26',
+    encerraEm: null,
+    status: 'RASCUNHO',
+    criadoEm: campaign.createdAt,
+    metas: [{ itemId: '10000000-0000-4000-8000-000000000001', itemNome: 'Arroz', unidadeMedida: 'kg', quantidadeMeta: '500.25' }],
+  })
+})
+
+test('campaign creation rejects malformed goal payloads', async () => {
+  const handler = createAdminCampaignCreateHandler(operations())
+  const user = { id: 'admin-42', role: 'ADMINISTRADOR' as const }
+  const invalidGoals = await callHandler(handler, {
+    body: { titulo: 'Campanha', descricao: 'Descrição', inicioEm: '2026-10-26', metas: 'not-an-array' },
+    user,
+  })
+  const unknownGoalField = await callHandler(handler, {
+    body: {
+      titulo: 'Campanha', descricao: 'Descrição', inicioEm: '2026-10-26',
+      metas: [{ itemId: '10000000-0000-4000-8000-000000000001', quantidadeMeta: '1', unidade: 'kg' }],
+    },
+    user,
+  })
+  assert.equal(invalidGoals.status, 400)
+  assert.equal(unknownGoalField.status, 400)
 })
 
 test('admin list, update, delete and public detail delegate to campaign operations', async () => {

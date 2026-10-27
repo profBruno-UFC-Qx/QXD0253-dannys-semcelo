@@ -48,6 +48,30 @@ model Usuario {
   @@map("usuario")
 }
 
+model Categoria {
+  id    String @id @default(uuid()) @db.Uuid
+  nome  String @unique @db.VarChar(100)
+  itens Item[]
+
+  @@map("categoria")
+}
+
+model Item {
+  id            String         @id @default(uuid()) @db.Uuid
+  categoriaId   String         @map("categoria_id") @db.Uuid
+  categoria     Categoria      @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  nome          String         @db.VarChar(150)
+  unidadeMedida String         @map("unidade_medida") @db.VarChar(40)
+  aceito        Boolean        @default(true)
+  ativo         Boolean        @default(true)
+  criadoEm      DateTime       @default(now()) @map("criado_em") @db.Timestamp(3)
+  metasCampanha CampanhaItem[]
+
+  @@index([categoriaId])
+  @@index([ativo, nome])
+  @@map("item")
+}
+
 model VerificacaoEmailPendente {
   id        String   @id @default(uuid()) @db.Uuid
   usuarioId String   @unique @map("usuario_id") @db.Uuid
@@ -86,8 +110,22 @@ model Campanha {
   status             String    @default("RASCUNHO") @db.VarChar(20)
   motivoEncerramento String?   @map("motivo_encerramento") @db.Text
   criadoEm           DateTime  @default(now()) @map("criado_em") @db.Timestamp(3)
+  metas              CampanhaItem[]
 
   @@index([status, inicioEm, encerraEm])
   @@index([administradorId])
   @@map("campanha")
+}
+
+model CampanhaItem {
+  id              String   @id @default(uuid()) @db.Uuid
+  campanhaId      String   @map("campanha_id") @db.Uuid
+  campanha        Campanha @relation(fields: [campanhaId], references: [id], onDelete: Cascade)
+  itemId          String   @map("item_id") @db.Uuid
+  item            Item     @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  quantidadeMeta Decimal  @map("quantidade_meta") @db.Decimal(12, 3)
+
+  @@unique([campanhaId, itemId])
+  @@index([itemId])
+  @@map("campanha_item")
 }

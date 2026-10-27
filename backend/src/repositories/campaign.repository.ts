@@ -1,8 +1,10 @@
 import { prisma } from '../database/prisma.js'
 import type { Campaign, CampaignInput } from '../types/campaign.js'
+import { CampaignGoalItemError } from '../errors/campaign.errors.js'
 
 function toCampaign(record: {
   id: string
+  administradorId: string
   titulo: string
   descricao: string
   fotoUrl: string | null
@@ -10,9 +12,15 @@ function toCampaign(record: {
   encerraEm: Date | null
   status: string
   criadoEm: Date
+  metas: Array<{
+    itemId: string
+    quantidadeMeta: { toString(): string }
+    item: { nome: string; unidadeMedida: string }
+  }>
 }): Campaign {
   return {
     id: record.id,
+    administratorId: record.administradorId,
     title: record.titulo,
     description: record.descricao,
     photoUrl: record.fotoUrl,
@@ -20,6 +28,12 @@ function toCampaign(record: {
     endsAt: record.encerraEm,
     status: record.status as Campaign['status'],
     createdAt: record.criadoEm,
+    goals: record.metas.map((goal) => ({
+      itemId: goal.itemId,
+      itemName: goal.item.nome,
+      unit: goal.item.unidadeMedida,
+      targetQuantity: goal.quantidadeMeta.toString(),
+    })),
   }
 }
 
@@ -32,22 +46,50 @@ const campaignSelection = {
   encerraEm: true,
   status: true,
   criadoEm: true,
+  administradorId: true,
+  metas: {
+    select: {
+      itemId: true,
+      quantidadeMeta: true,
+      item: { select: { nome: true, unidadeMedida: true } },
+    },
+    orderBy: { item: { nome: 'asc' } },
+  },
 } as const
 
 export async function createCampaign(administratorId: string, input: CampaignInput): Promise<Campaign> {
-  const campaign = await prisma.campanha.create({
-    data: {
-      administradorId: administratorId,
-      titulo: input.title,
-      descricao: input.description,
-      fotoUrl: input.photoUrl ?? null,
-      inicioEm: input.startsAt,
-      encerraEm: input.endsAt ?? null,
-      status: input.status ?? 'RASCUNHO',
-    },
-    select: campaignSelection,
+  return prisma.$transaction(async (transaction) => {
+    const goals = input.goals ?? []
+    if (goals.length > 0) {
+      const activeItems = await transaction.item.findMany({
+        where: { id: { in: goals.map((goal) => goal.itemId) }, ativo: true },
+        select: { id: true },
+      })
+      if (activeItems.length !== goals.length) throw new CampaignGoalItemError()
+    }
+
+    const campaign = await transaction.campanha.create({
+      data: {
+        administradorId: administratorId,
+        titulo: input.title,
+        descricao: input.description,
+        fotoUrl: input.photoUrl ?? null,
+        inicioEm: input.startsAt,
+        encerraEm: input.endsAt ?? null,
+        status: input.status ?? 'RASCUNHO',
+        ...(goals.length > 0 ? {
+          metas: {
+            create: goals.map((goal) => ({
+              itemId: goal.itemId,
+              quantidadeMeta: goal.targetQuantity,
+            })),
+          },
+        } : {}),
+      },
+      select: campaignSelection,
+    })
+    return toCampaign(campaign)
   })
-  return toCampaign(campaign)
 }
 
 export async function findCampaignById(id: string): Promise<Campaign | null> {

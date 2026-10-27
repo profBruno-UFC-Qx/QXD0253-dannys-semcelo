@@ -7,20 +7,8 @@ import {
 } from '../repositories/campaign.repository.js'
 import type { Campaign, CampaignInput } from '../types/campaign.js'
 import { isCampaignStatus } from '../types/campaign.js'
-
-export class CampaignValidationError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'CampaignValidationError'
-  }
-}
-
-export class CampaignNotFoundError extends Error {
-  constructor() {
-    super('Campanha não encontrada.')
-    this.name = 'CampaignNotFoundError'
-  }
-}
+import { CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
+export { CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
 
 export type CampaignRepository = {
   createCampaign: (administratorId: string, input: CampaignInput) => Promise<Campaign>
@@ -81,6 +69,29 @@ function validateCampaignInput(input: Partial<CampaignInput>, partial: boolean):
     throw new CampaignValidationError('Informe um status de campanha válido.')
   }
 
+  if (input.goals !== undefined) {
+    if (!Array.isArray(input.goals)) {
+      throw new CampaignValidationError('Informe uma lista válida de metas.')
+    }
+    const itemIds = new Set<string>()
+    for (const goal of input.goals) {
+      if (!goal || typeof goal.itemId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(goal.itemId)) {
+        throw new CampaignValidationError('Cada meta deve informar um item válido.')
+      }
+      const normalizedItemId = goal.itemId.toLowerCase()
+      if (itemIds.has(normalizedItemId)) {
+        throw new CampaignValidationError('Não é permitido repetir o mesmo item nas metas.')
+      }
+      itemIds.add(normalizedItemId)
+      if (typeof goal.targetQuantity !== 'string' || !/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(goal.targetQuantity)) {
+        throw new CampaignValidationError('A quantidade da meta deve ser positiva, com até 9 dígitos inteiros e 3 decimais.')
+      }
+      if (!/[1-9]/.test(goal.targetQuantity)) {
+        throw new CampaignValidationError('A quantidade da meta deve ser maior que zero.')
+      }
+    }
+  }
+
   if (input.startsAt instanceof Date && input.endsAt instanceof Date && input.endsAt < input.startsAt) {
     throw new CampaignValidationError('A data de encerramento deve ser igual ou posterior à data de início.')
   }
@@ -93,6 +104,10 @@ function normalizeInput(input: CampaignInput): CampaignInput {
     description: input.description.trim(),
     photoUrl: input.photoUrl?.trim() || null,
     status: input.status ?? 'RASCUNHO',
+    goals: input.goals?.map((goal) => ({
+      itemId: goal.itemId.toLowerCase(),
+      targetQuantity: goal.targetQuantity.trim(),
+    })) ?? [],
   }
 }
 
@@ -160,9 +175,13 @@ export async function updateCampaign(
   if (!existing) {
     throw new CampaignNotFoundError()
   }
-  const merged = {
-    ...existing,
-    ...input,
+  const merged: CampaignInput = {
+    title: input.title ?? existing.title,
+    description: input.description ?? existing.description,
+    photoUrl: input.photoUrl !== undefined ? input.photoUrl : existing.photoUrl,
+    startsAt: input.startsAt ?? existing.startsAt,
+    endsAt: input.endsAt !== undefined ? input.endsAt : existing.endsAt,
+    status: input.status ?? existing.status,
   }
   validateCampaignInput(merged, false)
   if (

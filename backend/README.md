@@ -45,6 +45,8 @@ Defina `JWT_SECRET` como um segredo aleatório de pelo menos 32 bytes antes de i
 - `GET /api/campanhas`: lista campanhas ativas e dentro do período, com paginação `page`/`limit`; `GET /api/campanhas/:id` retorna apenas campanhas públicas.
 - `/api/admin/campanhas`: lista, cria, atualiza e remove campanhas; todas as operações exigem token válido e papel `ADMINISTRADOR`. Novas campanhas começam como rascunho.
 
+O cadastro administrativo aceita `titulo`, `descricao`, `inicioEm`, `encerraEm` e `fotoUrl`, além de `metas` opcional (lista vazia ou omitida cria um rascunho sem metas). Cada meta usa `{"itemId":"<uuid>","quantidadeMeta":"500.250"}` e referencia um item ativo do catálogo. Quantidades são decimais positivas com até 9 dígitos inteiros e 3 casas decimais. Campanha e metas são gravadas na mesma transação. A resposta administrativa inclui o administrador autenticado e as metas persistidas; o `POST` não publica a campanha.
+
 O cadastro público nunca cria papel privilegiado. Depois de aplicar as migrations e compilar a API, provisione o primeiro administrador pelo comando local `pnpm admin:bootstrap`, fornecendo `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL` e `BOOTSTRAP_ADMIN_PASSWORD` por um gerenciador de segredos. O comando usa bcrypt, cria somente o primeiro administrador, falha se já houver um administrador ou se o e-mail pertencer a qualquer usuário e serializa execuções concorrentes com lock transacional no PostgreSQL. Não coloque a senha em scripts versionados, no histórico do shell ou em uma rota HTTP.
 
 No Compose, com as três variáveis já fornecidas ao ambiente do operador, execute o bootstrap no container da API:
@@ -95,7 +97,7 @@ O fluxo das funcionalidades é **rota → controller → service → repository 
 
 ## Prisma e build
 
-O schema contém `Usuario` e `Endereco`. Para aplicar as migrations versionadas em um banco existente:
+O schema contém usuários, endereços, campanhas e o catálogo básico de categorias e itens usado pelas metas de campanha. Para aplicar as migrations versionadas em um banco existente:
 
 ```bash
 pnpm db:deploy

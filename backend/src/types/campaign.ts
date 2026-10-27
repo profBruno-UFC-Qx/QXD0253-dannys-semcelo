@@ -4,6 +4,7 @@ export type CampaignStatus = (typeof campaignStatuses)[number]
 
 export type Campaign = {
   id: string
+  administratorId: string
   title: string
   description: string
   photoUrl: string | null
@@ -11,6 +12,19 @@ export type Campaign = {
   endsAt: Date | null
   status: CampaignStatus
   createdAt: Date
+  goals: CampaignGoal[]
+}
+
+export type CampaignGoal = {
+  itemId: string
+  itemName: string
+  unit: string
+  targetQuantity: string
+}
+
+export type CampaignGoalInput = {
+  itemId: string
+  targetQuantity: string
 }
 
 export type CampaignInput = {
@@ -20,6 +34,7 @@ export type CampaignInput = {
   startsAt: Date
   endsAt?: Date | null
   status?: CampaignStatus
+  goals?: CampaignGoalInput[]
 }
 
 export function isCampaignStatus(value: unknown): value is CampaignStatus {
