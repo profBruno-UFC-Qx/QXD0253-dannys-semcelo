@@ -1,6 +1,9 @@
 import {
   campaignStatuses,
   type Campaign,
+  type AdminCampaign,
+  type AdminCampaignItem,
+  type AdminCampaignPage,
   type CampaignCategory,
   type CampaignDetail,
   type CampaignDetailItem,
@@ -11,11 +14,13 @@ import {
 
 export class CampaignApiError extends Error {
   readonly status: number
+  readonly code?: string
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message)
     this.name = 'CampaignApiError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -58,7 +63,7 @@ async function readError(response: Response): Promise<CampaignApiError> {
   try {
     const body: unknown = await response.json()
     if (isRecord(body) && typeof body.erro === 'string') {
-      return new CampaignApiError(body.erro, response.status)
+      return new CampaignApiError(body.erro, response.status, typeof body.codigo === 'string' ? body.codigo : undefined)
     }
   } catch {
     // Keep a safe fallback when the API response is not JSON.
@@ -137,6 +142,35 @@ function parseCampaignCategories(value: unknown): CampaignCategory[] {
   return categories as CampaignCategory[]
 }
 
+function parseAdminCampaign(value: unknown): AdminCampaign | null {
+  if (!isRecord(value)) return null
+  const campaign = parseCampaign(value)
+  if (!campaign || typeof value.administradorId !== 'string' || !Number.isSafeInteger(value.versao) || (value.versao as number) < 1 || !Array.isArray(value.metas)) return null
+  const goals = value.metas.map((goal): AdminCampaign['goals'][number] | null => {
+    if (!isRecord(goal) || typeof goal.itemId !== 'string' || typeof goal.itemNome !== 'string' || typeof goal.unidadeMedida !== 'string' || typeof goal.quantidadeMeta !== 'string' || !/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(goal.quantidadeMeta) || Number(goal.quantidadeMeta) <= 0) return null
+    return { itemId: goal.itemId, itemName: goal.itemNome, unit: goal.unidadeMedida, targetQuantity: goal.quantidadeMeta }
+  })
+  if (goals.some((goal) => goal === null) || new Set(goals.map((goal) => goal?.itemId)).size !== goals.length) return null
+  return { ...campaign, administratorId: value.administradorId, version: value.versao as number, goals: goals as AdminCampaign['goals'] }
+}
+
+function parseAdminPage(value: unknown): AdminCampaignPage {
+  if (!isRecord(value) || !Array.isArray(value.campanhas) || !Number.isSafeInteger(value.pagina) || !Number.isSafeInteger(value.limite) || !Number.isSafeInteger(value.total) || (value.pagina as number) < 1 || (value.limite as number) < 1 || (value.limite as number) > 100 || (value.total as number) < 0 || value.campanhas.length > (value.limite as number)) throw new Error('Resposta inválida da API de campanhas.')
+  const campaigns = value.campanhas.map(parseAdminCampaign)
+  if (campaigns.some((campaign) => campaign === null)) throw new Error('Resposta inválida da API de campanhas.')
+  return { campaigns: campaigns as AdminCampaign[], page: value.pagina as number, limit: value.limite as number, total: value.total as number, totalPages: Math.ceil((value.total as number) / (value.limite as number)) }
+}
+
+function parseAdminItems(value: unknown): AdminCampaignItem[] {
+  if (!isRecord(value) || !Array.isArray(value.itens)) throw new Error('Resposta inválida do catálogo de itens.')
+  const items = value.itens.map((item): AdminCampaignItem | null => {
+    if (!isRecord(item) || ['id', 'nome', 'unidadeMedida', 'categoriaId', 'categoriaNome'].some((field) => typeof item[field] !== 'string')) return null
+    return { id: item.id as string, name: item.nome as string, unit: item.unidadeMedida as string, categoryId: item.categoriaId as string, categoryName: item.categoriaNome as string }
+  })
+  if (items.some((item) => item === null)) throw new Error('Resposta inválida do catálogo de itens.')
+  return items as AdminCampaignItem[]
+}
+
 function parseCampaignDetail(value: unknown): CampaignDetail | null {
   if (!isRecord(value)) return null
   const campaignRecord = value.campanha
@@ -178,12 +212,20 @@ function toApiInput(input: Partial<CampaignInput>): Record<string, unknown> {
     ...(input.photoUrl !== undefined ? { fotoUrl: input.photoUrl } : {}),
     ...(input.startsAt !== undefined ? { inicioEm: input.startsAt } : {}),
     ...(input.endsAt !== undefined ? { encerraEm: input.endsAt } : {}),
+    ...(input.goals !== undefined ? { metas: input.goals.map((goal) => ({ itemId: goal.itemId, quantidadeMeta: goal.targetQuantity })) } : {}),
   }
 }
 
 function requireCampaign(value: unknown): Campaign {
   if (!isRecord(value)) throw new Error('Resposta inválida da API de campanhas.')
   const campaign = parseCampaign(value.campanha)
+  if (!campaign) throw new Error('Resposta inválida da API de campanhas.')
+  return campaign
+}
+
+function requireAdminCampaign(value: unknown): AdminCampaign {
+  if (!isRecord(value)) throw new Error('Resposta inválida da API de campanhas.')
+  const campaign = parseAdminCampaign(value.campanha)
   if (!campaign) throw new Error('Resposta inválida da API de campanhas.')
   return campaign
 }
@@ -204,15 +246,31 @@ export async function getPublicCampaignDetail(id: string): Promise<CampaignDetai
   return detail
 }
 
-export async function listAdminCampaigns(token: string): Promise<Campaign[]> {
-  const query = new URLSearchParams({ page: '1', limit: '100' })
-  return parseCampaigns(await sendRequest(`/api/admin/campanhas?${query.toString()}`, token))
+export async function listAdminCampaigns(token: string, page = 1, limit = 20): Promise<AdminCampaignPage> {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit) })
+  return parseAdminPage(await sendRequest(`/api/admin/campanhas?${query.toString()}`, token))
+}
+
+export async function getAdminCampaign(token: string, id: string): Promise<AdminCampaign> {
+  return requireAdminCampaign(await sendRequest(`/api/admin/campanhas/${encodeURIComponent(id)}`, token))
+}
+
+export async function listAdminItems(token: string): Promise<AdminCampaignItem[]> {
+  return parseAdminItems(await sendRequest('/api/admin/itens', token))
 }
 
 export async function createCampaign(token: string, input: CampaignInput): Promise<Campaign> {
   return requireCampaign(await sendRequest('/api/admin/campanhas', token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(toApiInput(input)),
+  }))
+}
+
+export async function replaceCampaign(token: string, id: string, version: number, input: CampaignInput & { photoUrl: string | null; endsAt: string | null; goals: NonNullable<CampaignInput['goals']> }): Promise<AdminCampaign> {
+  return requireAdminCampaign(await sendRequest(`/api/admin/campanhas/${encodeURIComponent(id)}`, token, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'If-Match': `"${version}"` },
     body: JSON.stringify(toApiInput(input)),
   }))
 }

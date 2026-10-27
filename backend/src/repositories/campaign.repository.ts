@@ -171,6 +171,15 @@ export async function listActiveCampaignCategories(): Promise<Array<{ id: string
   return categories.map((category) => ({ id: category.id, name: category.nome }))
 }
 
+export async function listActiveCampaignItems(): Promise<Array<{ id: string; name: string; unit: string; categoryId: string; categoryName: string }>> {
+  const items = await prisma.item.findMany({
+    where: { ativo: true },
+    select: { id: true, nome: true, unidadeMedida: true, categoriaId: true, categoria: { select: { nome: true } } },
+    orderBy: [{ categoria: { nome: 'asc' } }, { nome: 'asc' }, { id: 'asc' }],
+  })
+  return items.map((item) => ({ id: item.id, name: item.nome, unit: item.unidadeMedida, categoryId: item.categoriaId, categoryName: item.categoria.nome }))
+}
+
 export async function updateCampaign(id: string, input: Partial<CampaignInput>): Promise<Campaign | null> {
   return prisma.$transaction(async (transaction) => {
     const existing = await transaction.campanha.findUnique({

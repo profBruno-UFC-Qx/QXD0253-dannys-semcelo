@@ -9,6 +9,8 @@ process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
 
 const {
   createAdminCampaignCreateHandler,
+  createAdminCampaignDetailHandler,
+  createAdminCampaignItemsHandler,
   createAdminCampaignDeleteHandler,
   createAdminCampaignListHandler,
   createAdminCampaignReplaceHandler,
@@ -37,8 +39,10 @@ function operations(overrides: Partial<CampaignOperations> = {}): CampaignOperat
     create: async () => campaign,
     delete: async () => undefined,
     getPublicDetail: async () => ({ campaign, items: [] }),
+    getAdminCampaign: async () => campaign,
     list: async () => ({ campaigns: [campaign], total: 1 }),
     listCategories: async () => [],
+    listItems: async () => [],
     update: async () => campaign,
     replace: async () => campaign,
     ...overrides,
@@ -271,6 +275,25 @@ test('campaign administration requires authentication and forwards the user id t
   })), { body, user: { id: 'admin-42', role: 'ADMINISTRADOR' } })
   assert.equal(response.status, 201)
   assert.equal(actorId, 'admin-42')
+})
+
+test('admin detail and item catalog require a session and return editable campaign data', async () => {
+  let detailId = ''
+  const detailHandler = createAdminCampaignDetailHandler(operations({
+    getAdminCampaign: async (id) => { detailId = id; return campaign },
+  }))
+  assert.equal((await callHandler(detailHandler, { params: { id: campaign.id } })).status, 401)
+  const detail = await callHandler(detailHandler, { params: { id: campaign.id }, user: { id: 'admin-42', role: 'ADMINISTRADOR' } })
+  assert.equal(detail.status, 200)
+  assert.equal(detailId, campaign.id)
+  assert.equal((detail.body as { campanha: { versao: number; metas: unknown[] } }).campanha.versao, 1)
+
+  const itemsHandler = createAdminCampaignItemsHandler(operations({
+    listItems: async () => [{ id: 'item-1', name: 'Arroz', unit: 'kg', categoryId: 'cat-1', categoryName: 'Alimentos' }],
+  }))
+  assert.equal((await callHandler(itemsHandler)).status, 401)
+  const items = await callHandler(itemsHandler, { user: { id: 'admin-42', role: 'ADMINISTRADOR' } })
+  assert.deepEqual(items.body, { itens: [{ id: 'item-1', nome: 'Arroz', unidadeMedida: 'kg', categoriaId: 'cat-1', categoriaNome: 'Alimentos' }] })
 })
 
 test('campaign creation rejects unknown fields and calendar-invalid dates', async () => {

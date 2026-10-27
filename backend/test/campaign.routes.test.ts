@@ -20,8 +20,8 @@ type RouteLayer = {
 
 test('all administrative campaign routes authenticate and require administrator role', async () => {
   const layers = (campaignRouter as unknown as { stack: RouteLayer[] }).stack
-  const adminRoutes = layers.filter((layer) => layer.route?.path.startsWith('/admin/campanhas'))
-  assert.equal(adminRoutes.length, 5)
+  const adminRoutes = layers.filter((layer) => layer.route?.path.startsWith('/admin/'))
+  assert.equal(adminRoutes.length, 7)
 
   for (const layer of adminRoutes) {
     const handlers = layer.route!.stack

@@ -4,6 +4,7 @@ import {
   findCampaignById,
   findCampaignDetail as findCampaignDetailRecord,
   listActiveCampaignCategories,
+  listActiveCampaignItems,
   listCampaigns as findCampaigns,
   replaceCampaign as persistCampaignReplacement,
   updateCampaign as persistCampaignUpdate,
@@ -29,6 +30,7 @@ export type CampaignRepository = {
     categoryId?: string
   }) => Promise<{ campaigns: Campaign[]; total: number }>
   listActiveCategories: () => Promise<Array<{ id: string; name: string }>>
+  listActiveItems: () => Promise<Array<{ id: string; name: string; unit: string; categoryId: string; categoryName: string }>>
   updateCampaign: (id: string, input: Partial<CampaignInput>) => Promise<Campaign | null>
   replaceCampaign: (id: string, administratorId: string, expectedVersion: number, input: CampaignReplacementInput) => Promise<Campaign | null>
 }
@@ -40,6 +42,7 @@ const defaultRepository: CampaignRepository = {
   findCampaignDetail: findCampaignDetailRecord,
   listCampaigns: findCampaigns,
   listActiveCategories: listActiveCampaignCategories,
+  listActiveItems: listActiveCampaignItems,
   updateCampaign: persistCampaignUpdate,
   replaceCampaign: persistCampaignReplacement,
 }
@@ -163,6 +166,12 @@ export async function listPublicCampaignCategories(
   repository: Pick<CampaignRepository, 'listActiveCategories'> = defaultRepository,
 ): Promise<Array<{ id: string; name: string }>> {
   return repository.listActiveCategories()
+}
+
+export async function listAdminCampaignItems(
+  repository: Pick<CampaignRepository, 'listActiveItems'> = defaultRepository,
+) {
+  return repository.listActiveItems()
 }
 
 export async function getCampaign(

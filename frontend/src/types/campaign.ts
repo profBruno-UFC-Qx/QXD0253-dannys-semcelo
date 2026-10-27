@@ -39,10 +39,16 @@ export type CampaignDetail = Campaign & {
   items: CampaignDetailItem[]
 }
 
+export type CampaignGoal = { itemId: string; itemName: string; unit: string; targetQuantity: string }
+export type AdminCampaign = Campaign & { administratorId: string; version: number; goals: CampaignGoal[] }
+export type AdminCampaignPage = Omit<CampaignPage, 'campaigns'> & { campaigns: AdminCampaign[] }
+export type AdminCampaignItem = { id: string; name: string; unit: string; categoryId: string; categoryName: string }
+
 export type CampaignInput = {
   title: string
   description: string
   photoUrl?: string | null
   startsAt: string
   endsAt?: string | null
+  goals?: Array<{ itemId: string; targetQuantity: string }>
 }

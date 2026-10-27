@@ -1,6 +1,8 @@
 import { Router } from 'express'
 import {
   createAdminCampaignCreateHandler,
+  createAdminCampaignDetailHandler,
+  createAdminCampaignItemsHandler,
   createAdminCampaignDeleteHandler,
   createAdminCampaignListHandler,
   createAdminCampaignReplaceHandler,
@@ -23,6 +25,18 @@ campaignRouter.get(
   authenticateToken,
   authorizeRoles('ADMINISTRADOR'),
   createAdminCampaignListHandler(),
+)
+campaignRouter.get(
+  '/admin/campanhas/:id',
+  authenticateToken,
+  authorizeRoles('ADMINISTRADOR'),
+  createAdminCampaignDetailHandler(),
+)
+campaignRouter.get(
+  '/admin/itens',
+  authenticateToken,
+  authorizeRoles('ADMINISTRADOR'),
+  createAdminCampaignItemsHandler(),
 )
 campaignRouter.post(
   '/admin/campanhas',

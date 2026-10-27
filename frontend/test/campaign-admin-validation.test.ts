@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import { validateCampaignForm } from '../src/utils/campaign-admin-validation'
+
+const validForm = () => ({
+  title: '  Campanha  ', description: 'Descrição', photoUrl: 'https://exemplo.org/foto.png',
+  startsAt: '2026-10-26', endsAt: '2026-10-26', goals: [{ itemId: 'item-1', targetQuantity: '1.250' }],
+})
+
+describe('validateCampaignForm', () => {
+  it('accepts valid dates, URL and positive decimal goals', () => {
+    expect(validateCampaignForm(validForm())).toBeNull()
+  })
+
+  it.each([
+    [{ ...validForm(), title: '  ' }, 'Informe um título'],
+    [{ ...validForm(), startsAt: '2026-02-30' }, 'data de início válida'],
+    [{ ...validForm(), endsAt: '2026-10-25' }, 'igual ou posterior'],
+    [{ ...validForm(), photoUrl: 'javascript:alert(1)' }, 'URL HTTP ou HTTPS'],
+    [{ ...validForm(), goals: [{ itemId: 'item-1', targetQuantity: '0' }] }, 'quantidade positiva'],
+    [{ ...validForm(), goals: [{ itemId: 'item-1', targetQuantity: '2' }, { itemId: 'item-1', targetQuantity: '3' }] }, 'Não repita'],
+  ])('rejects invalid input with a useful message', (form, message) => {
+    expect(validateCampaignForm(form)).toContain(message)
+  })
+})

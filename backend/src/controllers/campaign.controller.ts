@@ -5,6 +5,8 @@ import {
   CampaignValidationError,
   createCampaign,
   deleteCampaign,
+  getCampaign,
+  listAdminCampaignItems,
   listCampaigns,
   listPublicCampaignCategories,
   getPublicCampaignDetail,
@@ -24,8 +26,10 @@ export type CampaignOperations = {
   create: typeof createCampaign
   delete: typeof deleteCampaign
   getPublicDetail: typeof getPublicCampaignDetail
+  getAdminCampaign: typeof getCampaign
   list: typeof listCampaigns
   listCategories: typeof listPublicCampaignCategories
+  listItems: typeof listAdminCampaignItems
   replace: typeof replaceCampaign
   update: typeof updateCampaign
 }
@@ -34,8 +38,10 @@ const defaultOperations: CampaignOperations = {
   create: createCampaign,
   delete: deleteCampaign,
   getPublicDetail: getPublicCampaignDetail,
+  getAdminCampaign: getCampaign,
   list: listCampaigns,
   listCategories: listPublicCampaignCategories,
+  listItems: listAdminCampaignItems,
   replace: replaceCampaign,
   update: updateCampaign,
 }
@@ -295,7 +301,37 @@ export function createAdminCampaignListHandler(operations = defaultOperations): 
       pagina: page,
       limite: limit,
       total: result.total,
+      totalPaginas: Math.ceil(result.total / limit),
     })
+  })
+}
+
+export function createAdminCampaignDetailHandler(operations = defaultOperations): RequestHandler {
+  return handleAsync(async (request, response) => {
+    if (!request.user) {
+      response.status(401).json({ erro: 'Autenticação obrigatória.' })
+      return
+    }
+    const id = routeId(request)
+    if (!isUuid(id)) {
+      response.status(404).json({ erro: 'Campanha não encontrada.' })
+      return
+    }
+    const campaign = await operations.getAdminCampaign(id)
+    response.status(200).json({ campanha: toAdminCampaign(campaign) })
+  })
+}
+
+export function createAdminCampaignItemsHandler(operations = defaultOperations): RequestHandler {
+  return handleAsync(async (request, response) => {
+    if (!request.user) {
+      response.status(401).json({ erro: 'Autenticação obrigatória.' })
+      return
+    }
+    const items = await operations.listItems()
+    response.status(200).json({ itens: items.map((item) => ({
+      id: item.id, nome: item.name, unidadeMedida: item.unit, categoriaId: item.categoryId, categoriaNome: item.categoryName,
+    })) })
   })
 }
 
