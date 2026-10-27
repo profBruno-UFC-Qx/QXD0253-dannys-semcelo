@@ -41,6 +41,8 @@ model Usuario {
   verificacaoEmailPendente VerificacaoEmailPendente?
   redefinicaoSenhaPendente RedefinicaoSenhaPendente?
   campanhasAdministradas Campanha[] @relation("CampanhaAdministrador")
+  auditoriasCampanha      AuditoriaCampanha[]
+  doacoes                 Doacao[]
   criadoEm               DateTime   @default(now()) @map("criado_em") @db.Timestamp(3)
   desativadoEm           DateTime?  @map("desativado_em") @db.Timestamp(3)
 
@@ -66,6 +68,7 @@ model Item {
   ativo         Boolean        @default(true)
   criadoEm      DateTime       @default(now()) @map("criado_em") @db.Timestamp(3)
   metasCampanha CampanhaItem[]
+  doacaoItens   DoacaoItem[]
 
   @@index([categoriaId])
   @@index([ativo, nome])
@@ -108,13 +111,69 @@ model Campanha {
   inicioEm           DateTime  @map("inicio_em") @db.Date
   encerraEm          DateTime? @map("encerra_em") @db.Date
   status             String    @default("RASCUNHO") @db.VarChar(20)
+  versao             Int       @default(1)
   motivoEncerramento String?   @map("motivo_encerramento") @db.Text
   criadoEm           DateTime  @default(now()) @map("criado_em") @db.Timestamp(3)
   metas              CampanhaItem[]
+  doacoes            Doacao[]
 
   @@index([status, inicioEm, encerraEm])
   @@index([administradorId])
   @@map("campanha")
+}
+
+model Doacao {
+  id            String         @id @default(uuid()) @db.Uuid
+  doadorId      String         @map("doador_id") @db.Uuid
+  doador        Usuario        @relation(fields: [doadorId], references: [id], onDelete: Restrict)
+  campanhaId    String?        @map("campanha_id") @db.Uuid
+  campanha      Campanha?      @relation(fields: [campanhaId], references: [id], onDelete: Restrict)
+  status        String         @default("PENDENTE") @db.VarChar(20)
+  criadaEm      DateTime       @default(now()) @map("criada_em") @db.Timestamp(3)
+  efetivadaEm   DateTime?      @map("efetivada_em") @db.Timestamp(3)
+  itens         DoacaoItem[]
+  agendamento   Agendamento?
+
+  @@index([campanhaId, status])
+  @@map("doacao")
+}
+
+model DoacaoItem {
+  id                   String   @id @default(uuid()) @db.Uuid
+  doacaoId             String   @map("doacao_id") @db.Uuid
+  doacao               Doacao   @relation(fields: [doacaoId], references: [id], onDelete: Restrict)
+  itemId               String   @map("item_id") @db.Uuid
+  item                 Item     @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  quantidadePrevista   Decimal  @map("quantidade_prevista") @db.Decimal(12, 3)
+  quantidadeRecebida   Decimal  @default(0) @map("quantidade_recebida") @db.Decimal(12, 3)
+
+  @@unique([doacaoId, itemId])
+  @@index([itemId])
+  @@map("doacao_item")
+}
+
+model Agendamento {
+  id        String   @id @default(uuid()) @db.Uuid
+  doacaoId  String   @unique @map("doacao_id") @db.Uuid
+  doacao    Doacao   @relation(fields: [doacaoId], references: [id], onDelete: Restrict)
+  status    String   @default("PENDENTE") @db.VarChar(20)
+  criadoEm  DateTime @default(now()) @map("criado_em") @db.Timestamp(3)
+
+  @@map("agendamento")
+}
+
+model AuditoriaCampanha {
+  id                String   @id @default(uuid()) @db.Uuid
+  administradorId   String   @map("administrador_id") @db.Uuid
+  administrador     Usuario  @relation(fields: [administradorId], references: [id], onDelete: Restrict)
+  campanhaIdSnapshot String  @map("campanha_id_snapshot") @db.Uuid
+  acao              String   @db.VarChar(20)
+  resultado         String   @db.VarChar(20)
+  detalhes          Json     @db.JsonB
+  criadoEm          DateTime @default(now()) @map("criado_em") @db.Timestamp(3)
+
+  @@index([campanhaIdSnapshot, criadoEm])
+  @@map("auditoria_campanha")
 }
 
 model CampanhaItem {

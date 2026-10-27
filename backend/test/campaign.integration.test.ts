@@ -28,6 +28,9 @@ test('campaign API protects administration by role and publishes active records'
   let server: ReturnType<typeof app.listen> | undefined
   let campaignId: string | undefined
   let emptyDraftId: string | undefined
+  let historyDonationId: string | undefined
+  let historyDonationItemId: string | undefined
+  let appointmentId: string | undefined
 
   try {
     const passwordHash = await bcrypt.hash('integration-only-password', 4)
@@ -90,13 +93,15 @@ test('campaign API protects administration by role and publishes active records'
         id: string
         administradorId: string
         status: string
+        versao: number
         metas: Array<{ itemId: string; quantidadeMeta: string }>
       }
     }
     campaignId = createdBody.campanha.id
     assert.equal(createdBody.campanha.status, 'RASCUNHO')
     assert.equal(createdBody.campanha.administradorId, adminId)
-    assert.deepEqual(createdBody.campanha.metas.map((goal) => goal.itemId).sort(), [...itemIds].sort())
+    assert.equal(createdBody.campanha.versao, 1)
+    assert.deepEqual(createdBody.campanha.metas.map((goal) => goal.itemId).sort(), itemIds.slice(0, 2).sort())
     const savedGoals = await prisma.campanhaItem.findMany({ where: { campanhaId: campaignId } })
     assert.equal(savedGoals.length, 2)
     assert.equal(savedGoals.find((goal) => goal.itemId === itemIds[0])?.quantidadeMeta.toString(), '500.25')
@@ -147,14 +152,36 @@ test('campaign API protects administration by role and publishes active records'
       }),
     })
     assert.equal(emptyGoalsCreation.status, 201)
-    const emptyDraft = await emptyGoalsCreation.json() as { campanha: { id: string; status: string; metas: unknown[] } }
+    const emptyDraft = await emptyGoalsCreation.json() as { campanha: { id: string; status: string; versao: number; metas: unknown[] } }
     emptyDraftId = emptyDraft.campanha.id
     assert.equal(emptyDraft.campanha.status, 'RASCUNHO')
     assert.deepEqual(emptyDraft.campanha.metas, [])
 
-    const publicDraftList = await fetch(`${baseUrl}/api/campanhas`)
-    const draftListBody = await publicDraftList.json() as { campanhas: Array<{ id: string }> }
-    assert.equal(draftListBody.campanhas.some((campaign) => campaign.id === campaignId), false)
+    const completeRepresentation = {
+      titulo: 'Campanha protegida editada',
+      descricao: 'Planejamento revisado.',
+      inicioEm: today,
+      encerraEm: null,
+      fotoUrl: null,
+      metas: [
+        { itemId: itemIds[0], quantidadeMeta: '500.250' },
+        { itemId: itemIds[1], quantidadeMeta: '2' },
+      ],
+    }
+    const anonymousPut = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': '"1"' }, body: JSON.stringify(completeRepresentation),
+    })
+    const donorPut = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${donorToken}`, 'Content-Type': 'application/json', 'If-Match': '"1"' },
+      body: JSON.stringify(completeRepresentation),
+    })
+    const donorDelete = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'DELETE', headers: { Authorization: `Bearer ${donorToken}` },
+    })
+    assert.equal(anonymousPut.status, 401)
+    assert.equal(donorPut.status, 403)
+    assert.equal(donorDelete.status, 403)
 
     const activation = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
       method: 'PATCH',
@@ -165,6 +192,98 @@ test('campaign API protects administration by role and publishes active records'
       body: JSON.stringify({ status: 'ATIVA' }),
     })
     assert.equal(activation.status, 200)
+    let campaignVersion = (await activation.json() as { campanha: { versao: number } }).campanha.versao
+
+    const staleReplacement = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': '"1"' },
+      body: JSON.stringify(completeRepresentation),
+    })
+    assert.equal(staleReplacement.status, 409)
+    assert.equal((await staleReplacement.json() as { codigo: string }).codigo, 'EDICAO_CONCORRENTE')
+    assert.equal((await prisma.campanha.findUniqueOrThrow({ where: { id: campaignId } })).versao, campaignVersion)
+
+    const activeWithoutGoals = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': `"${campaignVersion}"` },
+      body: JSON.stringify({ ...completeRepresentation, metas: [] }),
+    })
+    assert.equal(activeWithoutGoals.status, 409)
+    assert.equal((await activeWithoutGoals.json() as { codigo: string }).codigo, 'METAS_OBRIGATORIAS')
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const replacement = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': `"${campaignVersion}"` },
+        body: JSON.stringify(completeRepresentation),
+      })
+      assert.equal(replacement.status, 200)
+      campaignVersion = (await replacement.json() as { campanha: { versao: number } }).campanha.versao
+    }
+    assert.equal(await prisma.campanhaItem.count({ where: { campanhaId: campaignId } }), 2)
+
+    const endedDraft = await fetch(`${baseUrl}/api/admin/campanhas/${emptyDraftId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'ENCERRADA' }),
+    })
+    assert.equal(endedDraft.status, 200)
+    const endedVersion = (await endedDraft.json() as { campanha: { versao: number } }).campanha.versao
+    const endedPut = await fetch(`${baseUrl}/api/admin/campanhas/${emptyDraftId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': `"${endedVersion}"` },
+      body: JSON.stringify({ ...completeRepresentation, metas: [] }),
+    })
+    assert.equal(endedPut.status, 409)
+
+    historyDonationId = randomUUID()
+    historyDonationItemId = randomUUID()
+    appointmentId = randomUUID()
+    await prisma.doacao.create({
+      data: {
+        id: historyDonationId,
+        doadorId: donorId,
+        campanhaId: campaignId,
+        status: 'EFETIVADA',
+        efetivadaEm: new Date(),
+        itens: {
+          create: {
+            id: historyDonationItemId,
+            itemId: itemIds[0],
+            quantidadePrevista: '1',
+            quantidadeRecebida: '1',
+          },
+        },
+      },
+    })
+    await prisma.agendamento.create({
+      data: { id: appointmentId, doacaoId: historyDonationId, status: 'CONCLUIDO' },
+    })
+
+    const removeReceivedGoal = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': `"${campaignVersion}"` },
+      body: JSON.stringify({ ...completeRepresentation, metas: [completeRepresentation.metas[1]] }),
+    })
+    assert.equal(removeReceivedGoal.status, 409)
+    assert.equal((await removeReceivedGoal.json() as { codigo: string }).codigo, 'META_VINCULADA')
+    assert.equal(await prisma.campanhaItem.count({ where: { campanhaId: campaignId } }), 2)
+
+    const retainedReceivedGoal = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': `"${campaignVersion}"` },
+      body: JSON.stringify({ ...completeRepresentation, metas: [
+        { itemId: itemIds[0], quantidadeMeta: '600' },
+        completeRepresentation.metas[1],
+      ] }),
+    })
+    assert.equal(retainedReceivedGoal.status, 200)
+    campaignVersion = (await retainedReceivedGoal.json() as { campanha: { versao: number } }).campanha.versao
+    assert.equal(await prisma.auditoriaCampanha.count({ where: { campanhaIdSnapshot: campaignId, acao: 'EDICAO' } }), 3)
+
+    const publicDraftList = await fetch(`${baseUrl}/api/campanhas`)
+    const draftListBody = await publicDraftList.json() as { campanhas: Array<{ id: string }> }
+    assert.equal(draftListBody.campanhas.some((campaign) => campaign.id === campaignId), false)
 
     const publicCampaign = await fetch(`${baseUrl}/api/campanhas/${campaignId}`)
     assert.equal(publicCampaign.status, 200)
@@ -174,8 +293,40 @@ test('campaign API protects administration by role and publishes active records'
       method: 'DELETE',
       headers: { Authorization: `Bearer ${adminToken}` },
     })
-    assert.equal(deletion.status, 204)
+    assert.equal(deletion.status, 409)
+    const deleteConflict = await deletion.json() as { codigo: string }
+    assert.equal(deleteConflict.codigo, 'CAMPANHA_VINCULADA')
+    assert.equal(await prisma.campanha.count({ where: { id: campaignId } }), 1)
+    assert.equal(await prisma.agendamento.count({ where: { id: appointmentId } }), 1)
+
+    await prisma.agendamento.delete({ where: { id: appointmentId } })
+    appointmentId = undefined
+    const donationWithoutAppointmentDelete = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'DELETE', headers: { Authorization: `Bearer ${adminToken}` },
+    })
+    assert.equal(donationWithoutAppointmentDelete.status, 409)
+    assert.equal((await donationWithoutAppointmentDelete.json() as { codigo: string }).codigo, 'CAMPANHA_VINCULADA')
+    await prisma.doacaoItem.delete({ where: { id: historyDonationItemId } })
+    await prisma.doacao.delete({ where: { id: historyDonationId } })
+    historyDonationItemId = undefined
+    historyDonationId = undefined
+
+    const successfulDeletion = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    })
+    assert.equal(successfulDeletion.status, 204)
+    assert.equal(await prisma.campanha.count({ where: { id: campaignId } }), 0)
+    assert.equal(await prisma.auditoriaCampanha.count({ where: { campanhaIdSnapshot: campaignId, acao: 'EXCLUSAO' } }), 1)
+    const repeatedDeletion = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'DELETE', headers: { Authorization: `Bearer ${adminToken}` },
+    })
+    assert.equal(repeatedDeletion.status, 404)
   } finally {
+    if (appointmentId) await prisma.agendamento.deleteMany({ where: { id: appointmentId } })
+    if (historyDonationItemId) await prisma.doacaoItem.deleteMany({ where: { id: historyDonationItemId } })
+    if (historyDonationId) await prisma.doacao.deleteMany({ where: { id: historyDonationId } })
+    await prisma.auditoriaCampanha.deleteMany({ where: { campanhaIdSnapshot: { in: [campaignId, emptyDraftId].filter(Boolean) as string[] } } })
     if (campaignId) {
       await prisma.campanha.deleteMany({ where: { id: campaignId } })
     }

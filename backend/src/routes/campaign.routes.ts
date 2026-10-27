@@ -3,6 +3,7 @@ import {
   createAdminCampaignCreateHandler,
   createAdminCampaignDeleteHandler,
   createAdminCampaignListHandler,
+  createAdminCampaignReplaceHandler,
   createAdminCampaignUpdateHandler,
   createPublicCampaignDetailHandler,
   createPublicCampaignListHandler,
@@ -32,6 +33,12 @@ campaignRouter.patch(
   authenticateToken,
   authorizeRoles('ADMINISTRADOR'),
   createAdminCampaignUpdateHandler(),
+)
+campaignRouter.put(
+  '/admin/campanhas/:id',
+  authenticateToken,
+  authorizeRoles('ADMINISTRADOR'),
+  createAdminCampaignReplaceHandler(),
 )
 campaignRouter.delete(
   '/admin/campanhas/:id',

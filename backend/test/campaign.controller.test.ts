@@ -11,13 +11,14 @@ const {
   createAdminCampaignCreateHandler,
   createAdminCampaignDeleteHandler,
   createAdminCampaignListHandler,
+  createAdminCampaignReplaceHandler,
   createAdminCampaignUpdateHandler,
   createPublicCampaignDetailHandler,
   createPublicCampaignListHandler,
 } = await import('../src/controllers/campaign.controller.js')
 
 const campaign: Campaign = {
-  id: 'campaign-1',
+  id: '10000000-0000-4000-8000-000000000001',
   administratorId: 'admin-42',
   title: 'Campanha de alimentos',
   description: 'Arrecadação de alimentos.',
@@ -27,6 +28,7 @@ const campaign: Campaign = {
   status: 'RASCUNHO',
   createdAt: new Date('2026-10-01T00:00:00.000Z'),
   goals: [],
+  version: 1,
 }
 
 function operations(overrides: Partial<CampaignOperations> = {}): CampaignOperations {
@@ -36,6 +38,7 @@ function operations(overrides: Partial<CampaignOperations> = {}): CampaignOperat
     get: async () => campaign,
     list: async () => ({ campaigns: [campaign], total: 1 }),
     update: async () => campaign,
+    replace: async () => campaign,
     ...overrides,
   }
 }
@@ -47,14 +50,19 @@ async function callHandler(
     params?: Record<string, string>
     query?: Record<string, unknown>
     user?: { id: string; role: 'ADMINISTRADOR' | 'VOLUNTARIO' | 'DOADOR' }
+    headers?: Record<string, string>
   } = {},
 ) {
-  const result: { status?: number; body?: unknown; ended?: boolean } = {}
+  const result: { status?: number; body?: unknown; ended?: boolean; headers?: Record<string, string> } = {}
   const request = {
     body: input.body,
     params: input.params ?? {},
     query: input.query ?? {},
     user: input.user,
+    get(name: string) {
+      const headers = input.headers ?? {}
+      return headers[name] ?? headers[name.toLowerCase()]
+    },
   }
   const response = {
     status(status: number) {
@@ -63,6 +71,11 @@ async function callHandler(
     },
     json(body: unknown) {
       result.body = body
+      return this
+    },
+    set(name: string, value: string) {
+      result.headers ??= {}
+      result.headers[name] = value
       return this
     },
     end() {
@@ -161,7 +174,7 @@ test('campaign creation parses goals and returns the authenticated administrator
   assert.deepEqual((capturedInput as { goals: unknown }).goals, [{ itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '500.25' }])
   assert.equal((capturedInput as { endsAt: unknown }).endsAt, null)
   assert.deepEqual((response.body as { campanha: unknown }).campanha, {
-    id: 'campaign-1',
+    id: campaign.id,
     administradorId: 'admin-42',
     titulo: 'Campanha de alimentos',
     descricao: 'Arrecadação de alimentos.',
@@ -169,6 +182,7 @@ test('campaign creation parses goals and returns the authenticated administrator
     inicioEm: '2026-10-26',
     encerraEm: null,
     status: 'RASCUNHO',
+    versao: 1,
     criadoEm: campaign.createdAt,
     metas: [{ itemId: '10000000-0000-4000-8000-000000000001', itemNome: 'Arroz', unidadeMedida: 'kg', quantidadeMeta: '500.25' }],
   })
@@ -216,7 +230,9 @@ test('admin list, update, delete and public detail delegate to campaign operatio
     params: { id: campaign.id },
     body: { titulo: 'Novo título' },
   })
-  const deleted = await callHandler(createAdminCampaignDeleteHandler(api), { params: { id: campaign.id } })
+  const deleted = await callHandler(createAdminCampaignDeleteHandler(api), {
+    params: { id: campaign.id }, user: { id: 'admin-42', role: 'ADMINISTRADOR' },
+  })
   const publicDetail = await callHandler(createPublicCampaignDetailHandler(api), { params: { id: campaign.id } })
 
   assert.equal(adminList.status, 200)
@@ -226,4 +242,59 @@ test('admin list, update, delete and public detail delegate to campaign operatio
   assert.equal(deleted.ended, true)
   assert.equal(deletedId, campaign.id)
   assert.equal(publicDetail.status, 200)
+})
+
+test('PUT replaces the complete campaign representation with the authenticated administrator', async () => {
+  const captured: { id?: string; administratorId?: string; expectedVersion?: number; input?: unknown } = {}
+  const handler = createAdminCampaignReplaceHandler(operations({
+    replace: async (id, administratorId, _expectedVersion, input) => {
+      captured.id = id
+      captured.administratorId = administratorId
+      captured.expectedVersion = _expectedVersion
+      captured.input = input
+      return campaign
+    },
+  }))
+  const response = await callHandler(handler, {
+    params: { id: campaign.id },
+    headers: { 'If-Match': '"1"' },
+    user: { id: 'admin-42', role: 'ADMINISTRADOR' },
+    body: {
+      titulo: 'Título', descricao: 'Descrição', inicioEm: '2026-10-26',
+      encerraEm: null, fotoUrl: null, metas: [],
+    },
+  })
+
+  assert.equal(response.status, 200)
+  assert.equal(captured.id, campaign.id)
+  assert.equal(captured.administratorId, 'admin-42')
+  assert.equal(captured.expectedVersion, 1)
+  assert.equal(response.headers?.ETag, '"1"')
+  assert.deepEqual(captured.input, {
+    title: 'Título', description: 'Descrição', startsAt: new Date('2026-10-26T00:00:00.000Z'),
+    endsAt: null, photoUrl: null, goals: [],
+  })
+})
+
+test('PUT rejects incomplete payloads, status replacement and malformed UUIDs', async () => {
+  let replacements = 0
+  const handler = createAdminCampaignReplaceHandler(operations({
+    replace: async () => { replacements += 1; return campaign },
+  }))
+  const user = { id: 'admin-42', role: 'ADMINISTRADOR' as const }
+  const params = { id: campaign.id }
+  const complete = {
+    titulo: 'Título', descricao: 'Descrição', inicioEm: '2026-10-26',
+    encerraEm: null, fotoUrl: null, metas: [],
+  }
+  const headers = { 'If-Match': '"1"' }
+  const incomplete = await callHandler(handler, { params, headers, user, body: { titulo: 'Título' } })
+  const statusOverride = await callHandler(handler, { params, headers, user, body: { ...complete, status: 'ATIVA' } })
+  const invalidId = await callHandler(handler, { params: { id: 'not-a-uuid' }, headers, user, body: complete })
+  const missingVersion = await callHandler(handler, { params, user, body: complete })
+  assert.equal(incomplete.status, 400)
+  assert.equal(statusOverride.status, 400)
+  assert.equal(invalidId.status, 400)
+  assert.equal(missingVersion.status, 400)
+  assert.equal(replacements, 0)
 })

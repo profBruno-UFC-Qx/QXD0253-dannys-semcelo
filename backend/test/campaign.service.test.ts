@@ -8,11 +8,13 @@ process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
 const {
   CampaignNotFoundError,
   CampaignValidationError,
+  CampaignConflictError,
   createCampaign,
   deleteCampaign,
   getCampaign,
   listCampaigns,
   updateCampaign,
+  replaceCampaign,
 } = await import('../src/services/campaign.service.js')
 
 const today = new Date('2026-10-26T00:00:00.000Z')
@@ -27,6 +29,7 @@ const campaign = {
   status: 'RASCUNHO' as const,
   createdAt: today,
   goals: [],
+  version: 1,
 }
 
 function repository(overrides: Partial<CampaignRepository> = {}): CampaignRepository {
@@ -36,6 +39,7 @@ function repository(overrides: Partial<CampaignRepository> = {}): CampaignReposi
     findCampaignById: async () => campaign,
     listCampaigns: async () => ({ campaigns: [campaign], total: 1 }),
     updateCampaign: async () => campaign,
+    replaceCampaign: async () => campaign,
     ...overrides,
   }
 }
@@ -197,7 +201,54 @@ test('updates require fields and deletion reports a missing campaign', async () 
     findCampaignById: async () => null,
     updateCampaign: async () => null,
   })), CampaignNotFoundError)
-  await assert.rejects(deleteCampaign('missing', repository({
+  await assert.rejects(deleteCampaign('missing', 'admin-1', repository({
     deleteCampaign: async () => false,
   })), CampaignNotFoundError)
+})
+
+test('replaces campaign editable fields and goals as a full representation', async () => {
+  let captured: { id: string; administratorId: string; expectedVersion: number; input: unknown } | undefined
+  const updated = await replaceCampaign('campaign-1', 'admin-2', 1, {
+    title: '  Novo título  ',
+    description: ' Nova descrição ',
+    photoUrl: null,
+    startsAt: today,
+    endsAt: null,
+    goals: [{ itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '10.500' }],
+  }, repository({
+    replaceCampaign: async (id, administratorId, expectedVersion, input) => {
+      captured = { id, administratorId, expectedVersion, input }
+      return { ...campaign, title: input.title, description: input.description }
+    },
+  }))
+
+  assert.equal(captured?.id, 'campaign-1')
+  assert.equal(captured?.administratorId, 'admin-2')
+  assert.equal(captured?.expectedVersion, 1)
+  assert.deepEqual(captured?.input, {
+    title: 'Novo título',
+    description: 'Nova descrição',
+    photoUrl: null,
+    startsAt: today,
+    endsAt: null,
+    goals: [{ itemId: '10000000-0000-4000-8000-000000000001', targetQuantity: '10.500' }],
+  })
+  assert.equal(updated.status, 'RASCUNHO')
+})
+
+test('rejects editing ended campaigns and activating campaigns without goals', async () => {
+  const input = {
+    title: 'Campanha',
+    description: 'Descrição',
+    photoUrl: null,
+    startsAt: today,
+    endsAt: null,
+    goals: [],
+  }
+  await assert.rejects(replaceCampaign('campaign-1', 'admin-1', 1, input, repository({
+    findCampaignById: async () => ({ ...campaign, status: 'ENCERRADA' }),
+  })), CampaignConflictError)
+  await assert.rejects(replaceCampaign('campaign-1', 'admin-1', 1, input, repository({
+    findCampaignById: async () => ({ ...campaign, status: 'ATIVA' }),
+  })), CampaignConflictError)
 })

@@ -21,7 +21,7 @@ type RouteLayer = {
 test('all administrative campaign routes authenticate and require administrator role', async () => {
   const layers = (campaignRouter as unknown as { stack: RouteLayer[] }).stack
   const adminRoutes = layers.filter((layer) => layer.route?.path.startsWith('/admin/campanhas'))
-  assert.equal(adminRoutes.length, 4)
+  assert.equal(adminRoutes.length, 5)
 
   for (const layer of adminRoutes) {
     const handlers = layer.route!.stack
@@ -29,23 +29,27 @@ test('all administrative campaign routes authenticate and require administrator 
     assert.equal(handlers[0].handle, authenticateToken)
 
     const result: { status?: number; continued: boolean } = { continued: false }
-    const request = { user: { id: 'donor-1', role: 'DOADOR' } }
-    const response = {
-      status(status: number) {
-        result.status = status
-        return this
-      },
-      json() {
-        return this
-      },
+    for (const role of ['DOADOR', 'VOLUNTARIO']) {
+      result.status = undefined
+      result.continued = false
+      const request = { user: { id: `${role.toLowerCase()}-1`, role } }
+      const response = {
+        status(status: number) {
+          result.status = status
+          return this
+        },
+        json() {
+          return this
+        },
+      }
+      await handlers[1].handle(
+        request as Request,
+        response as unknown as Response,
+        () => { result.continued = true },
+      )
+      assert.equal(result.status, 403)
+      assert.equal(result.continued, false)
     }
-    await handlers[1].handle(
-      request as Request,
-      response as unknown as Response,
-      () => { result.continued = true },
-    )
-    assert.equal(result.status, 403)
-    assert.equal(result.continued, false)
   }
 })
 

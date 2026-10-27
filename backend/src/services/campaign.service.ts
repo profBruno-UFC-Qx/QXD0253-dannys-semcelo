@@ -3,16 +3,17 @@ import {
   deleteCampaign as removeCampaign,
   findCampaignById,
   listCampaigns as findCampaigns,
+  replaceCampaign as persistCampaignReplacement,
   updateCampaign as persistCampaignUpdate,
 } from '../repositories/campaign.repository.js'
-import type { Campaign, CampaignInput } from '../types/campaign.js'
+import type { Campaign, CampaignInput, CampaignReplacementInput } from '../types/campaign.js'
 import { isCampaignStatus } from '../types/campaign.js'
-import { CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
-export { CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
+import { CampaignConflictError, CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
+export { CampaignConflictError, CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
 
 export type CampaignRepository = {
   createCampaign: (administratorId: string, input: CampaignInput) => Promise<Campaign>
-  deleteCampaign: (id: string) => Promise<boolean>
+  deleteCampaign: (id: string, administratorId: string) => Promise<boolean>
   findCampaignById: (id: string) => Promise<Campaign | null>
   listCampaigns: (options: {
     publicOnly: boolean
@@ -21,6 +22,7 @@ export type CampaignRepository = {
     today: Date
   }) => Promise<{ campaigns: Campaign[]; total: number }>
   updateCampaign: (id: string, input: Partial<CampaignInput>) => Promise<Campaign | null>
+  replaceCampaign: (id: string, administratorId: string, expectedVersion: number, input: CampaignReplacementInput) => Promise<Campaign | null>
 }
 
 const defaultRepository: CampaignRepository = {
@@ -29,6 +31,7 @@ const defaultRepository: CampaignRepository = {
   findCampaignById,
   listCampaigns: findCampaigns,
   updateCampaign: persistCampaignUpdate,
+  replaceCampaign: persistCampaignReplacement,
 }
 
 function validateCampaignInput(input: Partial<CampaignInput>, partial: boolean): void {
@@ -199,11 +202,47 @@ export async function updateCampaign(
   return campaign
 }
 
+export async function replaceCampaign(
+  id: string,
+  administratorId: string,
+  expectedVersion: number,
+  input: CampaignReplacementInput,
+  repository: CampaignRepository = defaultRepository,
+): Promise<Campaign> {
+  validateCampaignInput(input, false)
+  const existing = await repository.findCampaignById(id)
+  if (!existing) throw new CampaignNotFoundError()
+  if (existing.status === 'ENCERRADA') {
+    throw new CampaignConflictError('Campanhas encerradas não podem ser editadas.', 'CAMPANHA_ENCERRADA')
+  }
+  if (existing.status === 'ATIVA' && input.goals.length === 0) {
+    throw new CampaignConflictError('Campanhas ativas precisam manter ao menos uma meta.', 'METAS_OBRIGATORIAS')
+  }
+
+  const normalized: CampaignReplacementInput = {
+    ...input,
+    title: input.title.trim(),
+    description: input.description.trim(),
+    photoUrl: input.photoUrl?.trim() || null,
+    goals: input.goals.map((goal) => ({
+      itemId: goal.itemId.toLowerCase(),
+      targetQuantity: goal.targetQuantity.trim(),
+    })),
+  }
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+    throw new CampaignValidationError('Informe a versão atual da campanha no cabeçalho If-Match.')
+  }
+  const campaign = await repository.replaceCampaign(id, administratorId, expectedVersion, normalized)
+  if (!campaign) throw new CampaignNotFoundError()
+  return campaign
+}
+
 export async function deleteCampaign(
   id: string,
+  administratorId: string,
   repository: CampaignRepository = defaultRepository,
 ): Promise<void> {
-  if (!await repository.deleteCampaign(id)) {
+  if (!await repository.deleteCampaign(id, administratorId)) {
     throw new CampaignNotFoundError()
   }
 }

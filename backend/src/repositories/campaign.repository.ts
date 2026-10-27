@@ -1,6 +1,6 @@
 import { prisma } from '../database/prisma.js'
-import type { Campaign, CampaignInput } from '../types/campaign.js'
-import { CampaignGoalItemError } from '../errors/campaign.errors.js'
+import type { Campaign, CampaignInput, CampaignReplacementInput } from '../types/campaign.js'
+import { CampaignConflictError, CampaignGoalItemError } from '../errors/campaign.errors.js'
 
 function toCampaign(record: {
   id: string
@@ -12,6 +12,7 @@ function toCampaign(record: {
   encerraEm: Date | null
   status: string
   criadoEm: Date
+  versao: number
   metas: Array<{
     itemId: string
     quantidadeMeta: { toString(): string }
@@ -28,6 +29,7 @@ function toCampaign(record: {
     endsAt: record.encerraEm,
     status: record.status as Campaign['status'],
     createdAt: record.criadoEm,
+    version: record.versao,
     goals: record.metas.map((goal) => ({
       itemId: goal.itemId,
       itemName: goal.item.nome,
@@ -47,6 +49,7 @@ const campaignSelection = {
   status: true,
   criadoEm: true,
   administradorId: true,
+  versao: true,
   metas: {
     select: {
       itemId: true,
@@ -138,12 +141,162 @@ export async function updateCampaign(id: string, input: Partial<CampaignInput>):
       ...(input.startsAt !== undefined ? { inicioEm: input.startsAt } : {}),
       ...(input.endsAt !== undefined ? { encerraEm: input.endsAt } : {}),
       ...(input.status !== undefined ? { status: input.status } : {}),
+      versao: { increment: 1 },
     },
   })
   return result.count === 0 ? null : findCampaignById(id)
 }
 
-export async function deleteCampaign(id: string): Promise<boolean> {
-  const result = await prisma.campanha.deleteMany({ where: { id } })
-  return result.count > 0
+export async function replaceCampaign(
+  id: string,
+  administratorId: string,
+  expectedVersion: number,
+  input: CampaignReplacementInput,
+): Promise<Campaign | null> {
+  return prisma.$transaction(async (transaction) => {
+    const existing = await transaction.campanha.findUnique({ where: { id }, select: campaignSelection })
+    if (!existing) return null
+    if (existing.versao !== expectedVersion) {
+      throw new CampaignConflictError('A campanha foi alterada desde a última leitura. Recarregue os dados e tente novamente.', 'EDICAO_CONCORRENTE')
+    }
+    if (existing.status === 'ENCERRADA') {
+      throw new CampaignConflictError('Campanhas encerradas não podem ser editadas.', 'CAMPANHA_ENCERRADA')
+    }
+    if (existing.status === 'ATIVA' && input.goals.length === 0) {
+      throw new CampaignConflictError('Campanhas ativas precisam manter ao menos uma meta.', 'METAS_OBRIGATORIAS')
+    }
+
+    const activeItems = await transaction.item.findMany({
+      where: { id: { in: input.goals.map((goal) => goal.itemId) }, ativo: true },
+      select: { id: true },
+    })
+    if (activeItems.length !== input.goals.length) throw new CampaignGoalItemError()
+
+    const receivedItems = await transaction.doacaoItem.findMany({
+      where: {
+        doacao: { campanhaId: id, efetivadaEm: { not: null } },
+        quantidadeRecebida: { gt: 0 },
+      },
+      select: { itemId: true },
+      distinct: ['itemId'],
+    })
+    const requestedItemIds = new Set(input.goals.map((goal) => goal.itemId))
+    if (receivedItems.some((received) => !requestedItemIds.has(received.itemId))) {
+      throw new CampaignConflictError(
+        'Metas com recebimentos confirmados não podem ser removidas ou substituídas.',
+        'META_VINCULADA',
+      )
+    }
+
+    const update = await transaction.campanha.updateMany({
+      where: { id, versao: expectedVersion },
+      data: {
+        titulo: input.title,
+        descricao: input.description,
+        fotoUrl: input.photoUrl,
+        inicioEm: input.startsAt,
+        encerraEm: input.endsAt,
+        versao: { increment: 1 },
+      },
+    })
+    if (update.count === 0) {
+      throw new CampaignConflictError('A campanha foi alterada por outra operação. Recarregue os dados e tente novamente.', 'EDICAO_CONCORRENTE')
+    }
+
+    if (input.goals.length === 0) {
+      await transaction.campanhaItem.deleteMany({ where: { campanhaId: id } })
+    } else {
+      await transaction.campanhaItem.deleteMany({
+        where: { campanhaId: id, itemId: { notIn: input.goals.map((goal) => goal.itemId) } },
+      })
+      for (const goal of input.goals) {
+        await transaction.campanhaItem.upsert({
+          where: { campanhaId_itemId: { campanhaId: id, itemId: goal.itemId } },
+          update: { quantidadeMeta: goal.targetQuantity },
+          create: { campanhaId: id, itemId: goal.itemId, quantidadeMeta: goal.targetQuantity },
+        })
+      }
+    }
+
+    await transaction.auditoriaCampanha.create({
+      data: {
+        administradorId: administratorId,
+        campanhaIdSnapshot: id,
+        acao: 'EDICAO',
+        resultado: 'SUCESSO',
+        detalhes: {
+          antes: {
+            titulo: existing.titulo,
+            descricao: existing.descricao,
+            inicioEm: existing.inicioEm.toISOString().slice(0, 10),
+            encerraEm: existing.encerraEm?.toISOString().slice(0, 10) ?? null,
+            fotoUrl: existing.fotoUrl,
+            metas: existing.metas.map((goal) => ({ itemId: goal.itemId, quantidadeMeta: goal.quantidadeMeta.toString() })),
+          },
+          depois: {
+            titulo: input.title,
+            descricao: input.description,
+            inicioEm: input.startsAt.toISOString().slice(0, 10),
+            encerraEm: input.endsAt?.toISOString().slice(0, 10) ?? null,
+            fotoUrl: input.photoUrl,
+            metas: input.goals,
+          },
+        },
+      },
+    })
+
+    const updated = await transaction.campanha.findUnique({ where: { id }, select: campaignSelection })
+    return updated ? toCampaign(updated) : null
+  }, { isolationLevel: 'Serializable' })
+}
+
+export async function deleteCampaign(id: string, administratorId: string): Promise<boolean> {
+  try {
+    return await prisma.$transaction(async (transaction) => {
+      const existing = await transaction.campanha.findUnique({
+        where: { id },
+        select: { id: true, titulo: true, versao: true },
+      })
+      if (!existing) return false
+
+      if (await transaction.doacao.count({ where: { campanhaId: id } }) > 0) {
+        throw new CampaignConflictError(
+          'A campanha possui doações ou agendamentos vinculados e não pode ser excluída.',
+          'CAMPANHA_VINCULADA',
+        )
+      }
+
+      await transaction.auditoriaCampanha.create({
+        data: {
+          administradorId: administratorId,
+          campanhaIdSnapshot: id,
+          acao: 'EXCLUSAO',
+          resultado: 'SUCESSO',
+          detalhes: { titulo: existing.titulo },
+        },
+      })
+      const result = await transaction.campanha.deleteMany({ where: { id, versao: existing.versao } })
+      if (result.count === 0) {
+        throw new CampaignConflictError(
+          'A campanha foi alterada por outra operação. Recarregue os dados e tente novamente.',
+          'EDICAO_CONCORRENTE',
+        )
+      }
+      return true
+    }, { isolationLevel: 'Serializable' })
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && String(error.code) === 'P2003') {
+      throw new CampaignConflictError(
+        'A campanha possui doações ou agendamentos vinculados e não pode ser excluída.',
+        'CAMPANHA_VINCULADA',
+      )
+    }
+    if (typeof error === 'object' && error !== null && 'code' in error && String(error.code) === 'P2034') {
+      throw new CampaignConflictError(
+        'A campanha mudou durante a exclusão. Recarregue os dados e tente novamente.',
+        'EDICAO_CONCORRENTE',
+      )
+    }
+    throw error
+  }
 }

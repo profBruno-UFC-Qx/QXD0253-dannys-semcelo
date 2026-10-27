@@ -18,3 +18,13 @@ export class CampaignGoalItemError extends Error {
     this.name = 'CampaignGoalItemError'
   }
 }
+
+export class CampaignConflictError extends Error {
+  readonly code: string
+
+  constructor(message: string, code = 'CONFLITO_CAMPANHA') {
+    super(message)
+    this.name = 'CampaignConflictError'
+    this.code = code
+  }
+}

@@ -1,21 +1,30 @@
 import type { RequestHandler } from 'express'
 import {
+  CampaignConflictError,
   CampaignNotFoundError,
   CampaignValidationError,
   createCampaign,
   deleteCampaign,
   getCampaign,
   listCampaigns,
+  replaceCampaign,
   updateCampaign,
 } from '../services/campaign.service.js'
 import { CampaignGoalItemError } from '../errors/campaign.errors.js'
-import { isCampaignStatus, type Campaign, type CampaignInput, type CampaignGoalInput } from '../types/campaign.js'
+import {
+  isCampaignStatus,
+  type Campaign,
+  type CampaignInput,
+  type CampaignGoalInput,
+  type CampaignReplacementInput,
+} from '../types/campaign.js'
 
 export type CampaignOperations = {
   create: typeof createCampaign
   delete: typeof deleteCampaign
   get: typeof getCampaign
   list: typeof listCampaigns
+  replace: typeof replaceCampaign
   update: typeof updateCampaign
 }
 
@@ -24,6 +33,7 @@ const defaultOperations: CampaignOperations = {
   delete: deleteCampaign,
   get: getCampaign,
   list: listCampaigns,
+  replace: replaceCampaign,
   update: updateCampaign,
 }
 
@@ -44,6 +54,7 @@ function toAdminCampaign(campaign: Campaign) {
   return {
     ...toPublicCampaign(campaign),
     administradorId: campaign.administratorId,
+    versao: campaign.version,
     metas: campaign.goals.map((goal) => ({
       itemId: goal.itemId,
       itemNome: goal.itemName,
@@ -99,6 +110,43 @@ function parseCampaignInput(value: unknown, partial: boolean): CampaignInput | P
   }
 }
 
+function parseCampaignReplacementInput(value: unknown): CampaignReplacementInput | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const body = value as Record<string, unknown>
+  const requiredFields = ['titulo', 'descricao', 'inicioEm', 'encerraEm', 'fotoUrl', 'metas']
+  const allowedFields = new Set(requiredFields)
+  if (Object.keys(body).some((field) => !allowedFields.has(field))) return null
+  if (requiredFields.some((field) => !Object.hasOwn(body, field))) return null
+  const parsed = parseCampaignInput(body, false)
+  if (
+    !parsed
+    || typeof parsed.title !== 'string'
+    || typeof parsed.description !== 'string'
+    || !(parsed.startsAt instanceof Date)
+    || !parsed.goals
+  ) return null
+  return {
+    title: parsed.title,
+    description: parsed.description,
+    startsAt: parsed.startsAt,
+    endsAt: parsed.endsAt ?? null,
+    photoUrl: parsed.photoUrl ?? null,
+    goals: parsed.goals,
+  }
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+}
+
+function parseIfMatch(value: string | undefined): number | null {
+  if (!value) return null
+  const match = /^"([1-9]\d*)"$/.exec(value)
+  if (!match) return null
+  const version = Number(match[1])
+  return Number.isSafeInteger(version) ? version : null
+}
+
 function parsePagination(value: unknown, fallback: number): number | null {
   if (value === undefined) return fallback
   if (typeof value !== 'string' || !/^\d+$/.test(value)) return null
@@ -120,12 +168,29 @@ function sendCampaignError(error: unknown, response: Parameters<RequestHandler>[
     response.status(404).json({ erro: error.message })
     return
   }
+  if (error instanceof CampaignConflictError) {
+    response.status(409).json({ erro: error.message, codigo: error.code })
+    return
+  }
   if (error instanceof CampaignGoalItemError) {
     response.status(400).json({ erro: error.message })
     return
   }
   if (typeof error === 'object' && error !== null && 'code' in error
-    && ['P2002', 'P2003', 'P2025'].includes(String(error.code))) {
+    && String(error.code) === 'P2034') {
+    response.status(409).json({
+      erro: 'A campanha foi alterada por outra operação. Recarregue os dados e tente novamente.',
+      codigo: 'EDICAO_CONCORRENTE',
+    })
+    return
+  }
+  if (typeof error === 'object' && error !== null && 'code' in error
+    && String(error.code) === 'P2002') {
+    response.status(409).json({ erro: 'A alteração conflita com um vínculo existente.', codigo: 'CONFLITO_CAMPANHA' })
+    return
+  }
+  if (typeof error === 'object' && error !== null && 'code' in error
+    && ['P2003', 'P2025'].includes(String(error.code))) {
     response.status(400).json({ erro: 'Os dados da campanha ou de suas metas não atendem às regras de integridade.' })
     return
   }
@@ -183,7 +248,7 @@ export function createAdminCampaignListHandler(operations = defaultOperations): 
     }
     const result = await operations.list({ page, limit })
     response.status(200).json({
-      campanhas: result.campaigns.map(toPublicCampaign),
+      campanhas: result.campaigns.map(toAdminCampaign),
       pagina: page,
       limite: limit,
       total: result.total,
@@ -211,6 +276,7 @@ export function createAdminCampaignCreateHandler(operations = defaultOperations)
       return
     }
     const campaign = await operations.create(request.user.id, input as CampaignInput)
+    response.set('ETag', `"${campaign.version}"`)
     response.status(201).json({ campanha: toAdminCampaign(campaign) })
   })
 }
@@ -223,13 +289,50 @@ export function createAdminCampaignUpdateHandler(operations = defaultOperations)
       return
     }
     const campaign = await operations.update(routeId(request), input)
-    response.status(200).json({ campanha: toPublicCampaign(campaign) })
+    response.set('ETag', `"${campaign.version}"`)
+    response.status(200).json({ campanha: toAdminCampaign(campaign) })
+  })
+}
+
+export function createAdminCampaignReplaceHandler(operations = defaultOperations): RequestHandler {
+  return handleAsync(async (request, response) => {
+    if (!request.user) {
+      response.status(401).json({ erro: 'Autenticação obrigatória.' })
+      return
+    }
+    const id = routeId(request)
+    if (!isUuid(id)) {
+      response.status(400).json({ erro: 'Informe um UUID válido para a campanha.' })
+      return
+    }
+    const input = parseCampaignReplacementInput(request.body)
+    if (!input) {
+      response.status(400).json({ erro: 'Envie todos os campos editáveis da campanha e uma lista válida de metas.' })
+      return
+    }
+    const expectedVersion = parseIfMatch(request.get('If-Match'))
+    if (expectedVersion === null) {
+      response.status(400).json({ erro: 'Informe a versão atual da campanha no cabeçalho If-Match.' })
+      return
+    }
+    const campaign = await operations.replace(id, request.user.id, expectedVersion, input)
+    response.set('ETag', `"${campaign.version}"`)
+    response.status(200).json({ campanha: toAdminCampaign(campaign) })
   })
 }
 
 export function createAdminCampaignDeleteHandler(operations = defaultOperations): RequestHandler {
   return handleAsync(async (request, response) => {
-    await operations.delete(routeId(request))
+    if (!request.user) {
+      response.status(401).json({ erro: 'Autenticação obrigatória.' })
+      return
+    }
+    const id = routeId(request)
+    if (!isUuid(id)) {
+      response.status(400).json({ erro: 'Informe um UUID válido para a campanha.' })
+      return
+    }
+    await operations.delete(id, request.user.id)
     response.status(204).end()
   })
 }
