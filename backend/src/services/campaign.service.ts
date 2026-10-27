@@ -9,6 +9,7 @@ import {
 import type { Campaign, CampaignInput, CampaignReplacementInput } from '../types/campaign.js'
 import { isCampaignStatus } from '../types/campaign.js'
 import { CampaignConflictError, CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
+import { getBusinessDate } from '../utils/business-date.js'
 export { CampaignConflictError, CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
 
 export type CampaignRepository = {
@@ -136,12 +137,15 @@ export async function listCampaigns(
   if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new CampaignValidationError('A paginação deve usar página positiva e limite entre 1 e 100.')
   }
+  if (!Number.isSafeInteger((page - 1) * limit)) {
+    throw new CampaignValidationError('A página solicitada excede o limite suportado.')
+  }
 
   return repository.listCampaigns({
     publicOnly: options.publicOnly ?? false,
     page,
     limit,
-    today: options.today ?? new Date(),
+    today: options.today ?? getBusinessDate(),
   })
 }
 
@@ -151,8 +155,7 @@ export async function getCampaign(
   repository: CampaignRepository = defaultRepository,
 ): Promise<Campaign> {
   const campaign = await repository.findCampaignById(id)
-  const today = new Date()
-  today.setUTCHours(0, 0, 0, 0)
+  const today = getBusinessDate()
   if (
     !campaign
     || (publicOnly && (

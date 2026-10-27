@@ -176,6 +176,19 @@ test('public listing validates pagination and passes an active-only filter', asy
   await assert.rejects(listCampaigns({ page: 1, limit: 101 }, repository()), CampaignValidationError)
 })
 
+test('public listing rejects pagination offsets outside the safe integer range before persistence', async () => {
+  let queried = false
+  const fakeRepository = repository({
+    listCampaigns: async () => {
+      queried = true
+      return { campaigns: [], total: 0 }
+    },
+  })
+
+  await assert.rejects(listCampaigns({ page: Number.MAX_SAFE_INTEGER, limit: 100 }, fakeRepository), CampaignValidationError)
+  assert.equal(queried, false)
+})
+
 test('public detail never returns a draft and missing campaigns return not found', async () => {
   await assert.rejects(getCampaign('campaign-1', true, {
     ...repository(),

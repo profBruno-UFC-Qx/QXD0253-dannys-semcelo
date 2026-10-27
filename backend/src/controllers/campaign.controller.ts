@@ -213,7 +213,14 @@ export function createPublicCampaignListHandler(operations = defaultOperations):
   return handleAsync(async (request, response) => {
     const page = parsePagination(request.query.page, 1)
     const limit = parsePagination(request.query.limit, 20)
-    if (page === null || limit === null) {
+    if (
+      page === null
+      || limit === null
+      || page < 1
+      || limit < 1
+      || limit > 100
+      || !Number.isSafeInteger((page - 1) * limit)
+    ) {
       response.status(400).json({ erro: 'Informe parâmetros de paginação válidos.' })
       return
     }
@@ -223,6 +230,7 @@ export function createPublicCampaignListHandler(operations = defaultOperations):
       pagina: page,
       limite: limit,
       total: result.total,
+      totalPaginas: Math.ceil(result.total / limit),
     })
   })
 }

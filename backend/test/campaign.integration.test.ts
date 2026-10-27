@@ -70,7 +70,7 @@ test('campaign API protects administration by role and publishes active records'
     })
     assert.equal(donorAdminList.status, 403)
 
-    const today = new Date().toISOString().slice(0, 10)
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())
     const creation = await fetch(`${baseUrl}/api/admin/campanhas`, {
       method: 'POST',
       headers: {
@@ -282,8 +282,34 @@ test('campaign API protects administration by role and publishes active records'
     assert.equal(await prisma.auditoriaCampanha.count({ where: { campanhaIdSnapshot: campaignId, acao: 'EDICAO' } }), 3)
 
     const publicDraftList = await fetch(`${baseUrl}/api/campanhas`)
-    const draftListBody = await publicDraftList.json() as { campanhas: Array<{ id: string }> }
+    const draftListBody = await publicDraftList.json() as {
+      campanhas: Array<Record<string, unknown> & { id: string }>
+      pagina: number
+      limite: number
+      total: number
+      totalPaginas: number
+    }
     assert.equal(draftListBody.campanhas.some((campaign) => campaign.id === campaignId), false)
+    assert.equal(draftListBody.pagina, 1)
+    assert.equal(draftListBody.limite, 20)
+    assert.equal(draftListBody.totalPaginas, Math.ceil(draftListBody.total / draftListBody.limite))
+    assert.equal(draftListBody.campanhas.every((publicCampaign) => !('administradorId' in publicCampaign)), true)
+
+    const beyondLastPublicPage = await fetch(`${baseUrl}/api/campanhas?page=90071992547409&limit=100`)
+    assert.equal(beyondLastPublicPage.status, 400)
+
+    const emptyPublicPage = await fetch(`${baseUrl}/api/campanhas?page=999999&limit=100`)
+    const emptyPublicPageBody = await emptyPublicPage.json() as {
+      campanhas: unknown[]
+      pagina: number
+      limite: number
+      total: number
+      totalPaginas: number
+    }
+    assert.equal(emptyPublicPage.status, 200)
+    assert.deepEqual(emptyPublicPageBody.campanhas, [])
+    assert.equal(emptyPublicPageBody.pagina, 999999)
+    assert.equal(emptyPublicPageBody.totalPaginas, Math.ceil(emptyPublicPageBody.total / 100))
 
     const publicCampaign = await fetch(`${baseUrl}/api/campanhas/${campaignId}`)
     assert.equal(publicCampaign.status, 200)

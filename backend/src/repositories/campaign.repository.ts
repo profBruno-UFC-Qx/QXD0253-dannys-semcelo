@@ -121,12 +121,12 @@ export async function listCampaigns(options: {
     prisma.campanha.findMany({
       where,
       select: campaignSelection,
-      orderBy: [{ inicioEm: 'desc' }, { criadoEm: 'desc' }],
+      orderBy: [{ inicioEm: 'desc' }, { criadoEm: 'desc' }, { id: 'desc' }],
       skip: (options.page - 1) * options.limit,
       take: options.limit,
     }),
     prisma.campanha.count({ where }),
-  ])
+  ], { isolationLevel: 'RepeatableRead' })
 
   return { campaigns: records.map(toCampaign), total }
 }

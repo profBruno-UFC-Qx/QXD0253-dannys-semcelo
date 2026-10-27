@@ -99,6 +99,22 @@ test('public campaign listing asks only for campaigns visible to visitors', asyn
 
   assert.equal(response.status, 200)
   assert.equal(requestedPublicOnly, true)
+  assert.deepEqual(response.body, {
+    campanhas: [{
+      id: campaign.id,
+      titulo: campaign.title,
+      descricao: campaign.description,
+      fotoUrl: null,
+      inicioEm: '2026-10-26',
+      encerraEm: null,
+      status: 'RASCUNHO',
+      criadoEm: campaign.createdAt,
+    }],
+    pagina: 1,
+    limite: 20,
+    total: 1,
+    totalPaginas: 1,
+  })
   assert.deepEqual((response.body as { campanhas: unknown[] }).campanhas[0], {
     id: campaign.id,
     titulo: campaign.title,
@@ -109,6 +125,44 @@ test('public campaign listing asks only for campaigns visible to visitors', asyn
     status: 'RASCUNHO',
     criadoEm: campaign.createdAt,
   })
+})
+
+test('public campaign listing returns zero pages for an empty result and preserves requested page', async () => {
+  const response = await callHandler(createPublicCampaignListHandler(operations({
+    list: async () => ({ campaigns: [], total: 0 }),
+  })), { query: { page: '4', limit: '2' } })
+
+  assert.equal(response.status, 200)
+  assert.deepEqual(response.body, {
+    campanhas: [], pagina: 4, limite: 2, total: 0, totalPaginas: 0,
+  })
+})
+
+test('public campaign listing rejects unsafe pagination values before querying', async () => {
+  let queried = false
+  const handler = createPublicCampaignListHandler(operations({
+    list: async () => {
+      queried = true
+      return { campaigns: [], total: 0 }
+    },
+  }))
+
+  for (const query of [
+    { page: '0' },
+    { page: '1.5' },
+    { page: '9007199254740992' },
+    { page: ['1', '2'] },
+    { page: '9007199254740991' },
+    { limit: '0' },
+    { limit: '101' },
+    { limit: 'texto' },
+  ]) {
+    const response = await callHandler(handler, { query })
+    assert.equal(response.status, 400)
+    assert.deepEqual(response.body, { erro: 'Informe parâmetros de paginação válidos.' })
+  }
+
+  assert.equal(queried, false)
 })
 
 test('campaign administration requires authentication and forwards the user id to creation', async () => {
