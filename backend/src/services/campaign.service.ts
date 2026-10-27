@@ -2,6 +2,7 @@ import {
   createCampaign as persistCampaign,
   deleteCampaign as removeCampaign,
   findCampaignById,
+  findCampaignDetail as findCampaignDetailRecord,
   listActiveCampaignCategories,
   listCampaigns as findCampaigns,
   replaceCampaign as persistCampaignReplacement,
@@ -11,12 +12,15 @@ import type { Campaign, CampaignInput, CampaignReplacementInput } from '../types
 import { isCampaignStatus } from '../types/campaign.js'
 import { CampaignConflictError, CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
 import { getBusinessDate } from '../utils/business-date.js'
+import { Prisma } from '../generated/prisma/client.ts'
+import type { CampaignDetailRecord, PublicCampaignDetail } from '../types/campaign.js'
 export { CampaignConflictError, CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
 
 export type CampaignRepository = {
   createCampaign: (administratorId: string, input: CampaignInput) => Promise<Campaign>
   deleteCampaign: (id: string, administratorId: string) => Promise<boolean>
   findCampaignById: (id: string) => Promise<Campaign | null>
+  findCampaignDetail: (id: string) => Promise<CampaignDetailRecord | null>
   listCampaigns: (options: {
     publicOnly: boolean
     page: number
@@ -33,6 +37,7 @@ const defaultRepository: CampaignRepository = {
   createCampaign: persistCampaign,
   deleteCampaign: removeCampaign,
   findCampaignById,
+  findCampaignDetail: findCampaignDetailRecord,
   listCampaigns: findCampaigns,
   listActiveCategories: listActiveCampaignCategories,
   updateCampaign: persistCampaignUpdate,
@@ -180,6 +185,45 @@ export async function getCampaign(
   return campaign
 }
 
+export async function getPublicCampaignDetail(
+  id: string,
+  repository: CampaignRepository = defaultRepository,
+): Promise<PublicCampaignDetail> {
+  const detail = await repository.findCampaignDetail(id)
+  const today = getBusinessDate()
+  const campaign = detail?.campaign
+  if (
+    !campaign
+    || campaign.status !== 'ATIVA'
+    || campaign.startsAt > today
+    || (campaign.endsAt !== null && campaign.endsAt < today)
+  ) {
+    throw new CampaignNotFoundError()
+  }
+
+  const items = campaign.goals.map((goal) => {
+    const target = new Prisma.Decimal(goal.targetQuantity)
+    const receivedQuantity = detail.receivedByItem[goal.itemId] ?? '0'
+    const received = new Prisma.Decimal(receivedQuantity)
+    if (!target.isFinite() || !target.gt(0) || !received.isFinite() || received.lt(0)) {
+      throw new Error('Os dados de progresso da campanha são inválidos.')
+    }
+    const percentage = received.div(target).mul(100).toDecimalPlaces(2).toNumber()
+    if (!Number.isFinite(percentage) || percentage < 0) {
+      throw new Error('O percentual de progresso da campanha é inválido.')
+    }
+    return {
+      itemId: goal.itemId,
+      name: goal.itemName,
+      unit: goal.unit,
+      targetQuantity: goal.targetQuantity,
+      receivedQuantity,
+      percentage,
+    }
+  })
+  return { campaign, items }
+}
+
 export async function updateCampaign(
   id: string,
   input: Partial<CampaignInput>,
@@ -208,6 +252,9 @@ export async function updateCampaign(
     && !(existing.status === 'ATIVA' && input.status === 'ENCERRADA')
   ) {
     throw new CampaignValidationError('A transição de status da campanha não é permitida.')
+  }
+  if (existing.status === 'RASCUNHO' && input.status === 'ATIVA' && existing.goals.length === 0) {
+    throw new CampaignConflictError('Inclua ao menos um item antes de publicar a campanha.', 'METAS_OBRIGATORIAS')
   }
   const campaign = await repository.updateCampaign(id, input)
   if (!campaign) {

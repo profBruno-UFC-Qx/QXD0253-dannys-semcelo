@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createCampaign,
   deleteCampaign,
+  getPublicCampaignDetail,
   listAdminCampaigns,
   listPublicCampaigns,
   listPublicCampaignCategories,
@@ -19,6 +20,20 @@ const campaignResponse = {
   criadoEm: '2026-10-01T00:00:00.000Z',
 }
 
+const detailResponse = {
+  campanha: {
+    ...campaignResponse,
+    itens: [{
+      itemId: 'item-1',
+      nome: 'Arroz',
+      unidadeMedida: 'kg',
+      quantidadeMeta: '500.000',
+      quantidadeRecebida: '320.000',
+      percentual: 64,
+    }],
+  },
+}
+
 function response(status: number, body: unknown) {
   return {
     ok: status >= 200 && status < 300,
@@ -30,6 +45,27 @@ function response(status: number, body: unknown) {
 describe('campaign API client', () => {
   beforeEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('loads public campaign details by encoded ID without credentials and parses items', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(200, detailResponse))
+    vi.stubGlobal('fetch', fetchMock)
+    const detail = await getPublicCampaignDetail('campaign/1')
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/campanhas/campaign%2F1')
+    expect(detail.items).toEqual([{
+      itemId: 'item-1', name: 'Arroz', unit: 'kg', targetQuantity: '500.000', receivedQuantity: '320.000', percentage: 64,
+    }])
+  })
+
+  it('rejects malformed public detail item data', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, {
+      campanha: {
+        ...detailResponse.campanha,
+        itens: [{ ...detailResponse.campanha.itens[0], percentual: Number.NaN }],
+      },
+    })))
+    await expect(getPublicCampaignDetail('campaign-1')).rejects.toThrow('Resposta inválida da API de campanhas.')
   })
 
   it('lists public campaigns without sending an access token', async () => {

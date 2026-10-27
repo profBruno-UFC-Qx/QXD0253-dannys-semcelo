@@ -15,6 +15,7 @@ const {
   listCampaigns,
   updateCampaign,
   replaceCampaign,
+  getPublicCampaignDetail,
 } = await import('../src/services/campaign.service.js')
 
 const today = new Date('2026-10-26T00:00:00.000Z')
@@ -37,6 +38,7 @@ function repository(overrides: Partial<CampaignRepository> = {}): CampaignReposi
     createCampaign: async () => campaign,
     deleteCampaign: async () => true,
     findCampaignById: async () => campaign,
+    findCampaignDetail: async () => ({ campaign, receivedByItem: {} }),
     listCampaigns: async () => ({ campaigns: [campaign], total: 1 }),
     listActiveCategories: async () => [],
     updateCampaign: async () => campaign,
@@ -229,6 +231,53 @@ test('public detail never returns a draft and missing campaigns return not found
     ...repository(),
     findCampaignById: async () => null,
   }), CampaignNotFoundError)
+})
+
+test('public detail calculates progress per goal using confirmed received quantities', async () => {
+  const activeCampaign = {
+    ...campaign,
+    status: 'ATIVA' as const,
+    startsAt: new Date('2020-01-01T00:00:00.000Z'),
+    goals: [
+      { itemId: 'rice', itemName: 'Arroz', unit: 'kg', targetQuantity: '500' },
+      { itemId: 'soap', itemName: 'Sabão', unit: 'unidade', targetQuantity: '2' },
+      { itemId: 'water', itemName: 'Água', unit: 'litro', targetQuantity: '1' },
+    ],
+  }
+  const detail = await getPublicCampaignDetail('campaign-1', repository({
+    findCampaignDetail: async () => ({
+      campaign: activeCampaign,
+      receivedByItem: { rice: '320', soap: '3', water: '0' },
+    }),
+  }))
+
+  assert.deepEqual(detail.items, [
+    { itemId: 'rice', name: 'Arroz', unit: 'kg', targetQuantity: '500', receivedQuantity: '320', percentage: 64 },
+    { itemId: 'soap', name: 'Sabão', unit: 'unidade', targetQuantity: '2', receivedQuantity: '3', percentage: 150 },
+    { itemId: 'water', name: 'Água', unit: 'litro', targetQuantity: '1', receivedQuantity: '0', percentage: 0 },
+  ])
+})
+
+test('public detail rejects campaigns outside the public window and permits no-goal legacy campaigns', async () => {
+  await assert.rejects(getPublicCampaignDetail('campaign-1', repository({
+    findCampaignDetail: async () => ({ campaign: { ...campaign, status: 'RASCUNHO' }, receivedByItem: {} }),
+  })), CampaignNotFoundError)
+  const active = await getPublicCampaignDetail('campaign-1', repository({
+    findCampaignDetail: async () => ({
+      campaign: { ...campaign, status: 'ATIVA', startsAt: new Date('2020-01-01T00:00:00.000Z') },
+      receivedByItem: {},
+    }),
+  }))
+  assert.deepEqual(active.items, [])
+})
+
+test('new campaigns cannot be published without at least one goal', async () => {
+  let persisted = false
+  await assert.rejects(updateCampaign('campaign-1', { status: 'ATIVA' }, repository({
+    findCampaignById: async () => ({ ...campaign, status: 'RASCUNHO', goals: [] }),
+    updateCampaign: async () => { persisted = true; return { ...campaign, status: 'ATIVA' } },
+  })), CampaignConflictError)
+  assert.equal(persisted, false)
 })
 
 test('updates require fields and deletion reports a missing campaign', async () => {

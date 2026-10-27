@@ -30,6 +30,8 @@ test('campaign API protects administration by role and publishes active records'
   let emptyDraftId: string | undefined
   let historyDonationId: string | undefined
   let historyDonationItemId: string | undefined
+  let unconfirmedDonationId: string | undefined
+  let unconfirmedDonationItemId: string | undefined
   let appointmentId: string | undefined
 
   try {
@@ -156,6 +158,13 @@ test('campaign API protects administration by role and publishes active records'
     emptyDraftId = emptyDraft.campanha.id
     assert.equal(emptyDraft.campanha.status, 'RASCUNHO')
     assert.deepEqual(emptyDraft.campanha.metas, [])
+    const publishWithoutGoals = await fetch(`${baseUrl}/api/admin/campanhas/${emptyDraftId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'ATIVA' }),
+    })
+    assert.equal(publishWithoutGoals.status, 409)
+    assert.equal((await publishWithoutGoals.json() as { codigo: string }).codigo, 'METAS_OBRIGATORIAS')
 
     const completeRepresentation = {
       titulo: 'Campanha protegida editada',
@@ -268,7 +277,7 @@ test('campaign API protects administration by role and publishes active records'
             id: historyDonationItemId,
             itemId: itemIds[0],
             quantidadePrevista: '1',
-            quantidadeRecebida: '1',
+            quantidadeRecebida: '320.16',
           },
         },
       },
@@ -276,6 +285,51 @@ test('campaign API protects administration by role and publishes active records'
     await prisma.agendamento.create({
       data: { id: appointmentId, doacaoId: historyDonationId, status: 'CONCLUIDO' },
     })
+    unconfirmedDonationId = randomUUID()
+    unconfirmedDonationItemId = randomUUID()
+    await prisma.doacao.create({
+      data: {
+        id: unconfirmedDonationId,
+        doadorId: donorId,
+        campanhaId: campaignId,
+        status: 'PENDENTE',
+        itens: {
+          create: {
+            id: unconfirmedDonationItemId,
+            itemId: itemIds[0],
+            quantidadePrevista: '900',
+            quantidadeRecebida: '900',
+          },
+        },
+      },
+    })
+
+    const publicDetailResponse = await fetch(`${baseUrl}/api/campanhas/${campaignId}`)
+    assert.equal(publicDetailResponse.status, 200)
+    const publicDetailBody = await publicDetailResponse.json() as {
+      campanha: {
+        itens: Array<{
+          itemId: string
+          nome: string
+          unidadeMedida: string
+          quantidadeMeta: string
+          quantidadeRecebida: string
+          percentual: number
+        }>
+        administradorId?: string
+      }
+    }
+    assert.equal('administradorId' in publicDetailBody.campanha, false)
+    const riceProgress = publicDetailBody.campanha.itens.find((item) => item.itemId === itemIds[0])
+    assert.ok(riceProgress)
+    assert.equal(riceProgress.nome, 'Item 1 ' + emailSuffix)
+    assert.equal(riceProgress.unidadeMedida, 'kg')
+    assert.equal(riceProgress.quantidadeMeta, '500.25')
+    assert.equal(riceProgress.quantidadeRecebida, '320.16')
+    assert.equal(riceProgress.percentual, 64)
+    const unitProgress = publicDetailBody.campanha.itens.find((item) => item.itemId === itemIds[1])
+    assert.equal(unitProgress?.quantidadeRecebida, '0')
+    assert.equal(unitProgress?.percentual, 0)
 
     const removeReceivedGoal = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
       method: 'PUT',
@@ -353,6 +407,10 @@ test('campaign API protects administration by role and publishes active records'
     await prisma.doacao.delete({ where: { id: historyDonationId } })
     historyDonationItemId = undefined
     historyDonationId = undefined
+    await prisma.doacaoItem.delete({ where: { id: unconfirmedDonationItemId } })
+    await prisma.doacao.delete({ where: { id: unconfirmedDonationId } })
+    unconfirmedDonationItemId = undefined
+    unconfirmedDonationId = undefined
 
     const successfulDeletion = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
       method: 'DELETE',
@@ -369,6 +427,8 @@ test('campaign API protects administration by role and publishes active records'
     if (appointmentId) await prisma.agendamento.deleteMany({ where: { id: appointmentId } })
     if (historyDonationItemId) await prisma.doacaoItem.deleteMany({ where: { id: historyDonationItemId } })
     if (historyDonationId) await prisma.doacao.deleteMany({ where: { id: historyDonationId } })
+    if (unconfirmedDonationItemId) await prisma.doacaoItem.deleteMany({ where: { id: unconfirmedDonationItemId } })
+    if (unconfirmedDonationId) await prisma.doacao.deleteMany({ where: { id: unconfirmedDonationId } })
     await prisma.auditoriaCampanha.deleteMany({ where: { campanhaIdSnapshot: { in: [campaignId, emptyDraftId].filter(Boolean) as string[] } } })
     if (campaignId) {
       await prisma.campanha.deleteMany({ where: { id: campaignId } })

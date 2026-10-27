@@ -36,7 +36,7 @@ function operations(overrides: Partial<CampaignOperations> = {}): CampaignOperat
   return {
     create: async () => campaign,
     delete: async () => undefined,
-    get: async () => campaign,
+    getPublicDetail: async () => ({ campaign, items: [] }),
     list: async () => ({ campaigns: [campaign], total: 1 }),
     listCategories: async () => [],
     update: async () => campaign,
@@ -44,6 +44,64 @@ function operations(overrides: Partial<CampaignOperations> = {}): CampaignOperat
     ...overrides,
   }
 }
+
+test('public campaign detail returns item targets and progress without administrative fields', async () => {
+  const detailedCampaign = {
+    ...campaign,
+    status: 'ATIVA' as const,
+    goals: [{
+      itemId: '10000000-0000-4000-8000-000000000002',
+      itemName: 'Arroz',
+      unit: 'kg',
+      targetQuantity: '500',
+    }],
+  }
+  const response = await callHandler(createPublicCampaignDetailHandler(operations({
+    getPublicDetail: async () => ({
+      campaign: detailedCampaign,
+      items: [{
+        itemId: '10000000-0000-4000-8000-000000000002',
+        name: 'Arroz',
+        unit: 'kg',
+        targetQuantity: '500',
+        receivedQuantity: '320',
+        percentage: 64,
+      }],
+    }),
+  })), { params: { id: campaign.id } })
+
+  assert.equal(response.status, 200)
+  assert.deepEqual(response.body, {
+    campanha: {
+      id: campaign.id,
+      titulo: campaign.title,
+      descricao: campaign.description,
+      fotoUrl: null,
+      inicioEm: '2026-10-26',
+      encerraEm: null,
+      status: 'ATIVA',
+      criadoEm: campaign.createdAt,
+      itens: [{
+        itemId: '10000000-0000-4000-8000-000000000002',
+        nome: 'Arroz',
+        unidadeMedida: 'kg',
+        quantidadeMeta: '500',
+        quantidadeRecebida: '320',
+        percentual: 64,
+      }],
+    },
+  })
+})
+
+test('public detail returns the same not found response for invalid campaign ids', async () => {
+  let lookedUp = false
+  const response = await callHandler(createPublicCampaignDetailHandler(operations({
+    getPublicDetail: async () => { lookedUp = true; throw new Error('should not query invalid id') },
+  })), { params: { id: 'not-a-uuid' } })
+  assert.equal(response.status, 404)
+  assert.deepEqual(response.body, { erro: 'Campanha não encontrada.' })
+  assert.equal(lookedUp, false)
+})
 
 async function callHandler(
   handler: ReturnType<typeof createAdminCampaignCreateHandler>,

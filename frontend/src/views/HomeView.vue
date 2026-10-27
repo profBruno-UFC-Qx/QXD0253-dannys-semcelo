@@ -97,22 +97,28 @@ onMounted(() => {
 
     <div v-else-if="mural.campaigns.value.length" class="row q-col-gutter-md" aria-labelledby="campaign-results-title">
       <div v-for="campaign in mural.campaigns.value" :key="campaign.id" class="col-12 col-sm-6 col-lg-4">
-        <q-card bordered flat class="full-height campaign-card">
-          <div v-if="campaign.photoUrl" class="campaign-image">
-            <q-img :src="campaign.photoUrl" :alt="campaign.title" fit="cover" />
-          </div>
-          <div v-else class="campaign-image campaign-image-fallback" role="img" :aria-label="`Imagem não disponível para ${campaign.title}`">
-            <q-icon name="volunteer_activism" size="3rem" aria-hidden="true" />
-          </div>
-          <q-card-section>
-            <h3 class="text-h6 q-my-none">{{ campaign.title }}</h3>
-            <div class="text-caption text-grey-7 q-mt-xs">
-              Início: {{ mural.formatCampaignDate(campaign.startsAt) }}
-              <span v-if="campaign.endsAt"> · Encerramento: {{ mural.formatCampaignDate(campaign.endsAt) }}</span>
+        <router-link
+          :to="{ name: 'campaign-detail', params: { id: campaign.id }, query: route.query }"
+          class="campaign-card-link"
+          :aria-label="`Ver detalhes da campanha ${campaign.title}`"
+        >
+          <q-card bordered flat class="full-height campaign-card">
+            <div v-if="campaign.photoUrl" class="campaign-image">
+              <q-img :src="campaign.photoUrl" :alt="campaign.title" fit="cover" />
             </div>
-            <p class="text-body2 q-mb-none q-mt-md campaign-description">{{ campaign.description }}</p>
-          </q-card-section>
-        </q-card>
+            <div v-else class="campaign-image campaign-image-fallback" role="img" :aria-label="`Imagem não disponível para ${campaign.title}`">
+              <q-icon name="volunteer_activism" size="3rem" aria-hidden="true" />
+            </div>
+            <q-card-section>
+              <h3 class="text-h6 q-my-none">{{ campaign.title }}</h3>
+              <div class="text-caption text-grey-7 q-mt-xs">
+                Início: {{ mural.formatCampaignDate(campaign.startsAt) }}
+                <span v-if="campaign.endsAt"> · Encerramento: {{ mural.formatCampaignDate(campaign.endsAt) }}</span>
+              </div>
+              <p class="text-body2 q-mb-none q-mt-md campaign-description">{{ campaign.description }}</p>
+            </q-card-section>
+          </q-card>
+        </router-link>
       </div>
     </div>
 
@@ -168,6 +174,13 @@ onMounted(() => {
 
 .campaign-description {
   overflow-wrap: anywhere;
+}
+
+.campaign-card-link {
+  display: block;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
 }
 
 :deep(:focus-visible) {

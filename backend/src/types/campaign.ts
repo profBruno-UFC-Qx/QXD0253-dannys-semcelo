@@ -23,6 +23,25 @@ export type CampaignGoal = {
   targetQuantity: string
 }
 
+export type CampaignDetailItem = {
+  itemId: string
+  name: string
+  unit: string
+  targetQuantity: string
+  receivedQuantity: string
+  percentage: number
+}
+
+export type CampaignDetailRecord = {
+  campaign: Campaign
+  receivedByItem: Record<string, string>
+}
+
+export type PublicCampaignDetail = {
+  campaign: Campaign
+  items: CampaignDetailItem[]
+}
+
 export type CampaignGoalInput = {
   itemId: string
   targetQuantity: string

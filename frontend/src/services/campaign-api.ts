@@ -2,6 +2,8 @@ import {
   campaignStatuses,
   type Campaign,
   type CampaignCategory,
+  type CampaignDetail,
+  type CampaignDetailItem,
   type CampaignInput,
   type CampaignPage,
   type CampaignStatus,
@@ -135,6 +137,40 @@ function parseCampaignCategories(value: unknown): CampaignCategory[] {
   return categories as CampaignCategory[]
 }
 
+function parseCampaignDetail(value: unknown): CampaignDetail | null {
+  if (!isRecord(value)) return null
+  const campaignRecord = value.campanha
+  if (!isRecord(campaignRecord)) return null
+  const campaign = parseCampaign(campaignRecord)
+  if (!campaign || !Array.isArray(campaignRecord.itens)) return null
+  const items = campaignRecord.itens.map((item): CampaignDetailItem | null => {
+    if (
+      !isRecord(item)
+      || typeof item.itemId !== 'string' || item.itemId.trim().length === 0
+      || typeof item.nome !== 'string' || item.nome.trim().length === 0
+      || typeof item.unidadeMedida !== 'string' || item.unidadeMedida.trim().length === 0
+      || typeof item.quantidadeMeta !== 'string'
+      || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(item.quantidadeMeta)
+      || !Number.isFinite(Number(item.quantidadeMeta)) || Number(item.quantidadeMeta) <= 0
+      || typeof item.quantidadeRecebida !== 'string'
+      || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(item.quantidadeRecebida)
+      || !Number.isFinite(Number(item.quantidadeRecebida)) || Number(item.quantidadeRecebida) < 0
+      || typeof item.percentual !== 'number'
+      || !Number.isFinite(item.percentual) || item.percentual < 0
+    ) return null
+    return {
+      itemId: item.itemId,
+      name: item.nome,
+      unit: item.unidadeMedida,
+      targetQuantity: item.quantidadeMeta,
+      receivedQuantity: item.quantidadeRecebida,
+      percentage: item.percentual,
+    }
+  })
+  if (items.some((item) => item === null)) return null
+  return { ...campaign, items: items as CampaignDetailItem[] }
+}
+
 function toApiInput(input: Partial<CampaignInput>): Record<string, unknown> {
   return {
     ...(input.title !== undefined ? { titulo: input.title } : {}),
@@ -160,6 +196,12 @@ export async function listPublicCampaigns(page = 1, limit = 20, categoryId?: str
 
 export async function listPublicCampaignCategories(): Promise<CampaignCategory[]> {
   return parseCampaignCategories(await sendRequest('/api/categorias'))
+}
+
+export async function getPublicCampaignDetail(id: string): Promise<CampaignDetail> {
+  const detail = parseCampaignDetail(await sendRequest(`/api/campanhas/${encodeURIComponent(id)}`))
+  if (!detail) throw new Error('Resposta inválida da API de campanhas.')
+  return detail
 }
 
 export async function listAdminCampaigns(token: string): Promise<Campaign[]> {

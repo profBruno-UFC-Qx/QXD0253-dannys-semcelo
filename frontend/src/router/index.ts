@@ -14,6 +14,11 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', component: () => import('../views/HomeView.vue') },
+    {
+      path: '/campanhas/:id',
+      name: 'campaign-detail',
+      component: () => import('../views/CampaignDetailView.vue'),
+    },
     { path: '/sobre', component: () => import('../views/AboutView.vue') },
     { path: '/login', name: 'login', component: () => import('../views/LoginView.vue') },
     { path: '/esqueci-senha', name: 'forgot-password', component: () => import('../views/ForgotPasswordView.vue') },

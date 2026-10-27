@@ -5,9 +5,9 @@ import {
   CampaignValidationError,
   createCampaign,
   deleteCampaign,
-  getCampaign,
   listCampaigns,
   listPublicCampaignCategories,
+  getPublicCampaignDetail,
   replaceCampaign,
   updateCampaign,
 } from '../services/campaign.service.js'
@@ -23,7 +23,7 @@ import {
 export type CampaignOperations = {
   create: typeof createCampaign
   delete: typeof deleteCampaign
-  get: typeof getCampaign
+  getPublicDetail: typeof getPublicCampaignDetail
   list: typeof listCampaigns
   listCategories: typeof listPublicCampaignCategories
   replace: typeof replaceCampaign
@@ -33,7 +33,7 @@ export type CampaignOperations = {
 const defaultOperations: CampaignOperations = {
   create: createCampaign,
   delete: deleteCampaign,
-  get: getCampaign,
+  getPublicDetail: getPublicCampaignDetail,
   list: listCampaigns,
   listCategories: listPublicCampaignCategories,
   replace: replaceCampaign,
@@ -255,8 +255,25 @@ export function createPublicCampaignCategoriesHandler(operations = defaultOperat
 
 export function createPublicCampaignDetailHandler(operations = defaultOperations): RequestHandler {
   return handleAsync(async (request, response) => {
-    const campaign = await operations.get(routeId(request), true)
-    response.status(200).json({ campanha: toPublicCampaign(campaign) })
+    const id = routeId(request)
+    if (!isUuid(id)) {
+      response.status(404).json({ erro: 'Campanha não encontrada.' })
+      return
+    }
+    const detail = await operations.getPublicDetail(id)
+    response.status(200).json({
+      campanha: {
+        ...toPublicCampaign(detail.campaign),
+        itens: detail.items.map((item) => ({
+          itemId: item.itemId,
+          nome: item.name,
+          unidadeMedida: item.unit,
+          quantidadeMeta: item.targetQuantity,
+          quantidadeRecebida: item.receivedQuantity,
+          percentual: item.percentage,
+        })),
+      },
+    })
   })
 }
 

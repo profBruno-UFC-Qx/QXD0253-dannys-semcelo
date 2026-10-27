@@ -1,6 +1,7 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import { CampaignApiError, listPublicCampaignCategories, listPublicCampaigns } from '../services/campaign-api'
 import type { Campaign, CampaignCategory } from '../types/campaign'
+import { formatCampaignDate } from '../utils/campaign-format'
 
 const pageSize = 20
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -32,14 +33,6 @@ function withPage(query: MuralQuery, page: number): MuralQuery {
   if (page === 1) delete next.page
   else next.page = String(page)
   return next
-}
-
-function formatCampaignDate(value: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  if (!match) return value
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
-  if (date.toISOString().slice(0, 10) !== value) return value
-  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' }).format(date)
 }
 
 export function useCampaignMural({

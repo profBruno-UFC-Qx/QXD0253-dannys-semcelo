@@ -26,6 +26,19 @@ export type CampaignCategory = {
   name: string
 }
 
+export type CampaignDetailItem = {
+  itemId: string
+  name: string
+  unit: string
+  targetQuantity: string
+  receivedQuantity: string
+  percentage: number
+}
+
+export type CampaignDetail = Campaign & {
+  items: CampaignDetailItem[]
+}
+
 export type CampaignInput = {
   title: string
   description: string

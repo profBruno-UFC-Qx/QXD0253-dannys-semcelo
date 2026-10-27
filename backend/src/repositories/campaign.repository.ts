@@ -103,6 +103,33 @@ export async function findCampaignById(id: string): Promise<Campaign | null> {
   return campaign ? toCampaign(campaign) : null
 }
 
+export async function findCampaignDetail(id: string) {
+  return prisma.$transaction(async (transaction) => {
+    const record = await transaction.campanha.findUnique({
+      where: { id },
+      select: campaignSelection,
+    })
+    if (!record) return null
+
+    const receivedItems = await transaction.doacaoItem.groupBy({
+      by: ['itemId'],
+      where: {
+        quantidadeRecebida: { gt: 0 },
+        doacao: { campanhaId: id, efetivadaEm: { not: null } },
+      },
+      _sum: { quantidadeRecebida: true },
+    })
+
+    return {
+      campaign: toCampaign(record),
+      receivedByItem: Object.fromEntries(receivedItems.map((item) => [
+        item.itemId,
+        item._sum.quantidadeRecebida?.toString() ?? '0',
+      ])),
+    }
+  }, { isolationLevel: 'RepeatableRead' })
+}
+
 export async function listCampaigns(options: {
   publicOnly: boolean
   page: number
@@ -145,19 +172,32 @@ export async function listActiveCampaignCategories(): Promise<Array<{ id: string
 }
 
 export async function updateCampaign(id: string, input: Partial<CampaignInput>): Promise<Campaign | null> {
-  const result = await prisma.campanha.updateMany({
-    where: { id },
-    data: {
-      ...(input.title !== undefined ? { titulo: input.title.trim() } : {}),
-      ...(input.description !== undefined ? { descricao: input.description.trim() } : {}),
-      ...(input.photoUrl !== undefined ? { fotoUrl: input.photoUrl?.trim() || null } : {}),
-      ...(input.startsAt !== undefined ? { inicioEm: input.startsAt } : {}),
-      ...(input.endsAt !== undefined ? { encerraEm: input.endsAt } : {}),
-      ...(input.status !== undefined ? { status: input.status } : {}),
-      versao: { increment: 1 },
-    },
-  })
-  return result.count === 0 ? null : findCampaignById(id)
+  return prisma.$transaction(async (transaction) => {
+    const existing = await transaction.campanha.findUnique({
+      where: { id },
+      select: { status: true, metas: { select: { itemId: true } } },
+    })
+    if (!existing) return null
+    if (existing.status === 'RASCUNHO' && input.status === 'ATIVA' && existing.metas.length === 0) {
+      throw new CampaignConflictError('Inclua ao menos um item antes de publicar a campanha.', 'METAS_OBRIGATORIAS')
+    }
+
+    const updatedCount = await transaction.campanha.updateMany({
+      where: { id },
+      data: {
+        ...(input.title !== undefined ? { titulo: input.title.trim() } : {}),
+        ...(input.description !== undefined ? { descricao: input.description.trim() } : {}),
+        ...(input.photoUrl !== undefined ? { fotoUrl: input.photoUrl?.trim() || null } : {}),
+        ...(input.startsAt !== undefined ? { inicioEm: input.startsAt } : {}),
+        ...(input.endsAt !== undefined ? { encerraEm: input.endsAt } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+        versao: { increment: 1 },
+      },
+    })
+    if (updatedCount.count === 0) return null
+    const updated = await transaction.campanha.findUnique({ where: { id }, select: campaignSelection })
+    return updated ? toCampaign(updated) : null
+  }, { isolationLevel: 'Serializable' })
 }
 
 export async function replaceCampaign(
