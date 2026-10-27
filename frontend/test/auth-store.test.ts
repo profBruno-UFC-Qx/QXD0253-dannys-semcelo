@@ -17,14 +17,20 @@ describe('authentication store', () => {
     session.clear()
   })
 
-  it('logs in, stores the token for the tab, and exposes the authenticated role', async () => {
+  it('logs in, stores the token persistently, and exposes the authenticated role', async () => {
     setActivePinia(createPinia())
+    const persistent = new Map<string, string>()
     const fetchMock = vi.fn().mockResolvedValue(createResponse(200, {
       token: 'jwt-token',
       usuario: { id: 'donor-1', papel: 'DOADOR' },
     }))
     vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => persistent.get(key) ?? null,
+        setItem: (key: string, value: string) => persistent.set(key, value),
+        removeItem: (key: string) => persistent.delete(key),
+      },
       sessionStorage: {
         getItem: (key: string) => session.get(key) ?? null,
         setItem: (key: string, value: string) => session.set(key, value),
@@ -40,7 +46,8 @@ describe('authentication store', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'doador@example.com', senha: 'senha' }),
     })
-    expect(session.get('conecta-sertao-token')).toBe('jwt-token')
+    expect(persistent.get('conecta-sertao-token')).toBe('jwt-token')
+    expect(session.has('conecta-sertao-token')).toBe(false)
     expect(user).toEqual({ id: 'donor-1', role: 'DOADOR' })
     expect(auth.user).toEqual(user)
   })
@@ -176,6 +183,7 @@ describe('authentication store', () => {
 
   it('refreshes an already initialized session and clears its token when the server revoked it', async () => {
     setActivePinia(createPinia())
+    const persistent = new Map<string, string>()
     session.set('conecta-sertao-token', 'revoked-token')
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(createResponse(200, {
@@ -185,6 +193,11 @@ describe('authentication store', () => {
       .mockResolvedValueOnce(createResponse(401, { erro: 'Token inválido.' }))
     vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => persistent.get(key) ?? null,
+        setItem: (key: string, value: string) => persistent.set(key, value),
+        removeItem: (key: string) => persistent.delete(key),
+      },
       sessionStorage: {
         getItem: (key: string) => session.get(key) ?? null,
         setItem: (key: string, value: string) => session.set(key, value),
@@ -203,6 +216,7 @@ describe('authentication store', () => {
     })
     expect(auth.user).toBeNull()
     expect(session.has('conecta-sertao-token')).toBe(false)
+    expect(persistent.has('conecta-sertao-token')).toBe(false)
   })
 
   it('clears the in-memory and tab session on logout without calling the API', () => {
