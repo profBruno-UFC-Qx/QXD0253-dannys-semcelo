@@ -31,7 +31,7 @@ export type CampaignRepository = {
   }) => Promise<{ campaigns: Campaign[]; total: number }>
   listActiveCategories: () => Promise<Array<{ id: string; name: string }>>
   listActiveItems: () => Promise<Array<{ id: string; name: string; unit: string; categoryId: string; categoryName: string }>>
-  updateCampaign: (id: string, input: Partial<CampaignInput>) => Promise<Campaign | null>
+  updateCampaign: (id: string, input: Partial<CampaignInput>, expectedVersion: number) => Promise<Campaign | null>
   replaceCampaign: (id: string, administratorId: string, expectedVersion: number, input: CampaignReplacementInput) => Promise<Campaign | null>
 }
 
@@ -236,14 +236,24 @@ export async function getPublicCampaignDetail(
 export async function updateCampaign(
   id: string,
   input: Partial<CampaignInput>,
+  expectedVersion: number,
   repository: CampaignRepository = defaultRepository,
 ): Promise<Campaign> {
   if (Object.keys(input).length === 0) {
     throw new CampaignValidationError('Informe ao menos um campo para atualizar.')
   }
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+    throw new CampaignValidationError('Informe a versão atual da campanha no cabeçalho If-Match.')
+  }
   const existing = await repository.findCampaignById(id)
   if (!existing) {
     throw new CampaignNotFoundError()
+  }
+  if (existing.status === 'ENCERRADA') {
+    throw new CampaignConflictError('Campanhas encerradas não podem ser editadas.', 'CAMPANHA_ENCERRADA')
+  }
+  if (existing.version !== expectedVersion) {
+    throw new CampaignConflictError('A campanha foi alterada desde a última leitura. Recarregue os dados e tente novamente.', 'EDICAO_CONCORRENTE')
   }
   const merged: CampaignInput = {
     title: input.title ?? existing.title,
@@ -265,7 +275,7 @@ export async function updateCampaign(
   if (existing.status === 'RASCUNHO' && input.status === 'ATIVA' && existing.goals.length === 0) {
     throw new CampaignConflictError('Inclua ao menos um item antes de publicar a campanha.', 'METAS_OBRIGATORIAS')
   }
-  const campaign = await repository.updateCampaign(id, input)
+  const campaign = await repository.updateCampaign(id, input, expectedVersion)
   if (!campaign) {
     throw new CampaignNotFoundError()
   }

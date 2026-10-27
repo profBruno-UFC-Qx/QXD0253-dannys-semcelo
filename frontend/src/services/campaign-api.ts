@@ -259,6 +259,33 @@ export async function listAdminItems(token: string): Promise<AdminCampaignItem[]
   return parseAdminItems(await sendRequest('/api/admin/itens', token))
 }
 
+export async function listAdminCategories(token: string): Promise<CampaignCategory[]> {
+  return parseCampaignCategories(await sendRequest('/api/admin/categorias', token))
+}
+
+export async function createAdminCategory(token: string, name: string): Promise<CampaignCategory> {
+  const response = await sendRequest('/api/admin/categorias', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nome: name }),
+  })
+  if (!isRecord(response) || !isRecord(response.categoria)) throw new Error('Resposta inválida do catálogo de categorias.')
+  return parseCampaignCategories({ categorias: [response.categoria] })[0]!
+}
+
+export async function createAdminItem(
+  token: string,
+  input: { name: string; unit: string; categoryId: string },
+): Promise<AdminCampaignItem> {
+  const response = await sendRequest('/api/admin/itens', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nome: input.name, unidadeMedida: input.unit, categoriaId: input.categoryId }),
+  })
+  if (!isRecord(response) || !isRecord(response.item)) throw new Error('Resposta inválida do catálogo de itens.')
+  return parseAdminItems({ itens: [response.item] })[0]!
+}
+
 export async function createCampaign(token: string, input: CampaignInput): Promise<Campaign> {
   return requireCampaign(await sendRequest('/api/admin/campanhas', token, {
     method: 'POST',
@@ -278,11 +305,12 @@ export async function replaceCampaign(token: string, id: string, version: number
 export async function updateCampaign(
   token: string,
   id: string,
+  version: number,
   input: Partial<CampaignInput> & { status?: CampaignStatus },
 ): Promise<Campaign> {
   return requireCampaign(await sendRequest(`/api/admin/campanhas/${encodeURIComponent(id)}`, token, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'If-Match': `"${version}"` },
     body: JSON.stringify({ ...toApiInput(input), ...(input.status ? { status: input.status } : {}) }),
   }))
 }

@@ -22,7 +22,7 @@ test('campaign API protects administration by role and publishes active records'
 
   const adminId = randomUUID()
   const donorId = randomUUID()
-  const categoryId = randomUUID()
+  let categoryId = randomUUID()
   const itemIds = [randomUUID(), randomUUID(), randomUUID()]
   const emailSuffix = randomUUID()
   let server: ReturnType<typeof app.listen> | undefined
@@ -42,16 +42,6 @@ test('campaign API protects administration by role and publishes active records'
         { id: donorId, nome: 'Doador de integração', email: `donor-${emailSuffix}@example.test`, senhaHash: passwordHash, papel: 'DOADOR' },
       ],
     })
-    await prisma.categoria.create({ data: { id: categoryId, nome: `Alimentos ${emailSuffix}` } })
-    await prisma.item.createMany({
-      data: itemIds.map((id, index) => ({
-        id,
-        categoriaId: categoryId,
-        nome: `Item ${index + 1} ${emailSuffix}`,
-        unidadeMedida: index === 0 ? 'kg' : 'unidade',
-        ativo: index !== 2,
-      })),
-    })
     const appServer = app.listen(0, '127.0.0.1')
     server = appServer
     await new Promise<void>((resolve, reject) => {
@@ -63,6 +53,47 @@ test('campaign API protects administration by role and publishes active records'
     const baseUrl = `http://127.0.0.1:${address.port}`
     const adminToken = createAuthToken(adminId, 'ADMINISTRADOR')
     const donorToken = createAuthToken(donorId, 'DOADOR')
+
+    const donorCategoryCreation = await fetch(`${baseUrl}/api/admin/categorias`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${donorToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: 'Sem acesso' }),
+    })
+    assert.equal(donorCategoryCreation.status, 403)
+    const categoryCreation = await fetch(`${baseUrl}/api/admin/categorias`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: `Alimentos ${emailSuffix}` }),
+    })
+    assert.equal(categoryCreation.status, 201)
+    categoryId = (await categoryCreation.json() as { categoria: { id: string } }).categoria.id
+    const duplicateCategory = await fetch(`${baseUrl}/api/admin/categorias`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: `Alimentos ${emailSuffix}` }),
+    })
+    assert.equal(duplicateCategory.status, 409)
+    for (const [index] of itemIds.entries()) {
+      const itemCreation = await fetch(`${baseUrl}/api/admin/itens`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome: `Item ${index + 1} ${emailSuffix}`, unidadeMedida: index === 0 ? 'kg' : 'unidade', categoriaId: categoryId }),
+      })
+      assert.equal(itemCreation.status, 201)
+      itemIds[index] = (await itemCreation.json() as { item: { id: string } }).item.id
+    }
+    const unknownCategoryItem = await fetch(`${baseUrl}/api/admin/itens`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: 'Sem categoria', unidadeMedida: 'unidade', categoriaId: randomUUID() }),
+    })
+    assert.equal(unknownCategoryItem.status, 400)
+    await prisma.item.update({ where: { id: itemIds[2] }, data: { ativo: false } })
+    const adminCategories = await fetch(`${baseUrl}/api/admin/categorias`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    })
+    assert.equal(adminCategories.status, 200)
+    assert.ok((await adminCategories.json() as { categorias: Array<{ id: string }> }).categorias.some((category) => category.id === categoryId))
 
     const anonymousAdminList = await fetch(`${baseUrl}/api/admin/campanhas`)
     assert.equal(anonymousAdminList.status, 401)
@@ -160,7 +191,7 @@ test('campaign API protects administration by role and publishes active records'
     assert.deepEqual(emptyDraft.campanha.metas, [])
     const publishWithoutGoals = await fetch(`${baseUrl}/api/admin/campanhas/${emptyDraftId}`, {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': '"1"' },
       body: JSON.stringify({ status: 'ATIVA' }),
     })
     assert.equal(publishWithoutGoals.status, 409)
@@ -197,11 +228,18 @@ test('campaign API protects administration by role and publishes active records'
       headers: {
         Authorization: `Bearer ${adminToken}`,
         'Content-Type': 'application/json',
+        'If-Match': '"1"',
       },
       body: JSON.stringify({ status: 'ATIVA' }),
     })
     assert.equal(activation.status, 200)
     let campaignVersion = (await activation.json() as { campanha: { versao: number } }).campanha.versao
+    const stalePatch = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': '"1"' },
+      body: JSON.stringify({ titulo: 'Alteração antiga' }),
+    })
+    assert.equal(stalePatch.status, 409)
 
     const publicCategoriesResponse = await fetch(`${baseUrl}/api/categorias`)
     assert.equal(publicCategoriesResponse.status, 200)
@@ -250,11 +288,17 @@ test('campaign API protects administration by role and publishes active records'
 
     const endedDraft = await fetch(`${baseUrl}/api/admin/campanhas/${emptyDraftId}`, {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': '"1"' },
       body: JSON.stringify({ status: 'ENCERRADA' }),
     })
     assert.equal(endedDraft.status, 200)
     const endedVersion = (await endedDraft.json() as { campanha: { versao: number } }).campanha.versao
+    const endedPatch = await fetch(`${baseUrl}/api/admin/campanhas/${emptyDraftId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': `"${endedVersion}"` },
+      body: JSON.stringify({ titulo: 'Não deve alterar' }),
+    })
+    assert.equal(endedPatch.status, 409)
     const endedPut = await fetch(`${baseUrl}/api/admin/campanhas/${emptyDraftId}`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': `"${endedVersion}"` },
@@ -352,21 +396,22 @@ test('campaign API protects administration by role and publishes active records'
     campaignVersion = (await retainedReceivedGoal.json() as { campanha: { versao: number } }).campanha.versao
     assert.equal(await prisma.auditoriaCampanha.count({ where: { campanhaIdSnapshot: campaignId, acao: 'EDICAO' } }), 3)
 
-    const publicDraftList = await fetch(`${baseUrl}/api/campanhas`)
-    const draftListBody = await publicDraftList.json() as {
+    const publicActiveList = await fetch(`${baseUrl}/api/campanhas`)
+    const publicListBody = await publicActiveList.json() as {
       campanhas: Array<Record<string, unknown> & { id: string }>
       pagina: number
       limite: number
       total: number
       totalPaginas: number
     }
-    assert.equal(draftListBody.campanhas.some((campaign) => campaign.id === campaignId), false)
-    assert.equal(draftListBody.pagina, 1)
-    assert.equal(draftListBody.limite, 20)
-    assert.equal(draftListBody.totalPaginas, Math.ceil(draftListBody.total / draftListBody.limite))
-    assert.equal(draftListBody.campanhas.every((publicCampaign) => !('administradorId' in publicCampaign)), true)
+    assert.equal(publicListBody.campanhas.some((campaign) => campaign.id === campaignId), true)
+    assert.equal(publicListBody.campanhas.some((campaign) => campaign.id === emptyDraftId), false)
+    assert.equal(publicListBody.pagina, 1)
+    assert.equal(publicListBody.limite, 20)
+    assert.equal(publicListBody.totalPaginas, Math.ceil(publicListBody.total / publicListBody.limite))
+    assert.equal(publicListBody.campanhas.every((publicCampaign) => !('administradorId' in publicCampaign)), true)
 
-    const beyondLastPublicPage = await fetch(`${baseUrl}/api/campanhas?page=90071992547409&limit=100`)
+    const beyondLastPublicPage = await fetch(`${baseUrl}/api/campanhas?page=9007199254740991&limit=100`)
     assert.equal(beyondLastPublicPage.status, 400)
 
     const emptyPublicPage = await fetch(`${baseUrl}/api/campanhas?page=999999&limit=100`)

@@ -4,27 +4,40 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import {
   CampaignApiError,
+  createAdminCategory,
+  createAdminItem,
   createCampaign,
   deleteCampaign,
   getAdminCampaign,
-  listAdminCampaigns,
+  listAdminCategories,
   listAdminItems,
   replaceCampaign,
   updateCampaign,
 } from '../services/campaign-api'
-import type { AdminCampaign, AdminCampaignItem, Campaign, CampaignInput } from '../types/campaign'
+import type { AdminCampaign, AdminCampaignItem, Campaign, CampaignCategory, CampaignInput } from '../types/campaign'
 import { validateCampaignForm, type CampaignFormValues } from '../utils/campaign-admin-validation'
+import { loadAvailableAdminCampaignPage } from './admin-campaigns'
 
 const auth = useAuthStore()
 const router = useRouter()
 const campaigns = ref<AdminCampaign[]>([])
 const items = ref<AdminCampaignItem[]>([])
+const categories = ref<CampaignCategory[]>([])
 const page = ref(1)
 const limit = 20
 const total = ref(0)
 const totalPages = computed(() => Math.ceil(total.value / limit))
 const loading = ref(true)
 const catalogLoading = ref(false)
+const catalogLoaded = ref(false)
+const catalogOpen = ref(false)
+const catalogError = ref('')
+const categoryName = ref('')
+const categoryError = ref('')
+const categorySaving = ref(false)
+const itemForm = reactive({ name: '', unit: '', categoryId: '' })
+const itemError = ref('')
+const itemSaving = ref(false)
 const saving = ref(false)
 const deleting = ref(false)
 const detailLoading = ref(false)
@@ -48,6 +61,7 @@ const availableItems = computed(() => items.value.map((item) => ({
   ...item,
   label: `${item.name} · ${item.unit} · ${item.categoryName}`,
 })))
+const categoryOptions = computed(() => categories.value.map((category) => ({ label: category.name, value: category.id })))
 
 async function handleError(error: unknown, fallback: string) {
   if (error instanceof CampaignApiError && error.status === 401) {
@@ -62,38 +76,103 @@ async function handleError(error: unknown, fallback: string) {
   errorMessage.value = error instanceof Error ? error.message : fallback
 }
 
-async function loadCampaigns(requestedPage = page.value) {
+async function loadCampaigns(requestedPage = page.value): Promise<boolean> {
   if (!auth.token) {
     errorMessage.value = 'Sessão administrativa inválida. Entre novamente.'
     loading.value = false
-    return
+    return false
   }
   const requestId = ++listRequest
   loading.value = true
   errorMessage.value = ''
   try {
-    const result = await listAdminCampaigns(auth.token, requestedPage, limit)
-    if (requestId !== listRequest) return
+    const result = await loadAvailableAdminCampaignPage(auth.token, requestedPage, limit)
+    if (requestId !== listRequest) return false
     campaigns.value = result.campaigns
     page.value = result.page
     total.value = result.total
+    return true
   } catch (error) {
     if (requestId === listRequest) await handleError(error, 'Não foi possível carregar as campanhas.')
+    return false
   } finally {
     if (requestId === listRequest) loading.value = false
   }
 }
 
-async function loadCatalog() {
-  if (!auth.token) return
-  if (items.value.length) return
+async function loadCatalog(force = false): Promise<void> {
+  if (!auth.token || (catalogLoaded.value && !force)) return
   catalogLoading.value = true
+  catalogLoaded.value = false
+  catalogError.value = ''
   try {
-    items.value = await listAdminItems(auth.token)
+    const [loadedCategories, loadedItems] = await Promise.all([
+      listAdminCategories(auth.token),
+      listAdminItems(auth.token),
+    ])
+    categories.value = loadedCategories
+    items.value = loadedItems
+    catalogLoaded.value = true
   } catch (error) {
-    await handleError(error, 'Não foi possível carregar os itens disponíveis.')
+    if (error instanceof CampaignApiError && [401, 403].includes(error.status)) {
+      await handleError(error, 'Não foi possível carregar o catálogo.')
+    } else {
+      catalogError.value = error instanceof Error ? error.message : 'Não foi possível carregar o catálogo.'
+    }
   } finally {
     catalogLoading.value = false
+  }
+}
+
+async function openCatalog() {
+  catalogOpen.value = true
+  categoryError.value = ''
+  itemError.value = ''
+  await loadCatalog(true)
+}
+
+async function saveCategory() {
+  if (!auth.token || categorySaving.value) return
+  categorySaving.value = true
+  categoryError.value = ''
+  try {
+    const category = await createAdminCategory(auth.token, categoryName.value.trim())
+    categories.value = [...categories.value, category].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
+    itemForm.categoryId = category.id
+    categoryName.value = ''
+  } catch (error) {
+    if (error instanceof CampaignApiError && [401, 403].includes(error.status)) {
+      await handleError(error, 'Não foi possível cadastrar a categoria.')
+    } else {
+      categoryError.value = error instanceof Error ? error.message : 'Não foi possível cadastrar a categoria.'
+    }
+  } finally {
+    categorySaving.value = false
+  }
+}
+
+async function saveItem() {
+  if (!auth.token || itemSaving.value) return
+  itemSaving.value = true
+  itemError.value = ''
+  try {
+    const item = await createAdminItem(auth.token, {
+      name: itemForm.name.trim(),
+      unit: itemForm.unit.trim(),
+      categoryId: itemForm.categoryId,
+    })
+    items.value = [...items.value, item].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
+    if (formOpen.value) form.goals.push({ itemId: item.id, targetQuantity: '' })
+    Object.assign(itemForm, { name: '', unit: '', categoryId: item.categoryId })
+    catalogOpen.value = false
+  } catch (error) {
+    if (error instanceof CampaignApiError && [401, 403].includes(error.status)) {
+      await handleError(error, 'Não foi possível cadastrar o item.')
+    } else {
+      itemError.value = error instanceof Error ? error.message : 'Não foi possível cadastrar o item.'
+    }
+  } finally {
+    itemSaving.value = false
   }
 }
 
@@ -108,7 +187,7 @@ function resetForm() {
 async function openCreate() {
   resetForm()
   formOpen.value = true
-  await loadCatalog()
+  await loadCatalog(true)
 }
 
 async function openEdit(campaign: AdminCampaign) {
@@ -117,7 +196,7 @@ async function openEdit(campaign: AdminCampaign) {
   formOpen.value = true
   detailLoading.value = true
   const requestId = ++formRequest
-  await loadCatalog()
+  await loadCatalog(true)
   if (!auth.token) return
   try {
     const current = await getAdminCampaign(auth.token, campaign.id)
@@ -182,8 +261,8 @@ async function submitForm() {
     await loadCampaigns(wasEditing ? page.value : 1)
   } catch (error) {
     if (error instanceof CampaignApiError && error.status === 404) {
-      errorMessage.value = 'Esta campanha não existe mais. A lista foi atualizada.'
-      await loadCampaigns()
+      closeForm()
+      if (await loadCampaigns()) errorMessage.value = 'Esta campanha não existe mais. A lista foi atualizada.'
     } else if (error instanceof CampaignApiError && [401, 403].includes(error.status)) {
       await handleError(error, 'Não foi possível salvar a campanha.')
     } else if (error instanceof CampaignApiError && error.status === 409) {
@@ -244,8 +323,7 @@ async function removeCampaign() {
   } catch (error) {
     if (error instanceof CampaignApiError && error.status === 404) {
       deleteOpen.value = false
-      errorMessage.value = 'Esta campanha já foi removida. A lista foi atualizada.'
-      await loadCampaigns()
+      if (await loadCampaigns()) errorMessage.value = 'Esta campanha já foi removida. A lista foi atualizada.'
     } else if (error instanceof CampaignApiError && [401, 403].includes(error.status)) {
       await handleError(error, 'Não foi possível excluir a campanha.')
     } else {
@@ -262,7 +340,7 @@ async function changeStatus(campaign: AdminCampaign) {
   errorMessage.value = ''
   successMessage.value = ''
   try {
-    await updateCampaign(auth.token, campaign.id, { status })
+    await updateCampaign(auth.token, campaign.id, campaign.version, { status })
     successMessage.value = status === 'ATIVA' ? 'Campanha publicada.' : 'Campanha encerrada.'
     await loadCampaigns()
   } catch (error) {
@@ -293,6 +371,7 @@ onMounted(() => loadCampaigns())
       </div>
       <div class="col-12 col-md-auto row q-gutter-sm">
         <q-btn flat icon="refresh" label="Atualizar" :loading="loading" @click="loadCampaigns()" />
+        <q-btn flat icon="inventory_2" label="Catálogo de itens" @click="openCatalog" />
         <q-btn color="primary" icon="add" label="Nova campanha" @click="openCreate" />
       </div>
     </div>
@@ -339,6 +418,10 @@ onMounted(() => loadCampaigns())
         <q-separator />
         <q-card-section v-if="detailLoading || catalogLoading" class="row justify-center q-pa-xl"><q-spinner color="primary" size="2rem" aria-label="Carregando dados da campanha" /></q-card-section>
         <q-card-section v-else class="campaign-form-body">
+          <q-banner v-if="catalogError" rounded class="bg-red-1 text-negative q-mb-md" role="alert">
+            {{ catalogError }}
+            <q-btn flat dense label="Tentar carregar catálogo" @click="loadCatalog(true)" />
+          </q-banner>
           <q-banner v-if="conflict" rounded class="bg-orange-1 text-orange-10 q-mb-md" role="alert">
             A campanha mudou desde a leitura. Seus campos foram preservados.
             <q-btn flat dense label="Recarregar dados atuais" class="q-ml-sm" @click="reloadEditingCampaign" />
@@ -352,7 +435,10 @@ onMounted(() => loadCampaigns())
             <q-input v-model="form.endsAt" class="col-12 col-sm-6" label="Data de encerramento (opcional)" type="date" :disable="saving" />
             <div class="col-12 row items-center justify-between q-mt-sm">
               <div class="text-subtitle1">Metas por item</div>
-              <q-btn flat color="primary" icon="add" label="Adicionar item" :disable="saving || availableItems.length === 0" @click="addGoal" />
+              <div class="row q-gutter-sm">
+                <q-btn flat color="primary" icon="inventory_2" label="Cadastrar item" :disable="saving" @click="openCatalog" />
+                <q-btn flat color="primary" icon="add" label="Adicionar meta" :disable="saving || availableItems.length === 0" @click="addGoal" />
+              </div>
             </div>
             <div v-if="form.goals.length === 0" class="col-12 text-body2 text-grey-7">Nenhum item selecionado. Campanhas ativas precisam de ao menos uma meta.</div>
             <div v-for="(goal, index) in form.goals" :key="index" class="col-12 row q-col-gutter-sm items-start">
@@ -366,6 +452,45 @@ onMounted(() => loadCampaigns())
             </div>
           </q-form>
         </q-card-section>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="catalogOpen" persistent>
+      <q-card class="campaign-form-dialog">
+        <q-card-section>
+          <div class="text-h6">Catálogo de itens</div>
+          <p class="q-mb-none q-mt-sm">Cadastre categorias e itens para usar nas metas das campanhas.</p>
+        </q-card-section>
+        <q-separator />
+        <q-card-section v-if="catalogLoading" class="row justify-center q-pa-xl">
+          <q-spinner color="primary" size="2rem" aria-label="Carregando catálogo" />
+        </q-card-section>
+        <q-card-section v-else class="campaign-form-body">
+          <q-banner v-if="catalogError" rounded class="bg-red-1 text-negative q-mb-md" role="alert">
+            {{ catalogError }}
+            <q-btn flat dense label="Tentar novamente" @click="loadCatalog(true)" />
+          </q-banner>
+          <template v-if="catalogLoaded">
+            <div class="text-subtitle1 q-mb-sm">Nova categoria</div>
+            <q-banner v-if="categoryError" rounded class="bg-red-1 text-negative q-mb-md" role="alert">{{ categoryError }}</q-banner>
+            <q-form class="row q-col-gutter-sm items-end q-mb-lg" @submit.prevent="saveCategory">
+              <q-input v-model="categoryName" class="col-12 col-sm" label="Nome da categoria *" maxlength="100" required :disable="categorySaving" />
+              <div class="col-12 col-sm-auto"><q-btn color="primary" label="Cadastrar categoria" type="submit" :loading="categorySaving" :disable="categorySaving" /></div>
+            </q-form>
+            <q-separator class="q-mb-lg" />
+            <div class="text-subtitle1 q-mb-sm">Novo item</div>
+            <q-banner v-if="itemError" rounded class="bg-red-1 text-negative q-mb-md" role="alert">{{ itemError }}</q-banner>
+            <q-form class="row q-col-gutter-md" @submit.prevent="saveItem">
+              <q-input v-model="itemForm.name" class="col-12" label="Nome do item *" maxlength="150" required :disable="itemSaving" />
+              <q-input v-model="itemForm.unit" class="col-12 col-sm-6" label="Unidade de medida *" maxlength="40" hint="Ex.: kg, litro ou unidade" required :disable="itemSaving" />
+              <q-select v-model="itemForm.categoryId" class="col-12 col-sm-6" :options="categoryOptions" emit-value map-options label="Categoria *" :disable="itemSaving || categories.length === 0" />
+              <div v-if="categories.length === 0" class="col-12 text-body2 text-grey-7">Cadastre uma categoria antes de adicionar itens.</div>
+              <div class="col-12 text-caption text-grey-7">{{ items.length }} item(ns) ativo(s) disponível(is) para metas.</div>
+              <div class="col-12 row justify-end"><q-btn color="primary" label="Cadastrar item" type="submit" :loading="itemSaving" :disable="itemSaving || !itemForm.categoryId" /></div>
+            </q-form>
+          </template>
+        </q-card-section>
+        <q-card-actions align="right"><q-btn flat label="Fechar" :disable="categorySaving || itemSaving" v-close-popup /></q-card-actions>
       </q-card>
     </q-dialog>
 

@@ -362,12 +362,22 @@ export function createAdminCampaignCreateHandler(operations = defaultOperations)
 
 export function createAdminCampaignUpdateHandler(operations = defaultOperations): RequestHandler {
   return handleAsync(async (request, response) => {
+    const id = routeId(request)
+    if (!isUuid(id)) {
+      response.status(400).json({ erro: 'Informe um UUID válido para a campanha.' })
+      return
+    }
+    const expectedVersion = parseIfMatch(request.get('If-Match'))
+    if (expectedVersion === null) {
+      response.status(400).json({ erro: 'Informe a versão atual da campanha no cabeçalho If-Match.' })
+      return
+    }
     const input = parseCampaignInput(request.body, true)
     if (!input) {
       response.status(400).json({ erro: 'Informe campos válidos para atualizar a campanha.' })
       return
     }
-    const campaign = await operations.update(routeId(request), input)
+    const campaign = await operations.update(id, input, expectedVersion)
     response.set('ETag', `"${campaign.version}"`)
     response.status(200).json({ campanha: toAdminCampaign(campaign) })
   })

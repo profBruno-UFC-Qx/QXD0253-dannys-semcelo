@@ -152,7 +152,9 @@ export async function listCampaigns(options: {
     prisma.campanha.findMany({
       where,
       select: campaignSelection,
-      orderBy: [{ inicioEm: 'desc' }, { criadoEm: 'desc' }, { id: 'desc' }],
+      orderBy: options.publicOnly
+        ? [{ inicioEm: 'desc' }, { criadoEm: 'desc' }, { id: 'desc' }]
+        : [{ criadoEm: 'desc' }, { id: 'desc' }],
       skip: (options.page - 1) * options.limit,
       take: options.limit,
     }),
@@ -180,19 +182,25 @@ export async function listActiveCampaignItems(): Promise<Array<{ id: string; nam
   return items.map((item) => ({ id: item.id, name: item.nome, unit: item.unidadeMedida, categoryId: item.categoriaId, categoryName: item.categoria.nome }))
 }
 
-export async function updateCampaign(id: string, input: Partial<CampaignInput>): Promise<Campaign | null> {
+export async function updateCampaign(id: string, input: Partial<CampaignInput>, expectedVersion: number): Promise<Campaign | null> {
   return prisma.$transaction(async (transaction) => {
     const existing = await transaction.campanha.findUnique({
       where: { id },
-      select: { status: true, metas: { select: { itemId: true } } },
+      select: { status: true, versao: true, metas: { select: { itemId: true } } },
     })
     if (!existing) return null
+    if (existing.status === 'ENCERRADA') {
+      throw new CampaignConflictError('Campanhas encerradas não podem ser editadas.', 'CAMPANHA_ENCERRADA')
+    }
+    if (existing.versao !== expectedVersion) {
+      throw new CampaignConflictError('A campanha foi alterada desde a última leitura. Recarregue os dados e tente novamente.', 'EDICAO_CONCORRENTE')
+    }
     if (existing.status === 'RASCUNHO' && input.status === 'ATIVA' && existing.metas.length === 0) {
       throw new CampaignConflictError('Inclua ao menos um item antes de publicar a campanha.', 'METAS_OBRIGATORIAS')
     }
 
     const updatedCount = await transaction.campanha.updateMany({
-      where: { id },
+      where: { id, versao: expectedVersion },
       data: {
         ...(input.title !== undefined ? { titulo: input.title.trim() } : {}),
         ...(input.description !== undefined ? { descricao: input.description.trim() } : {}),
@@ -203,7 +211,9 @@ export async function updateCampaign(id: string, input: Partial<CampaignInput>):
         versao: { increment: 1 },
       },
     })
-    if (updatedCount.count === 0) return null
+    if (updatedCount.count === 0) {
+      throw new CampaignConflictError('A campanha foi alterada por outra operação. Recarregue os dados e tente novamente.', 'EDICAO_CONCORRENTE')
+    }
     const updated = await transaction.campanha.findUnique({ where: { id }, select: campaignSelection })
     return updated ? toCampaign(updated) : null
   }, { isolationLevel: 'Serializable' })

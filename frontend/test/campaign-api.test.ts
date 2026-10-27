@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  createAdminCategory,
+  createAdminItem,
   createCampaign,
   deleteCampaign,
   getAdminCampaign,
   getPublicCampaignDetail,
   listAdminCampaigns,
+  listAdminCategories,
   listAdminItems,
   listPublicCampaigns,
   listPublicCampaignCategories,
@@ -73,6 +76,33 @@ describe('campaign API client', () => {
     expect(fetchMock.mock.calls[2][1]).toMatchObject({ body: JSON.stringify({ titulo: 'T', descricao: 'D', inicioEm: '2026-10-26', metas: [{ itemId: 'item-1', quantidadeMeta: '4' }] }) })
     await replaceCampaign('admin', 'c/1', 2, { title: 'T', description: 'D', startsAt: '2026-10-26', photoUrl: null, endsAt: null, goals: [goal] })
     expect(fetchMock.mock.calls[3]).toEqual(['/api/admin/campanhas/c%2F1', { method: 'PUT', headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json', 'If-Match': '"2"' }, body: JSON.stringify({ titulo: 'T', descricao: 'D', fotoUrl: null, inicioEm: '2026-10-26', encerraEm: null, metas: [{ itemId: 'item-1', quantidadeMeta: '4' }] }) }])
+  })
+
+  it('creates categories and items through authenticated catalog endpoints', async () => {
+    const category = { id: 'cat-1', nome: 'Alimentos' }
+    const item = { id: 'item-1', nome: 'Arroz', unidadeMedida: 'kg', categoriaId: 'cat-1', categoriaNome: 'Alimentos' }
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(200, { categorias: [category] }))
+      .mockResolvedValueOnce(response(201, { categoria: category }))
+      .mockResolvedValueOnce(response(201, { item }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(listAdminCategories('admin')).resolves.toEqual([{ id: 'cat-1', name: 'Alimentos' }])
+    await expect(createAdminCategory('admin', 'Alimentos')).resolves.toEqual({ id: 'cat-1', name: 'Alimentos' })
+    await expect(createAdminItem('admin', { name: 'Arroz', unit: 'kg', categoryId: 'cat-1' })).resolves.toEqual({
+      id: 'item-1', name: 'Arroz', unit: 'kg', categoryId: 'cat-1', categoryName: 'Alimentos',
+    })
+    expect(fetchMock.mock.calls).toEqual([
+      ['/api/admin/categorias', { headers: { Authorization: 'Bearer admin' } }],
+      ['/api/admin/categorias', {
+        method: 'POST', headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome: 'Alimentos' }),
+      }],
+      ['/api/admin/itens', {
+        method: 'POST', headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome: 'Arroz', unidadeMedida: 'kg', categoriaId: 'cat-1' }),
+      }],
+    ])
   })
 
   it('preserves API conflict codes for actionable admin errors', async () => {
@@ -189,12 +219,13 @@ describe('campaign API client', () => {
     const fetchMock = vi.fn().mockResolvedValue(response(200, { campanha: campaignResponse }))
     vi.stubGlobal('fetch', fetchMock)
 
-    await updateCampaign('admin-token', 'campaign/1', { status: 'ATIVA' })
+    await updateCampaign('admin-token', 'campaign/1', 2, { status: 'ATIVA' })
     expect(fetchMock).toHaveBeenCalledWith('/api/admin/campanhas/campaign%2F1', {
       method: 'PATCH',
       headers: {
         Authorization: 'Bearer admin-token',
         'Content-Type': 'application/json',
+        'If-Match': '"2"',
       },
       body: JSON.stringify({ status: 'ATIVA' }),
     })

@@ -398,6 +398,7 @@ test('admin list, update, delete and public detail delegate to campaign operatio
   })
   const updated = await callHandler(createAdminCampaignUpdateHandler(api), {
     params: { id: campaign.id },
+    headers: { 'If-Match': '"1"' },
     body: { titulo: 'Novo título' },
   })
   const deleted = await callHandler(createAdminCampaignDeleteHandler(api), {
@@ -412,6 +413,19 @@ test('admin list, update, delete and public detail delegate to campaign operatio
   assert.equal(deleted.ended, true)
   assert.equal(deletedId, campaign.id)
   assert.equal(publicDetail.status, 200)
+})
+
+test('PATCH rejects missing or malformed campaign versions before writing', async () => {
+  let updates = 0
+  const handler = createAdminCampaignUpdateHandler(operations({
+    update: async () => { updates += 1; return campaign },
+  }))
+  const params = { id: campaign.id }
+  const body = { titulo: 'Título atualizado' }
+  assert.equal((await callHandler(handler, { params, body })).status, 400)
+  assert.equal((await callHandler(handler, { params, body, headers: { 'If-Match': '1' } })).status, 400)
+  assert.equal((await callHandler(handler, { params: { id: 'invalid' }, body, headers: { 'If-Match': '"1"' } })).status, 400)
+  assert.equal(updates, 0)
 })
 
 test('PUT replaces the complete campaign representation with the authenticated administrator', async () => {

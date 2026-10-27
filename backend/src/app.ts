@@ -2,6 +2,7 @@ import express from 'express'
 import type { ErrorRequestHandler } from 'express'
 import { jsonBodyLimit, trustedProxyHops } from './config/security.js'
 import { campaignRouter } from './routes/campaign.routes.js'
+import { catalogRouter } from './routes/catalog.routes.js'
 import { authRouter } from './routes/auth.routes.js'
 import { healthRouter } from './routes/health.routes.js'
 
@@ -11,6 +12,7 @@ app.set('trust proxy', trustedProxyHops)
 app.use(express.json({ limit: jsonBodyLimit }))
 app.use('/auth', authRouter)
 app.use('/api', campaignRouter)
+app.use('/api', catalogRouter)
 app.use('/health', healthRouter)
 
 export const errorHandler: ErrorRequestHandler = (error: unknown, _request, response, _next) => {

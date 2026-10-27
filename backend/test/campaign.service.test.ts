@@ -161,9 +161,9 @@ test('campaigns start as drafts and cannot reopen after closing', async () => {
   })), CampaignValidationError)
   assert.equal(persisted, false)
 
-  await assert.rejects(updateCampaign('campaign-1', { status: 'ATIVA' }, repository({
+  await assert.rejects(updateCampaign('campaign-1', { status: 'ATIVA' }, 1, repository({
     findCampaignById: async () => ({ ...campaign, status: 'ENCERRADA' }),
-  })), CampaignValidationError)
+  })), CampaignConflictError)
 })
 
 test('public listing validates pagination and passes an active-only filter', async () => {
@@ -273,7 +273,7 @@ test('public detail rejects campaigns outside the public window and permits no-g
 
 test('new campaigns cannot be published without at least one goal', async () => {
   let persisted = false
-  await assert.rejects(updateCampaign('campaign-1', { status: 'ATIVA' }, repository({
+  await assert.rejects(updateCampaign('campaign-1', { status: 'ATIVA' }, 1, repository({
     findCampaignById: async () => ({ ...campaign, status: 'RASCUNHO', goals: [] }),
     updateCampaign: async () => { persisted = true; return { ...campaign, status: 'ATIVA' } },
   })), CampaignConflictError)
@@ -281,21 +281,33 @@ test('new campaigns cannot be published without at least one goal', async () => 
 })
 
 test('updates require fields and deletion reports a missing campaign', async () => {
-  await assert.rejects(updateCampaign('campaign-1', {}, repository()), CampaignValidationError)
-  const updatedWithExistingGoals = await updateCampaign('campaign-1', { title: 'Título atualizado' }, repository({
+  await assert.rejects(updateCampaign('campaign-1', {}, 1, repository()), CampaignValidationError)
+  const updatedWithExistingGoals = await updateCampaign('campaign-1', { title: 'Título atualizado' }, 1, repository({
     findCampaignById: async () => ({
       ...campaign,
       goals: [{ itemId: '10000000-0000-4000-8000-000000000001', itemName: 'Arroz', unit: 'kg', targetQuantity: '10' }],
     }),
   }))
   assert.equal(updatedWithExistingGoals.status, 'RASCUNHO')
-  await assert.rejects(updateCampaign('missing', { title: 'Novo título' }, repository({
+  await assert.rejects(updateCampaign('missing', { title: 'Novo título' }, 1, repository({
     findCampaignById: async () => null,
     updateCampaign: async () => null,
   })), CampaignNotFoundError)
   await assert.rejects(deleteCampaign('missing', 'admin-1', repository({
     deleteCampaign: async () => false,
   })), CampaignNotFoundError)
+})
+
+test('PATCH rejects closed campaigns and stale versions without persisting', async () => {
+  let persisted = false
+  const fakeRepository = repository({ updateCampaign: async () => { persisted = true; return campaign } })
+  await assert.rejects(updateCampaign('campaign-1', { title: 'Novo título' }, 1, repository({
+    ...fakeRepository,
+    findCampaignById: async () => ({ ...campaign, status: 'ENCERRADA' }),
+  })), (error: unknown) => error instanceof CampaignConflictError && error.code === 'CAMPANHA_ENCERRADA')
+  await assert.rejects(updateCampaign('campaign-1', { title: 'Novo título' }, 2, fakeRepository),
+    (error: unknown) => error instanceof CampaignConflictError && error.code === 'EDICAO_CONCORRENTE')
+  assert.equal(persisted, false)
 })
 
 test('replaces campaign editable fields and goals as a full representation', async () => {
