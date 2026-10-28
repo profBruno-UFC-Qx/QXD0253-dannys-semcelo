@@ -20,7 +20,7 @@ watch(campaignId, () => { imageFailed.value = false })
 </script>
 
 <template>
-  <q-page padding>
+  <q-page class="campaign-page">
     <q-btn
       flat
       icon="arrow_back"
@@ -54,13 +54,12 @@ watch(campaignId, () => { imageFailed.value = false })
     </q-banner>
 
     <article v-else-if="detail.campaign.value" class="campaign-detail">
-      <header class="row q-col-gutter-xl items-start">
-        <div class="col-12 col-md-5">
+      <header>
+        <div class="detail-cover">
           <q-img
             v-if="detail.campaign.value.photoUrl && !imageFailed"
             :src="detail.campaign.value.photoUrl"
             :alt="detail.campaign.value.title"
-            ratio="16/10"
             class="campaign-photo"
             @error="imageFailed = true"
           />
@@ -73,21 +72,26 @@ watch(campaignId, () => { imageFailed.value = false })
             <q-icon name="volunteer_activism" size="4rem" aria-hidden="true" />
           </div>
         </div>
-        <div class="col-12 col-md-7">
-          <div class="text-overline text-primary">Campanha de arrecadação</div>
-          <h1 class="text-h4 q-my-sm">{{ detail.campaign.value.title }}</h1>
-          <div class="text-body2 text-grey-8 q-mb-md">
+        <div class="detail-intro campaign-surface">
+          <div class="campaign-eyebrow">Campanha de arrecadação</div>
+          <h1>{{ detail.campaign.value.title }}</h1>
+          <div class="detail-dates">
             Início: {{ formatCampaignDate(detail.campaign.value.startsAt) }}
             <span v-if="detail.campaign.value.endsAt">
               · Encerramento: {{ formatCampaignDate(detail.campaign.value.endsAt) }}
             </span>
           </div>
-          <p class="text-body1 campaign-description">{{ detail.campaign.value.description }}</p>
         </div>
       </header>
 
+      <section class="about-section campaign-surface" aria-labelledby="campaign-about-title">
+        <h2 id="campaign-about-title" class="campaign-section-title">Sobre esta campanha</h2>
+        <p class="campaign-description">{{ detail.campaign.value.description }}</p>
+      </section>
+
       <section class="q-mt-xl" aria-labelledby="campaign-items-title">
-        <h2 id="campaign-items-title" class="text-h5 q-mb-md">Itens necessários</h2>
+        <div class="campaign-eyebrow q-mb-sm">Metas da campanha</div>
+        <h2 id="campaign-items-title" class="campaign-section-title q-mb-lg">Itens necessários</h2>
 
         <q-banner v-if="detail.campaign.value.items.length === 0" rounded class="bg-blue-1 text-primary" role="status">
           Itens necessários ainda não cadastrados.
@@ -95,14 +99,14 @@ watch(campaignId, () => { imageFailed.value = false })
 
         <ul v-else class="campaign-items">
           <li v-for="item in detail.campaign.value.items" :key="item.itemId">
-            <q-card bordered flat class="campaign-item-card">
+            <q-card flat class="campaign-item-card campaign-surface">
               <q-card-section>
-                <h3 class="text-h6 q-my-none">{{ item.name }}</h3>
-                <p class="text-body2 q-mb-sm q-mt-md">
-                  Arrecadado: {{ formatCampaignQuantity(item.receivedQuantity) }} {{ item.unit }}
-                  · Meta: {{ formatCampaignQuantity(item.targetQuantity) }} {{ item.unit }}
-                  · {{ formatCampaignPercentage(item.percentage) }}% da meta
-                </p>
+                <div class="item-icon"><q-icon name="inventory_2" size="1.5rem" aria-hidden="true" /></div>
+                <h3 class="text-h6 q-mt-md q-mb-sm">{{ item.name }}</h3>
+                <div class="item-amounts">
+                  <span>{{ formatCampaignQuantity(item.receivedQuantity) }} de {{ formatCampaignQuantity(item.targetQuantity) }} {{ item.unit }}</span>
+                  <strong>{{ formatCampaignPercentage(item.percentage) }}%</strong>
+                </div>
                 <div
                   class="progress-track"
                   role="progressbar"
@@ -113,6 +117,7 @@ watch(campaignId, () => { imageFailed.value = false })
                 >
                   <div class="progress-value" :style="{ width: `${clampProgress(item.percentage)}%` }" />
                 </div>
+                <div class="text-caption text-grey-7 q-mt-sm">{{ formatCampaignPercentage(item.percentage) }}% da meta arrecadada</div>
               </q-card-section>
             </q-card>
           </li>
@@ -123,18 +128,25 @@ watch(campaignId, () => { imageFailed.value = false })
 </template>
 
 <style scoped>
+.detail-cover { height: clamp(240px, 36vw, 420px); overflow: hidden; border-radius: 20px; }
 .campaign-photo {
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  border-radius: 0.5rem;
 }
 
 .campaign-photo-fallback {
   display: grid;
-  aspect-ratio: 16 / 10;
   place-items: center;
   color: var(--q-primary);
-  background: #eaf2f8;
+  background: var(--campaign-surface-low);
 }
+
+.detail-intro { position: relative; width: min(90%, 980px); margin: -50px auto 0; padding: 32px 40px; }
+.detail-intro h1 { margin: 8px 0 16px; font-size: clamp(2rem, 4vw, 3rem); font-weight: 700; line-height: 1.15; }
+.detail-dates { color: var(--campaign-muted); }
+.about-section { margin-top: 32px; padding: 32px 40px; }
+.about-section p { margin: 16px 0 0; line-height: 1.7; }
 
 .campaign-description {
   white-space: pre-line;
@@ -155,11 +167,16 @@ watch(campaignId, () => { imageFailed.value = false })
   min-width: 0;
 }
 
+.campaign-item-card .q-card__section { padding: 24px; }
+.item-icon { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 12px; background: var(--campaign-surface-low); color: var(--q-primary); }
+.item-amounts { display: flex; justify-content: space-between; gap: 12px; margin: 20px 0 8px; color: var(--campaign-muted); }
+.item-amounts strong { color: var(--q-primary); }
+
 .progress-track {
   height: 0.75rem;
   overflow: hidden;
   border-radius: 999px;
-  background: #e0e5e8;
+  background: var(--campaign-surface-low);
 }
 
 .progress-value {
@@ -170,7 +187,7 @@ watch(campaignId, () => { imageFailed.value = false })
 }
 
 :deep(:focus-visible) {
-  outline: 3px solid #146c94;
+  outline: 3px solid #9d4300;
   outline-offset: 2px;
 }
 
@@ -178,5 +195,10 @@ watch(campaignId, () => { imageFailed.value = false })
   .progress-value {
     transition: none;
   }
+}
+
+@media (max-width: 599px) {
+  .detail-intro { width: calc(100% - 24px); margin-top: -24px; padding: 24px; }
+  .about-section { padding: 24px; }
 }
 </style>

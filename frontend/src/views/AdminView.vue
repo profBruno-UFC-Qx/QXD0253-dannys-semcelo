@@ -16,6 +16,7 @@ import {
 } from '../services/campaign-api'
 import type { AdminCampaign, AdminCampaignItem, Campaign, CampaignCategory, CampaignInput } from '../types/campaign'
 import { validateCampaignForm, type CampaignFormValues } from '../utils/campaign-admin-validation'
+import { formatCampaignDate } from '../utils/campaign-format'
 import { loadAvailableAdminCampaignPage } from './admin-campaigns'
 
 const auth = useAuthStore()
@@ -362,40 +363,44 @@ onMounted(() => loadCampaigns())
 </script>
 
 <template>
-  <q-page padding>
-    <div class="row items-end justify-between q-mb-lg q-col-gutter-md">
+  <q-page class="campaign-page admin-page">
+    <div class="row items-end justify-between q-mb-xl q-col-gutter-md">
       <div class="col-12 col-md">
-        <div class="text-overline text-primary">Área administrativa</div>
-        <h1 class="text-h4 q-my-sm">Gestão de campanhas</h1>
+        <div class="campaign-eyebrow">Área administrativa / Campanhas</div>
+        <h1 class="admin-heading">Gestão de campanhas</h1>
         <p class="text-body1 text-grey-8 q-mb-none">Crie e mantenha campanhas e metas da ONG.</p>
       </div>
       <div class="col-12 col-md-auto row q-gutter-sm">
         <q-btn flat icon="refresh" label="Atualizar" :loading="loading" @click="loadCampaigns()" />
         <q-btn flat icon="inventory_2" label="Catálogo de itens" @click="openCatalog" />
-        <q-btn color="primary" icon="add" label="Nova campanha" @click="openCreate" />
+        <q-btn color="secondary" icon="add" label="Nova campanha" @click="openCreate" />
       </div>
     </div>
 
     <q-banner v-if="errorMessage" rounded class="bg-red-1 text-negative q-mb-md" role="alert" aria-live="assertive">{{ errorMessage }}</q-banner>
     <q-banner v-if="successMessage" rounded class="bg-green-1 text-positive q-mb-md" role="status" aria-live="polite">{{ successMessage }}</q-banner>
 
+    <div class="admin-summary campaign-surface q-mb-xl" aria-live="polite">
+      <div class="summary-icon"><q-icon name="campaign" size="2rem" aria-hidden="true" /></div>
+      <div><div class="summary-number">{{ total }}</div><div class="summary-label">{{ total === 1 ? 'campanha cadastrada' : 'campanhas cadastradas' }}</div></div>
+    </div>
     <div class="row items-center justify-between q-mb-md">
-      <h2 class="text-h5 q-my-none">Campanhas cadastradas</h2>
-      <div class="text-caption text-grey-7">{{ total }} campanha(s)</div>
+      <h2 class="campaign-section-title">Campanhas cadastradas</h2>
+      <div v-if="totalPages > 1" class="text-caption text-grey-7">Página {{ page }} de {{ totalPages }}</div>
     </div>
     <div v-if="loading" class="row justify-center q-pa-xl"><q-spinner color="primary" size="2.5rem" aria-label="Carregando campanhas" /></div>
     <q-banner v-else-if="campaigns.length === 0" rounded class="bg-blue-1 text-primary" role="status">Ainda não há campanhas cadastradas.</q-banner>
     <div v-else class="column q-gutter-md">
-      <q-card v-for="campaign in campaigns" :key="campaign.id" bordered flat>
+      <q-card v-for="campaign in campaigns" :key="campaign.id" flat class="admin-campaign-card campaign-surface">
         <q-card-section class="row items-start justify-between q-col-gutter-md">
           <div class="col-12 col-md">
             <div class="row items-center q-gutter-sm">
               <div class="text-h6">{{ campaign.title }}</div>
               <q-badge :color="campaign.status === 'ATIVA' ? 'positive' : campaign.status === 'ENCERRADA' ? 'grey' : 'warning'">{{ statusLabel(campaign.status) }}</q-badge>
             </div>
-            <div class="text-caption text-grey-7 q-mt-xs">{{ campaign.startsAt }}<span v-if="campaign.endsAt"> · {{ campaign.endsAt }}</span></div>
-            <p class="q-mb-sm q-mt-sm">{{ campaign.description }}</p>
-            <div class="text-caption text-grey-7">{{ campaign.goals.length }} meta(s)</div>
+            <div class="text-caption text-grey-7 q-mt-xs">Início: {{ formatCampaignDate(campaign.startsAt) }}<span v-if="campaign.endsAt"> · Encerramento: {{ formatCampaignDate(campaign.endsAt) }}</span></div>
+            <p class="q-mb-sm q-mt-sm admin-description">{{ campaign.description }}</p>
+            <div class="text-caption text-primary text-weight-medium">{{ campaign.goals.length }} {{ campaign.goals.length === 1 ? 'meta cadastrada' : 'metas cadastradas' }}</div>
           </div>
           <div class="col-12 col-md-auto row q-gutter-sm justify-end">
             <q-btn color="primary" flat icon="edit" label="Editar" :disable="campaign.status === 'ENCERRADA'" @click="openEdit(campaign)" />
@@ -411,9 +416,11 @@ onMounted(() => loadCampaigns())
 
     <q-dialog v-model="formOpen" persistent @hide="formRequest += 1">
       <q-card class="campaign-form-dialog">
-        <q-card-section>
-          <div class="text-h6">{{ editId ? 'Editar campanha' : 'Nova campanha' }}</div>
-          <div v-if="editId" class="text-caption text-grey-7">{{ editingCampaign?.title || 'Carregando campanha…' }}</div>
+        <q-card-section class="form-header">
+          <div class="campaign-eyebrow">Gestão de campanhas / {{ editId ? 'Edição' : 'Nova campanha' }}</div>
+          <div class="text-h5 text-weight-bold q-mt-sm">{{ editId ? 'Editar campanha' : 'Criar campanha' }}</div>
+          <div class="text-body2 text-grey-7 q-mt-xs">{{ editId ? editingCampaign?.title || 'Carregando campanha…' : 'Preencha os dados e organize as metas por item.' }}</div>
+          <q-btn flat round icon="close" aria-label="Fechar formulário" class="form-close" :disable="saving" @click="closeForm" />
         </q-card-section>
         <q-separator />
         <q-card-section v-if="detailLoading || catalogLoading" class="row justify-center q-pa-xl"><q-spinner color="primary" size="2rem" aria-label="Carregando dados da campanha" /></q-card-section>
@@ -427,27 +434,49 @@ onMounted(() => loadCampaigns())
             <q-btn flat dense label="Recarregar dados atuais" class="q-ml-sm" @click="reloadEditingCampaign" />
           </q-banner>
           <q-banner v-if="formError" rounded class="bg-red-1 text-negative q-mb-md" role="alert" aria-live="assertive">{{ formError }}</q-banner>
-          <q-form class="row q-col-gutter-md" @submit.prevent="submitForm">
-            <q-input v-model="form.title" class="col-12" label="Título *" maxlength="255" required :disable="saving" />
-            <q-input v-model="form.description" class="col-12" label="Descrição *" type="textarea" autogrow maxlength="10000" required :disable="saving" />
-            <q-input v-model="form.photoUrl" class="col-12" label="URL da imagem (opcional)" type="url" :disable="saving" />
-            <q-input v-model="form.startsAt" class="col-12 col-sm-6" label="Data de início *" type="date" required :disable="saving" />
-            <q-input v-model="form.endsAt" class="col-12 col-sm-6" label="Data de encerramento (opcional)" type="date" :disable="saving" />
-            <div class="col-12 row items-center justify-between q-mt-sm">
-              <div class="text-subtitle1">Metas por item</div>
-              <div class="row q-gutter-sm">
-                <q-btn flat color="primary" icon="inventory_2" label="Cadastrar item" :disable="saving" @click="openCatalog" />
-                <q-btn flat color="primary" icon="add" label="Adicionar meta" :disable="saving || availableItems.length === 0" @click="addGoal" />
-              </div>
+          <q-form class="campaign-editor" @submit.prevent="submitForm">
+            <div class="campaign-editor-main">
+              <section class="editor-section campaign-surface" aria-labelledby="basic-info-title">
+                <h3 id="basic-info-title" class="editor-section-title"><q-icon name="edit_note" aria-hidden="true" /> Informações básicas</h3>
+                <div class="row q-col-gutter-md">
+                  <q-input v-model="form.title" class="col-12" outlined label="Título *" maxlength="255" required :disable="saving" />
+                  <q-input v-model="form.description" class="col-12" outlined label="Descrição *" type="textarea" autogrow maxlength="10000" required :disable="saving" />
+                  <q-input v-model="form.startsAt" class="col-12 col-sm-6" outlined label="Data de início *" type="date" required :disable="saving" />
+                  <q-input v-model="form.endsAt" class="col-12 col-sm-6" outlined label="Data de encerramento (opcional)" type="date" :disable="saving" />
+                </div>
+              </section>
+              <section class="editor-section campaign-surface" aria-labelledby="goals-title">
+                <div class="row items-center justify-between q-col-gutter-sm q-mb-md">
+                  <h3 id="goals-title" class="editor-section-title col-12 col-sm"><q-icon name="inventory_2" aria-hidden="true" /> Metas por item</h3>
+                  <div class="col-12 col-sm-auto row q-gutter-sm">
+                    <q-btn flat color="primary" icon="inventory_2" label="Cadastrar item" :disable="saving" @click="openCatalog" />
+                    <q-btn outline color="primary" icon="add" label="Adicionar meta" :disable="saving || availableItems.length === 0" @click="addGoal" />
+                  </div>
+                </div>
+                <div v-if="form.goals.length === 0" class="text-body2 text-grey-7">Nenhum item selecionado. Campanhas ativas precisam de ao menos uma meta.</div>
+                <div v-for="(goal, index) in form.goals" :key="index" class="goal-row row q-col-gutter-sm items-start">
+                  <q-select v-model="goal.itemId" class="col-12 col-sm-7" outlined :options="availableItems.filter(item => item.id === goal.itemId || !form.goals.some((other, otherIndex) => otherIndex !== index && other.itemId === item.id))" option-value="id" option-label="label" emit-value map-options label="Item e unidade *" :disable="saving" />
+                  <q-input v-model="goal.targetQuantity" class="col-9 col-sm-4" outlined label="Quantidade meta *" inputmode="decimal" :disable="saving" />
+                  <q-btn class="col-3 col-sm-1" flat round color="negative" icon="delete" :aria-label="`Remover meta ${index + 1}`" :disable="saving" @click="removeGoal(index)" />
+                </div>
+              </section>
             </div>
-            <div v-if="form.goals.length === 0" class="col-12 text-body2 text-grey-7">Nenhum item selecionado. Campanhas ativas precisam de ao menos uma meta.</div>
-            <div v-for="(goal, index) in form.goals" :key="index" class="col-12 row q-col-gutter-sm items-start">
-              <q-select v-model="goal.itemId" class="col-12 col-sm-7" :options="availableItems.filter(item => item.id === goal.itemId || !form.goals.some((other, otherIndex) => otherIndex !== index && other.itemId === item.id))" option-value="id" option-label="label" emit-value map-options label="Item e unidade *" :disable="saving" />
-              <q-input v-model="goal.targetQuantity" class="col-9 col-sm-4" label="Quantidade meta *" inputmode="decimal" :disable="saving" />
-              <q-btn class="col-3 col-sm-1" flat round color="negative" icon="delete" :aria-label="`Remover meta ${index + 1}`" :disable="saving" @click="removeGoal(index)" />
-            </div>
-            <div class="col-12 row justify-end q-gutter-sm q-pt-sm">
-              <q-btn v-close-popup flat label="Cancelar" :disable="saving" @click="closeForm" />
+            <aside class="campaign-editor-side">
+              <section class="editor-section campaign-surface" aria-labelledby="cover-title">
+                <h3 id="cover-title" class="editor-section-title"><q-icon name="image" aria-hidden="true" /> Imagem de capa</h3>
+                <q-input v-model="form.photoUrl" outlined label="URL da imagem (opcional)" type="url" :disable="saving" />
+                <div v-if="form.photoUrl" class="cover-preview"><q-img :src="form.photoUrl" alt="Prévia da capa da campanha" fit="cover" /></div>
+                <p class="text-caption text-grey-7 q-mb-none q-mt-sm">Use o endereço público de uma imagem para a capa.</p>
+              </section>
+              <section class="editor-section campaign-surface" aria-labelledby="summary-title">
+                <h3 id="summary-title" class="editor-section-title"><q-icon name="summarize" aria-hidden="true" /> Resumo</h3>
+                <p class="summary-title">{{ form.title.trim() || 'Campanha sem título' }}</p>
+                <p class="text-body2 text-grey-7 q-mb-sm">{{ form.goals.length }} {{ form.goals.length === 1 ? 'meta selecionada' : 'metas selecionadas' }}</p>
+                <p class="text-body2 text-grey-7 q-mb-none">{{ form.startsAt ? `Início: ${formatCampaignDate(form.startsAt)}` : 'Data de início pendente' }}</p>
+              </section>
+            </aside>
+            <div class="form-actions">
+              <q-btn flat label="Cancelar" :disable="saving" @click="closeForm" />
               <q-btn color="primary" :label="editId ? 'Salvar alterações' : 'Salvar rascunho'" type="submit" :loading="saving" :disable="saving" />
             </div>
           </q-form>
@@ -513,6 +542,34 @@ onMounted(() => loadCampaigns())
 </template>
 
 <style scoped>
-.campaign-form-dialog { width: min(48rem, 95vw); max-width: 48rem; }
-.campaign-form-body { max-height: 72vh; overflow-y: auto; }
+.admin-heading { margin: 8px 0; font-size: clamp(2rem, 4vw, 2.75rem); font-weight: 700; line-height: 1.2; }
+.admin-summary { display: flex; align-items: center; gap: 20px; padding: 24px; }
+.summary-icon { display: grid; width: 56px; height: 56px; place-items: center; border-radius: 14px; background: var(--campaign-surface-low); color: var(--q-primary); }
+.summary-number { color: var(--q-primary); font-size: 2rem; font-weight: 700; line-height: 1; }
+.summary-label { margin-top: 6px; color: var(--campaign-muted); }
+.admin-campaign-card { padding: 8px 12px; }
+.admin-campaign-card .text-h6 { font-weight: 600; }
+.admin-description { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.campaign-form-dialog { width: min(80rem, 96vw); max-width: 80rem; max-height: 94vh; border-radius: 20px; }
+.campaign-form-dialog .q-btn { min-height: 48px; border-radius: 8px; }
+.form-header { position: relative; padding: 28px 32px; }
+.form-close { position: absolute; top: 20px; right: 20px; }
+.campaign-form-body { max-height: calc(94vh - 120px); overflow-y: auto; padding: 24px 32px 0; background: var(--campaign-surface); }
+.campaign-editor { display: grid; grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr); gap: 20px; }
+.campaign-editor-main, .campaign-editor-side { display: flex; min-width: 0; flex-direction: column; gap: 20px; }
+.editor-section { padding: 24px; }
+.editor-section-title { display: flex; align-items: center; gap: 8px; margin: 0 0 24px; color: var(--campaign-text); font-size: 1.15rem; font-weight: 600; }
+.editor-section-title .q-icon { color: var(--q-primary); }
+.goal-row + .goal-row { margin-top: 16px; }
+.cover-preview { height: 160px; overflow: hidden; margin-top: 16px; border-radius: 8px; background: var(--campaign-surface-low); }
+.cover-preview .q-img { height: 100%; }
+.summary-title { margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; }
+.form-actions { position: sticky; bottom: 0; z-index: 1; display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: 8px; margin: 4px -32px 0; padding: 16px 32px; border-top: 1px solid var(--campaign-border); background: #fff; }
+@media (max-width: 850px) { .campaign-editor { grid-template-columns: 1fr; } }
+@media (max-width: 599px) {
+  .form-header { padding: 24px 20px; }
+  .campaign-form-body { padding: 20px 16px 0; }
+  .editor-section { padding: 20px; }
+  .form-actions { margin: 4px -16px 0; padding: 12px 16px; }
+}
 </style>

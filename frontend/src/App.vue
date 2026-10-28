@@ -22,10 +22,12 @@ async function logout() {
 
 <template>
   <q-layout view="hHh Lpr fFf">
-    <q-header v-if="!isAuthenticationPage" elevated class="bg-primary text-white">
-      <q-toolbar>
+    <q-header v-if="!isAuthenticationPage" class="bg-white text-dark app-header">
+      <q-toolbar class="app-toolbar">
         <q-btn flat dense round icon="menu" aria-label="Abrir menu" @click="app.toggleDrawer" />
-        <q-toolbar-title>Gestão de ONG</q-toolbar-title>
+        <q-toolbar-title class="app-brand">Conecta <span>Sertão</span></q-toolbar-title>
+        <q-btn flat label="Campanhas" to="/" class="app-top-link gt-xs" />
+        <q-btn v-if="auth.user?.role === 'ADMINISTRADOR'" flat label="Gestão" to="/admin" class="app-top-link gt-xs" />
         <q-btn
           v-if="auth.user"
           flat
@@ -67,5 +69,27 @@ async function logout() {
     <q-page-container>
       <router-view />
     </q-page-container>
+
+    <q-footer v-if="!isAuthenticationPage" class="app-mobile-nav lt-sm">
+      <nav aria-label="Navegação principal">
+        <q-tabs no-caps align="justify" active-color="primary" indicator-color="primary">
+          <q-route-tab to="/" exact icon="campaign" label="Campanhas" />
+          <q-route-tab to="/sobre" icon="info" label="Sobre" />
+          <q-route-tab v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" icon="admin_panel_settings" label="Gestão" />
+          <q-route-tab v-else-if="auth.user" to="/perfil" icon="person" label="Perfil" />
+        </q-tabs>
+      </nav>
+    </q-footer>
   </q-layout>
 </template>
+
+<style scoped>
+.app-header { border-bottom: 1px solid #d9e3f6; }
+.app-toolbar { max-width: 1264px; min-height: 72px; margin: 0 auto; padding: 0 32px; gap: 8px; }
+.app-brand { color: #00288e; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.03em; }
+.app-brand span { color: #9d4300; }
+.app-top-link { color: #444653; }
+.app-mobile-nav { border-top: 1px solid #d9e3f6; background: #fff; color: #444653; }
+.app-mobile-nav :deep(.q-tab) { min-height: 64px; }
+@media (max-width: 599px) { .app-toolbar { min-height: 64px; padding: 0 16px; } }
+</style>

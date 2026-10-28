@@ -31,22 +31,23 @@ onMounted(() => {
 </script>
 
 <template>
-  <q-page padding>
-    <div class="row items-end justify-between q-mb-lg">
-      <div>
-        <div class="text-overline text-primary">Conecta Sertão</div>
-        <h1 class="text-h4 q-my-sm">Campanhas de arrecadação</h1>
-        <p class="text-body1 text-grey-8 q-mb-none">Acompanhe as campanhas ativas e veja como contribuir.</p>
+  <q-page class="campaign-page">
+    <header class="mural-hero q-mb-xl">
+      <div class="mural-hero-content">
+        <div class="campaign-eyebrow">Conecta Sertão · Faça parte</div>
+        <h1>Pequenos gestos transformam o nosso sertão.</h1>
+        <p>Explore campanhas de arrecadação ativas e conheça os itens de que cada iniciativa precisa.</p>
+        <a href="#campaign-results-title" class="hero-anchor">Explorar campanhas <q-icon name="arrow_forward" aria-hidden="true" /></a>
       </div>
-    </div>
+      <div class="mural-hero-aside" aria-hidden="true"><q-icon name="volunteer_activism" size="5rem" /></div>
+    </header>
 
-    <section class="q-mb-lg" aria-labelledby="category-filter-title">
-      <h2 id="category-filter-title" class="text-subtitle1 q-mb-sm">Filtrar por categoria</h2>
-      <div class="row q-gutter-sm" role="group" aria-label="Categorias de campanhas">
+    <section class="category-section q-mb-xl" aria-labelledby="category-filter-title">
+      <h2 id="category-filter-title" class="campaign-section-title q-mb-md">Explore por categoria</h2>
+      <div class="category-chips" role="group" aria-label="Categorias de campanhas">
         <q-btn
-          unelevated
-          :outline="Boolean(mural.selectedCategory.value)"
-          :color="mural.selectedCategory.value ? 'grey-7' : 'primary'"
+          no-caps unelevated class="category-chip"
+          :class="{ 'category-chip-active': !mural.selectedCategory.value }"
           label="Todas"
           :aria-pressed="!mural.selectedCategory.value"
           :disable="mural.categoriesLoading.value"
@@ -55,9 +56,8 @@ onMounted(() => {
         <q-btn
           v-for="category in mural.categories.value"
           :key="category.id"
-          unelevated
-          :outline="mural.selectedCategory.value?.id !== category.id"
-          :color="mural.selectedCategory.value?.id === category.id ? 'primary' : 'grey-7'"
+          no-caps unelevated class="category-chip"
+          :class="{ 'category-chip-active': mural.selectedCategory.value?.id === category.id }"
           :label="category.name"
           :aria-pressed="mural.selectedCategory.value?.id === category.id"
           :disable="mural.categoriesLoading.value"
@@ -82,7 +82,7 @@ onMounted(() => {
     </q-banner>
 
     <div class="row items-center justify-between q-mb-md">
-      <h2 id="campaign-results-title" ref="resultsHeading" class="text-h5 q-my-none" tabindex="-1">
+      <h2 id="campaign-results-title" ref="resultsHeading" class="campaign-section-title" tabindex="-1">
         {{ mural.selectedCategory.value ? `Campanhas: ${mural.selectedCategory.value.name}` : 'Campanhas disponíveis' }}
       </h2>
       <div v-if="!mural.loading.value && !mural.errorMessage.value && mural.total.value > 0" class="text-body2 text-grey-8" aria-live="polite">
@@ -102,20 +102,22 @@ onMounted(() => {
           class="campaign-card-link"
           :aria-label="`Ver detalhes da campanha ${campaign.title}`"
         >
-          <q-card bordered flat class="full-height campaign-card">
+          <q-card flat class="full-height campaign-card campaign-surface">
             <div v-if="campaign.photoUrl" class="campaign-image">
               <q-img :src="campaign.photoUrl" :alt="campaign.title" fit="cover" />
             </div>
             <div v-else class="campaign-image campaign-image-fallback" role="img" :aria-label="`Imagem não disponível para ${campaign.title}`">
               <q-icon name="volunteer_activism" size="3rem" aria-hidden="true" />
             </div>
-            <q-card-section>
-              <h3 class="text-h6 q-my-none">{{ campaign.title }}</h3>
+            <q-card-section class="campaign-card-body">
+              <div class="campaign-eyebrow">Campanha ativa</div>
+              <h3 class="text-h6 q-mt-sm q-mb-none">{{ campaign.title }}</h3>
               <div class="text-caption text-grey-7 q-mt-xs">
                 Início: {{ mural.formatCampaignDate(campaign.startsAt) }}
                 <span v-if="campaign.endsAt"> · Encerramento: {{ mural.formatCampaignDate(campaign.endsAt) }}</span>
               </div>
               <p class="text-body2 q-mb-none q-mt-md campaign-description">{{ campaign.description }}</p>
+              <div class="card-action">Ver campanha <q-icon name="arrow_forward" aria-hidden="true" /></div>
             </q-card-section>
           </q-card>
         </router-link>
@@ -156,6 +158,61 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.mural-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(210px, 1fr);
+  gap: 16px;
+}
+.mural-hero-content {
+  padding: clamp(32px, 5vw, 64px);
+  border-radius: 24px;
+  background: var(--campaign-surface-low);
+}
+.mural-hero h1 {
+  max-width: 15ch;
+  margin: 16px 0;
+  color: var(--campaign-text);
+  font-size: clamp(2rem, 4vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+}
+.mural-hero p { max-width: 52ch; color: var(--campaign-muted); font-size: 1rem; }
+.hero-anchor {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 0 20px;
+  border-radius: 8px;
+  background: var(--q-secondary);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.mural-hero-aside {
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+  background: #dde1ff;
+  color: var(--q-primary);
+}
+.category-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.category-chip {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--campaign-border);
+  border-radius: 999px !important;
+  background: #fff;
+  color: var(--campaign-muted);
+}
+.category-chip-active { border-color: var(--q-primary); background: var(--q-primary); color: #fff; }
+.campaign-card { overflow: hidden; transition: transform 150ms ease, box-shadow 150ms ease; }
+.campaign-card-link:hover .campaign-card { transform: translateY(-3px); box-shadow: 0 8px 22px rgb(0 40 142 / 18%); }
+.campaign-card-body { display: flex; min-height: 215px; flex-direction: column; }
+.campaign-card h3 { font-weight: 600; }
+.card-action { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 20px; color: var(--q-primary); font-weight: 600; }
 .campaign-image {
   aspect-ratio: 16 / 9;
   overflow: hidden;
@@ -169,11 +226,15 @@ onMounted(() => {
   display: grid;
   place-items: center;
   color: var(--q-primary);
-  background: #eaf2f8;
+  background: var(--campaign-surface-low);
 }
 
 .campaign-description {
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 
 .campaign-card-link {
@@ -184,7 +245,14 @@ onMounted(() => {
 }
 
 :deep(:focus-visible) {
-  outline: 3px solid #146c94;
+  outline: 3px solid #9d4300;
   outline-offset: 2px;
 }
+
+@media (max-width: 599px) {
+  .mural-hero { grid-template-columns: 1fr; }
+  .mural-hero-aside { display: none; }
+  .mural-hero-content { padding: 32px 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .campaign-card { transition: none; } }
 </style>
