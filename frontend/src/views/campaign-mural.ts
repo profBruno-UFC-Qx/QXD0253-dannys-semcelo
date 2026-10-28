@@ -2,6 +2,7 @@ import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import { CampaignApiError, getPublicCampaignDetail, listPublicCampaignCategories, listPublicCampaigns } from '../services/campaign-api'
 import type { Campaign, CampaignCategory } from '../types/campaign'
 import { formatCampaignDate } from '../utils/campaign-format'
+import { averageCampaignProgress } from './campaign-detail'
 
 const pageSize = 20
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -69,9 +70,7 @@ export function useCampaignMural({
         try {
           const detail = await fetchDetail(campaign.id)
           if (activeRequest !== requestId) return
-          const percentage = detail.items.length
-            ? Math.round(detail.items.reduce((sum, item) => sum + Math.min(item.percentage, 100), 0) / detail.items.length)
-            : null
+          const percentage = averageCampaignProgress(detail.items)
           progressById.value = { ...progressById.value, [campaign.id]: percentage }
         } catch {
           if (activeRequest === requestId) progressById.value = { ...progressById.value, [campaign.id]: null }

@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCampaignMural } from './campaign-mural'
 import { useAuthStore } from '../stores/auth'
+import { campaignDaysUntil, isCampaignUrgent } from '../utils/campaign-deadline'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,27 +21,13 @@ const pageNumbers = computed(() => {
   return Array.from({ length: end - adjustedStart + 1 }, (_, index) => adjustedStart + index)
 })
 
-function daysUntil(date: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date)
-  if (!match) return null
-  const now = new Date()
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-  const end = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-  return Math.round((end - today) / 86_400_000)
-}
-
 function deadlineLabel(date: string | null): string {
   if (!date) return 'Sem prazo definido'
-  const days = daysUntil(date)
+  const days = campaignDaysUntil(date)
   if (days === 0) return 'Encerra hoje'
   if (days === 1) return 'Encerra amanhã'
   if (days !== null && days > 1) return `Encerra em ${days} dias`
   return `Até ${mural.formatCampaignDate(date)}`
-}
-
-function isUrgent(date: string | null): boolean {
-  const days = date ? daysUntil(date) : null
-  return days !== null && days >= 0 && days <= 5
 }
 
 watch(mural.focusResults, async (shouldFocus) => {
@@ -146,7 +133,7 @@ onMounted(() => {
           <q-card flat class="full-height campaign-card campaign-surface">
             <div v-if="campaign.photoUrl" class="campaign-image">
               <q-img :src="campaign.photoUrl" :alt="campaign.title" fit="cover" />
-              <span v-if="isUrgent(campaign.endsAt)" class="urgent-badge"><span />Urgente</span>
+              <span v-if="isCampaignUrgent(campaign.endsAt)" class="urgent-badge"><span />Urgente</span>
             </div>
             <div v-else class="campaign-image campaign-image-fallback" role="img" :aria-label="`Imagem não disponível para ${campaign.title}`">
               <q-icon name="volunteer_activism" size="3rem" aria-hidden="true" />

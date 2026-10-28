@@ -2,7 +2,7 @@ import { nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import { CampaignApiError } from '../src/services/campaign-api'
 import type { CampaignDetail } from '../src/types/campaign'
-import { useCampaignDetail, getMuralReturnLocation, formatCampaignQuantity, clampProgress } from '../src/views/campaign-detail'
+import { useCampaignDetail, getMuralReturnLocation, formatCampaignQuantity, clampProgress, averageCampaignProgress } from '../src/views/campaign-detail'
 
 const detail: CampaignDetail = {
   id: 'campaign-1', title: 'Campanha', description: 'Descrição', photoUrl: null,
@@ -70,6 +70,11 @@ describe('campaign detail', () => {
     expect(clampProgress(64)).toBe(64)
     expect(clampProgress(120)).toBe(100)
     expect(formatCampaignQuantity('320.125')).toBe('320,125')
+    expect(averageCampaignProgress([])).toBeNull()
+    expect(averageCampaignProgress([
+      detail.items[0]!,
+      { ...detail.items[0]!, itemId: 'item-2', percentage: 120 },
+    ])).toBe(82)
   })
 
   it('returns to the mural while preserving the originating page and category', () => {

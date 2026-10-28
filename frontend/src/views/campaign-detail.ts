@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
 import { CampaignApiError, getPublicCampaignDetail } from '../services/campaign-api'
-import type { CampaignDetail } from '../types/campaign'
+import type { CampaignDetail, CampaignDetailItem } from '../types/campaign'
 
 type CampaignDetailLoader = typeof getPublicCampaignDetail
 
@@ -46,6 +46,11 @@ export function useCampaignDetail(campaignId: Ref<string>, fetchDetail: Campaign
 
 export function clampProgress(percentage: number): number {
   return Number.isFinite(percentage) ? Math.min(100, Math.max(0, percentage)) : 0
+}
+
+export function averageCampaignProgress(items: CampaignDetailItem[]): number | null {
+  if (items.length === 0) return null
+  return Math.round(items.reduce((sum, item) => sum + clampProgress(item.percentage), 0) / items.length)
 }
 
 export function formatCampaignQuantity(quantity: string): string {

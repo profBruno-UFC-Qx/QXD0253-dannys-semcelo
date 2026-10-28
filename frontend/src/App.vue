@@ -10,6 +10,7 @@ const route = useRoute()
 const router = useRouter()
 const isAuthenticationPage = computed(() => ['/login', '/esqueci-senha', '/redefinir-senha'].includes(route.path))
 const isAdminPage = computed(() => route.path.startsWith('/admin'))
+const isDetailPage = computed(() => route.name === 'campaign-detail')
 
 onMounted(() => {
   void auth.restoreSession().catch(() => undefined)
@@ -23,7 +24,7 @@ async function logout() {
 
 <template>
   <q-layout view="hHh Lpr fFf">
-    <q-header v-if="!isAuthenticationPage && !isAdminPage" class="public-header gt-sm">
+    <q-header v-if="!isAuthenticationPage && !isAdminPage && !isDetailPage" class="public-header gt-sm">
       <q-toolbar class="public-toolbar">
         <router-link to="/" class="public-brand">Quero Doar</router-link>
         <nav class="public-links" aria-label="Navegação principal">
@@ -84,7 +85,7 @@ async function logout() {
       <router-view />
     </q-page-container>
 
-    <q-footer v-if="!isAuthenticationPage && !isAdminPage" class="app-mobile-nav lt-md">
+    <q-footer v-if="!isAuthenticationPage && !isAdminPage && !isDetailPage" class="app-mobile-nav lt-md">
       <nav aria-label="Navegação principal">
         <q-tabs no-caps align="justify" active-color="primary" indicator-color="transparent">
           <q-route-tab to="/" exact icon="view_quilt" label="Mural" />
