@@ -137,6 +137,24 @@ describe('campaign mural controller', () => {
     expect(mural.campaigns.value).toEqual([campaign])
   })
 
+  it('clears a stale category when the catalogue is empty and loads the first unfiltered page', async () => {
+    const { mural, query, fetchCampaigns, navigations } = createMural({
+      initialQuery: { page: '2', categoria: category.id },
+      fetchCategories: vi.fn().mockResolvedValue([]),
+    })
+
+    await mural.initialize()
+    await settle()
+
+    expect(query.value).toEqual({})
+    expect(navigations).toEqual([{ query: {}, replace: true }])
+    expect(fetchCampaigns).toHaveBeenCalledTimes(1)
+    expect(fetchCampaigns).toHaveBeenCalledWith(1, 20, undefined)
+    expect(mural.selectedCategory.value).toBeUndefined()
+    expect(mural.campaigns.value).toEqual([campaign])
+    expect(mural.categoryError.value).toContain('não está mais disponível')
+  })
+
   it('offers a retry for the current query and can recover when the server rejects a category filter', async () => {
     const fetchCampaigns = vi.fn()
       .mockRejectedValueOnce(new CampaignApiError('Filtro inválido.', 400))

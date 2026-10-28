@@ -71,11 +71,13 @@ export function useCampaignMural({
     const categoryValue = queryString(source.categoria)
     const categoryId = categoryValue && uuidPattern.test(categoryValue) ? categoryValue : undefined
     let next = { ...source }
-    const pageNumber = parsedPage ?? 1
+    let pageNumber = parsedPage ?? 1
     if (parsedPage === null) next = withPage(next, 1)
     if (source.categoria !== undefined && !categoryId) delete next.categoria
-    if (categoryId && categories.value.length && !categories.value.some((category) => category.id === categoryId)) {
+    if (categoryId && !categories.value.some((category) => category.id === categoryId)) {
+      next = withPage(next, 1)
       delete next.categoria
+      pageNumber = 1
       categoryError.value = 'A categoria selecionada não está mais disponível. Exibindo todas as campanhas.'
     }
     return { query: next, page: pageNumber, categoryId: next.categoria ? categoryId : undefined }
