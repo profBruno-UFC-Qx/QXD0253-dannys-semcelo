@@ -9,6 +9,7 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const isAuthenticationPage = computed(() => ['/login', '/esqueci-senha', '/redefinir-senha'].includes(route.path))
+const isAdminPage = computed(() => route.path.startsWith('/admin'))
 
 onMounted(() => {
   void auth.restoreSession().catch(() => undefined)
@@ -22,29 +23,47 @@ async function logout() {
 
 <template>
   <q-layout view="hHh Lpr fFf">
-    <q-header v-if="!isAuthenticationPage" class="bg-white text-dark app-header">
-      <q-toolbar class="app-toolbar">
-        <q-btn flat dense round icon="menu" aria-label="Abrir menu" @click="app.toggleDrawer" />
-        <q-toolbar-title class="app-brand">Conecta <span>Sertão</span></q-toolbar-title>
-        <q-btn flat label="Campanhas" to="/" class="app-top-link gt-xs" />
-        <q-btn v-if="auth.user?.role === 'ADMINISTRADOR'" flat label="Gestão" to="/admin" class="app-top-link gt-xs" />
-        <q-btn
-          v-if="auth.user"
-          flat
-          label="Sair"
-          aria-label="Sair da conta"
-          @click="logout"
-        />
-        <q-btn v-else flat label="Entrar" to="/login" />
+    <q-header v-if="!isAuthenticationPage && !isAdminPage" class="public-header gt-sm">
+      <q-toolbar class="public-toolbar">
+        <router-link to="/" class="public-brand">Quero Doar</router-link>
+        <nav class="public-links" aria-label="Navegação principal">
+          <router-link to="/" class="public-link" :class="{ 'public-link-active': route.path === '/' }">Mural</router-link>
+          <router-link to="/sobre" class="public-link" :class="{ 'public-link-active': route.path === '/sobre' }">Sobre</router-link>
+          <router-link v-if="auth.user" to="/perfil" class="public-link" :class="{ 'public-link-active': route.path === '/perfil' }">Perfil</router-link>
+          <router-link v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" class="public-link">Gestão</router-link>
+        </nav>
+        <div class="public-actions">
+          <q-btn v-if="auth.user" flat round icon="account_circle" aria-label="Abrir menu da conta">
+            <q-menu>
+              <q-list style="min-width: 160px">
+                <q-item clickable v-close-popup to="/perfil"><q-item-section>Meu perfil</q-item-section></q-item>
+                <q-item clickable v-close-popup @click="logout"><q-item-section>Sair</q-item-section></q-item>
+              </q-list>
+            </q-menu>
+          </q-btn>
+          <q-btn v-else flat round icon="account_circle" aria-label="Entrar ou cadastrar" to="/login" />
+        </div>
       </q-toolbar>
     </q-header>
 
-    <q-drawer v-if="!isAuthenticationPage" v-model="app.drawerOpen" show-if-above bordered>
+    <q-header v-if="isAdminPage" class="admin-mobile-header lt-md">
+      <q-toolbar>
+        <q-btn flat round icon="menu" aria-label="Abrir menu administrativo" @click="app.toggleDrawer" />
+        <q-toolbar-title>Gestão de campanhas</q-toolbar-title>
+      </q-toolbar>
+    </q-header>
+
+    <q-drawer v-if="isAdminPage" v-model="app.drawerOpen" show-if-above bordered class="admin-drawer">
       <q-list>
-        <q-item-label header>Navegação</q-item-label>
+        <q-item-label header class="admin-drawer-brand">Quero Doar</q-item-label>
+        <q-item-label header>Administração</q-item-label>
+        <q-item clickable v-ripple to="/admin" exact>
+          <q-item-section avatar><q-icon name="campaign" /></q-item-section>
+          <q-item-section>Campanhas</q-item-section>
+        </q-item>
         <q-item clickable v-ripple to="/" exact>
-          <q-item-section avatar><q-icon name="home" /></q-item-section>
-          <q-item-section>Início</q-item-section>
+          <q-item-section avatar><q-icon name="view_quilt" /></q-item-section>
+          <q-item-section>Ver mural</q-item-section>
         </q-item>
         <q-item clickable v-ripple to="/sobre">
           <q-item-section avatar><q-icon name="info" /></q-item-section>
@@ -54,14 +73,9 @@ async function logout() {
           <q-item-section avatar><q-icon name="manage_accounts" /></q-item-section>
           <q-item-section>Meu perfil</q-item-section>
         </q-item>
-        <q-item
-          v-if="auth.user?.role === 'ADMINISTRADOR'"
-          clickable
-          v-ripple
-          to="/admin"
-        >
-          <q-item-section avatar><q-icon name="admin_panel_settings" /></q-item-section>
-          <q-item-section>Administração</q-item-section>
+        <q-item clickable v-ripple @click="logout">
+          <q-item-section avatar><q-icon name="logout" /></q-item-section>
+          <q-item-section>Sair</q-item-section>
         </q-item>
       </q-list>
     </q-drawer>
@@ -70,13 +84,21 @@ async function logout() {
       <router-view />
     </q-page-container>
 
-    <q-footer v-if="!isAuthenticationPage" class="app-mobile-nav lt-sm">
+    <q-footer v-if="!isAuthenticationPage && !isAdminPage" class="app-mobile-nav lt-md">
       <nav aria-label="Navegação principal">
-        <q-tabs no-caps align="justify" active-color="primary" indicator-color="primary">
-          <q-route-tab to="/" exact icon="campaign" label="Campanhas" />
+        <q-tabs no-caps align="justify" active-color="primary" indicator-color="transparent">
+          <q-route-tab to="/" exact icon="view_quilt" label="Mural" />
           <q-route-tab to="/sobre" icon="info" label="Sobre" />
           <q-route-tab v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" icon="admin_panel_settings" label="Gestão" />
-          <q-route-tab v-else-if="auth.user" to="/perfil" icon="person" label="Perfil" />
+          <q-tab v-else-if="auth.user" icon="person" label="Conta" aria-label="Abrir menu da conta">
+            <q-menu>
+              <q-list style="min-width: 160px">
+                <q-item clickable v-close-popup to="/perfil"><q-item-section>Meu perfil</q-item-section></q-item>
+                <q-item clickable v-close-popup @click="logout"><q-item-section>Sair</q-item-section></q-item>
+              </q-list>
+            </q-menu>
+          </q-tab>
+          <q-route-tab v-else to="/login" icon="person" label="Entrar" />
         </q-tabs>
       </nav>
     </q-footer>
@@ -84,12 +106,18 @@ async function logout() {
 </template>
 
 <style scoped>
-.app-header { border-bottom: 1px solid #d9e3f6; }
-.app-toolbar { max-width: 1264px; min-height: 72px; margin: 0 auto; padding: 0 32px; gap: 8px; }
-.app-brand { color: #00288e; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.03em; }
-.app-brand span { color: #9d4300; }
-.app-top-link { color: #444653; }
-.app-mobile-nav { border-top: 1px solid #d9e3f6; background: #fff; color: #444653; }
-.app-mobile-nav :deep(.q-tab) { min-height: 64px; }
-@media (max-width: 599px) { .app-toolbar { min-height: 64px; padding: 0 16px; } }
+.public-header { background: var(--campaign-surface); color: var(--campaign-text); box-shadow: var(--campaign-shadow); }
+.public-toolbar { max-width: 1280px; min-height: 72px; margin: 0 auto; padding: 0 32px; }
+.public-brand { color: var(--q-secondary); font-size: 24px; font-weight: 700; text-decoration: none; }
+.public-links { display: flex; align-items: stretch; gap: 32px; height: 72px; margin: 0 auto; }
+.public-link { display: flex; align-items: center; border-bottom: 2px solid transparent; color: var(--campaign-muted); font-size: 14px; font-weight: 500; text-decoration: none; }
+.public-link:hover, .public-link-active { border-bottom-color: var(--q-primary); color: var(--q-primary); font-weight: 700; }
+.public-actions { color: var(--q-primary); }
+.public-actions .q-btn { width: 48px; height: 48px; }
+.admin-mobile-header { background: var(--q-primary); color: #fff; }
+.admin-drawer { background: #fff; }
+.admin-drawer-brand { padding: 24px 16px; color: var(--q-secondary); font-size: 24px; font-weight: 700; }
+.app-mobile-nav { border-radius: 16px 16px 0 0; background: var(--campaign-surface); box-shadow: 0 -4px 12px rgb(0 0 0 / 5%); color: var(--campaign-muted); }
+.app-mobile-nav :deep(.q-tab) { min-height: 72px; }
+.app-mobile-nav :deep(.q-tab--active .q-tab__content) { padding: 4px 16px; border-radius: 999px; background: #1e40af; color: #fff; }
 </style>

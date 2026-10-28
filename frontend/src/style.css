@@ -21,7 +21,7 @@ body {
 }
 
 .q-page.campaign-page {
-  width: min(100%, 1264px);
+  width: min(100%, 1280px);
   margin: 0 auto;
   padding: 32px;
 }

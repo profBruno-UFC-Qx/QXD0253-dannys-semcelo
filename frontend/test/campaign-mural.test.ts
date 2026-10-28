@@ -1,7 +1,7 @@
 import { nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import { CampaignApiError } from '../src/services/campaign-api'
-import type { Campaign, CampaignCategory, CampaignPage } from '../src/types/campaign'
+import type { Campaign, CampaignCategory, CampaignDetail, CampaignPage } from '../src/types/campaign'
 import { useCampaignMural } from '../src/views/campaign-mural'
 
 const category: CampaignCategory = { id: '10000000-0000-4000-8000-000000000001', name: 'Alimentos' }
@@ -24,10 +24,12 @@ function createMural(options: {
   initialQuery?: Record<string, string>
   fetchCampaigns?: ReturnType<typeof vi.fn>
   fetchCategories?: ReturnType<typeof vi.fn>
+  fetchDetail?: ReturnType<typeof vi.fn>
 } = {}) {
   const query = ref<Record<string, string | string[] | null | undefined>>(options.initialQuery ?? {})
   const fetchCampaigns = options.fetchCampaigns ?? vi.fn().mockResolvedValue(page())
   const fetchCategories = options.fetchCategories ?? vi.fn().mockResolvedValue([category])
+  const fetchDetail = options.fetchDetail ?? vi.fn().mockResolvedValue({ ...campaign, items: [] } satisfies CampaignDetail)
   const navigations: Array<{ query: typeof query.value; replace: boolean }> = []
   const mural = useCampaignMural({
     query,
@@ -37,8 +39,9 @@ function createMural(options: {
     },
     fetchCampaigns: fetchCampaigns as never,
     fetchCategories: fetchCategories as never,
+    fetchDetail: fetchDetail as never,
   })
-  return { mural, query, fetchCampaigns, fetchCategories, navigations }
+  return { mural, query, fetchCampaigns, fetchCategories, fetchDetail, navigations }
 }
 
 describe('campaign mural controller', () => {
@@ -153,6 +156,21 @@ describe('campaign mural controller', () => {
     expect(mural.selectedCategory.value).toBeUndefined()
     expect(mural.campaigns.value).toEqual([campaign])
     expect(mural.categoryError.value).toContain('não está mais disponível')
+  })
+
+  it('computes card progress from the real item goals, capped for display', async () => {
+    const fetchDetail = vi.fn().mockResolvedValue({
+      ...campaign,
+      items: [
+        { itemId: '1', name: 'Arroz', unit: 'kg', targetQuantity: '10', receivedQuantity: '12', percentage: 120 },
+        { itemId: '2', name: 'Feijão', unit: 'kg', targetQuantity: '10', receivedQuantity: '5', percentage: 50 },
+      ],
+    } satisfies CampaignDetail)
+    const { mural } = createMural({ fetchDetail })
+    await mural.initialize()
+    await settle()
+    expect(fetchDetail).toHaveBeenCalledWith(campaign.id)
+    expect(mural.progressById.value[campaign.id]).toBe(75)
   })
 
   it('offers a retry for the current query and can recover when the server rejects a category filter', async () => {
