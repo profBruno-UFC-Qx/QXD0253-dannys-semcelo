@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { loadAvailableAdminCampaignPage } from '../src/views/admin-campaigns'
-import type { AdminCampaignPage } from '../src/types/campaign'
+import { filterAdminCampaigns, loadAvailableAdminCampaignPage } from '../src/views/admin-campaigns'
+import type { AdminCampaign, AdminCampaignItem, AdminCampaignPage } from '../src/types/campaign'
 
 describe('admin campaign pagination', () => {
   it('loads the last available page after campaigns were removed elsewhere', async () => {
@@ -21,5 +21,23 @@ describe('admin campaign pagination', () => {
 
     await expect(loadAvailableAdminCampaignPage('token', 1, 20, fetchPage)).resolves.toBe(emptyPage)
     expect(fetchPage).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('admin campaign page filters', () => {
+  const campaigns = [
+    { title: 'Sertão Solidário', description: 'Apoio local', status: 'ATIVA', goals: [{ itemId: 'item-1', itemName: 'Arroz' }] },
+    { title: 'Campanha do Agasalho', description: 'Roupas para famílias', status: 'RASCUNHO', goals: [{ itemId: 'item-2', itemName: 'Cobertor' }] },
+  ] as AdminCampaign[]
+  const items = [
+    { id: 'item-1', categoryName: 'Alimentos' },
+    { id: 'item-2', categoryName: 'Vestuário' },
+  ] as AdminCampaignItem[]
+
+  it('filters the loaded page by status and title, item or category', () => {
+    expect(filterAdminCampaigns(campaigns, 'ATIVA', '', items)).toEqual([campaigns[0]])
+    expect(filterAdminCampaigns(campaigns, 'TODAS', 'AGASALHO', items)).toEqual([campaigns[1]])
+    expect(filterAdminCampaigns(campaigns, 'TODAS', 'arroz', items)).toEqual([campaigns[0]])
+    expect(filterAdminCampaigns(campaigns, 'TODAS', 'vestuário', items)).toEqual([campaigns[1]])
   })
 })

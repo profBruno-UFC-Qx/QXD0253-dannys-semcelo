@@ -32,6 +32,13 @@ body {
   padding: 0;
 }
 
+.q-page.campaign-page.admin-page {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 40px 32px 64px;
+}
+
 .campaign-surface {
   border: 1px solid var(--campaign-border);
   border-radius: 16px;
@@ -70,4 +77,5 @@ body {
 
 @media (max-width: 599px) {
   .q-page.campaign-page { padding: 20px 16px 32px; }
+  .q-page.campaign-page.admin-page { padding: 24px 16px 48px; }
 }

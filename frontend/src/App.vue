@@ -23,7 +23,7 @@ async function logout() {
 </script>
 
 <template>
-  <q-layout view="hHh Lpr fFf">
+  <q-layout :view="isAdminPage ? 'lHh Lpr fFf' : 'hHh Lpr fFf'">
     <q-header v-if="!isAuthenticationPage && !isAdminPage && !isDetailPage" class="public-header gt-sm">
       <q-toolbar class="public-toolbar">
         <router-link to="/" class="public-brand">Quero Doar</router-link>
@@ -47,38 +47,34 @@ async function logout() {
       </q-toolbar>
     </q-header>
 
-    <q-header v-if="isAdminPage" class="admin-mobile-header lt-md">
-      <q-toolbar>
-        <q-btn flat round icon="menu" aria-label="Abrir menu administrativo" @click="app.toggleDrawer" />
-        <q-toolbar-title>Gestão de campanhas</q-toolbar-title>
+    <q-header v-if="isAdminPage" class="admin-header">
+      <q-toolbar class="admin-toolbar">
+        <q-btn flat round icon="menu" aria-label="Abrir menu administrativo" class="lt-md" @click="app.toggleDrawer" />
+        <div class="admin-topbar-location"><q-icon name="location_on" size="1.25rem" aria-hidden="true" class="gt-xs" /><span class="gt-xs">Polo Quixadá / Sertão Central</span><span class="lt-sm">Campanhas</span></div>
+        <q-space />
+        <q-btn flat round icon="search" aria-label="Buscar campanhas" @click="app.focusAdminSearch" />
+        <q-btn flat round icon="person" aria-label="Meu perfil" to="/perfil" class="admin-account" />
       </q-toolbar>
     </q-header>
 
-    <q-drawer v-if="isAdminPage" v-model="app.drawerOpen" show-if-above bordered class="admin-drawer">
-      <q-list>
-        <q-item-label header class="admin-drawer-brand">Quero Doar</q-item-label>
-        <q-item-label header>Administração</q-item-label>
-        <q-item clickable v-ripple to="/admin" exact>
-          <q-item-section avatar><q-icon name="campaign" /></q-item-section>
-          <q-item-section>Campanhas</q-item-section>
-        </q-item>
-        <q-item clickable v-ripple to="/" exact>
-          <q-item-section avatar><q-icon name="view_quilt" /></q-item-section>
-          <q-item-section>Ver mural</q-item-section>
-        </q-item>
-        <q-item clickable v-ripple to="/sobre">
-          <q-item-section avatar><q-icon name="info" /></q-item-section>
-          <q-item-section>Sobre</q-item-section>
-        </q-item>
-        <q-item v-if="auth.user" clickable v-ripple to="/perfil">
-          <q-item-section avatar><q-icon name="manage_accounts" /></q-item-section>
-          <q-item-section>Meu perfil</q-item-section>
-        </q-item>
-        <q-item clickable v-ripple @click="logout">
-          <q-item-section avatar><q-icon name="logout" /></q-item-section>
-          <q-item-section>Sair</q-item-section>
-        </q-item>
-      </q-list>
+    <q-drawer v-if="isAdminPage" v-model="app.drawerOpen" show-if-above bordered :width="288" class="admin-drawer">
+      <div class="admin-drawer-layout">
+        <div>
+          <div class="admin-drawer-brand"><span class="admin-brand-icon"><q-icon name="diversity_1" size="1.5rem" /></span><span><strong>Gestão Quixadá</strong><small>Administrador</small></span></div>
+          <nav class="admin-nav" aria-label="Navegação administrativa">
+            <router-link to="/admin" class="admin-nav-link admin-nav-active" aria-current="page"><q-icon name="volunteer_activism" size="1.25rem" />Campanhas</router-link>
+            <button type="button" class="admin-nav-link" @click="app.focusAdminSearch"><q-icon name="search" size="1.25rem" />Buscar campanhas</button>
+            <router-link to="/" class="admin-nav-link"><q-icon name="view_quilt" size="1.25rem" />Ver mural</router-link>
+            <router-link to="/sobre" class="admin-nav-link"><q-icon name="info" size="1.25rem" />Sobre o projeto</router-link>
+            <router-link to="/perfil" class="admin-nav-link"><q-icon name="manage_accounts" size="1.25rem" />Meu perfil</router-link>
+          </nav>
+        </div>
+        <div class="admin-drawer-bottom">
+          <q-btn unelevated color="secondary" icon="add_circle" label="Nova Campanha" no-caps class="full-width" @click="app.requestCreateCampaign" />
+          <div class="admin-user"><span class="admin-user-icon"><q-icon name="person" /></span><span>Conecta Sertão<small>Quixadá, CE</small></span></div>
+          <button type="button" class="admin-logout" @click="logout"><q-icon name="logout" /> Sair</button>
+        </div>
+      </div>
     </q-drawer>
 
     <q-page-container>
@@ -115,9 +111,29 @@ async function logout() {
 .public-link:hover, .public-link-active { border-bottom-color: var(--q-primary); color: var(--q-primary); font-weight: 700; }
 .public-actions { color: var(--q-primary); }
 .public-actions .q-btn { width: 48px; height: 48px; }
-.admin-mobile-header { background: var(--q-primary); color: #fff; }
+.admin-header { background: rgb(255 255 255 / 94%); color: var(--campaign-text); box-shadow: 0 1px 8px rgb(0 0 0 / 4%); backdrop-filter: blur(12px); }
+.admin-toolbar { min-height: 64px; padding: 0 32px; gap: 8px; }
+.admin-topbar-location { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .03em; }
+.admin-account { background: var(--q-primary); color: #fff; }
 .admin-drawer { background: #fff; }
-.admin-drawer-brand { padding: 24px 16px; color: var(--q-secondary); font-size: 24px; font-weight: 700; }
+.admin-drawer :deep(.q-drawer__content) { height: 100%; }
+.admin-drawer-layout { display: flex; min-height: 100%; flex-direction: column; justify-content: space-between; padding: 24px; }
+.admin-drawer-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; }
+.admin-brand-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 10px; background: var(--q-primary); color: #fff; }
+.admin-drawer-brand strong, .admin-drawer-brand small { display: block; }
+.admin-drawer-brand strong { color: var(--q-primary); font-size: 20px; line-height: 24px; }
+.admin-drawer-brand small { color: var(--campaign-muted); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.admin-nav { display: flex; flex-direction: column; gap: 4px; }
+.admin-nav-link { display: flex; min-height: 48px; align-items: center; gap: 12px; width: 100%; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--campaign-muted); font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; }
+.admin-nav-link:hover { background: var(--campaign-surface-low); }
+.admin-nav-active, .admin-nav-active:hover { background: #1e40af; color: #fff; }
+.admin-drawer-bottom { display: flex; flex-direction: column; gap: 16px; }
+.admin-drawer-bottom .q-btn { min-height: 48px; border-radius: 12px; }
+.admin-user { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.admin-user small { display: block; color: var(--campaign-muted); font-size: 12px; }
+.admin-user-icon { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: var(--q-primary); color: #fff; }
+.admin-logout { align-self: flex-start; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--campaign-muted); font: inherit; cursor: pointer; }
+@media (max-width: 1023px) { .admin-toolbar { padding: 0 16px; } }
 .app-mobile-nav { border-radius: 16px 16px 0 0; background: var(--campaign-surface); box-shadow: 0 -4px 12px rgb(0 0 0 / 5%); color: var(--campaign-muted); }
 .app-mobile-nav :deep(.q-tab) { min-height: 72px; }
 .app-mobile-nav :deep(.q-tab--active .q-tab__content) { padding: 4px 16px; border-radius: 999px; background: #1e40af; color: #fff; }
