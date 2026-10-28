@@ -96,11 +96,25 @@ async function loadProgress(visible: AdminCampaign[], activeRequest: number): Pr
 const emptyForm = (): CampaignFormValues => ({ title: '', description: '', photoUrl: '', startsAt: '', endsAt: '', goals: [] })
 const form = reactive<CampaignFormValues>(emptyForm())
 const editingCampaign = computed(() => campaigns.value.find((campaign) => campaign.id === editId.value))
+const saveLabel = computed(() => editingCampaign.value?.status === 'ATIVA' ? 'Salvar Alterações' : 'Salvar Rascunho')
 const availableItems = computed(() => items.value.map((item) => ({
   ...item,
   label: `${item.name} · ${item.unit} · ${item.categoryName}`,
 })))
 const categoryOptions = computed(() => categories.value.map((category) => ({ label: category.name, value: category.id })))
+const selectedGoalItems = computed(() => form.goals.map((goal) => items.value.find((item) => item.id === goal.itemId)).filter((item): item is AdminCampaignItem => Boolean(item)))
+const primaryCategory = computed(() => selectedGoalItems.value[0]?.categoryName ?? 'Definida pelos itens das metas')
+const validGoalCount = computed(() => form.goals.filter((goal) => goal.itemId && Number(goal.targetQuantity) > 0).length)
+const readinessChecks = computed(() => [Boolean(form.title.trim() && form.description.trim()), Boolean(form.startsAt && (!form.endsAt || form.endsAt >= form.startsAt)), validGoalCount.value > 0, Boolean(form.photoUrl.trim())])
+const readiness = computed(() => Math.round(readinessChecks.value.filter(Boolean).length / readinessChecks.value.length * 100))
+const goalTotals = computed(() => {
+  const byUnit = new Map<string, number>()
+  for (const goal of form.goals) {
+    const unit = items.value.find((item) => item.id === goal.itemId)?.unit
+    if (unit && Number(goal.targetQuantity) > 0) byUnit.set(unit, (byUnit.get(unit) ?? 0) + Number(goal.targetQuantity))
+  }
+  return [...byUnit].map(([unit, amount]) => `${amount.toLocaleString('pt-BR')} ${unit}`).join(' · ')
+})
 
 async function handleError(error: unknown, fallback: string) {
   if (error instanceof CampaignApiError && error.status === 401) {
@@ -277,9 +291,13 @@ function formInput(): CampaignInput & { photoUrl: string | null; endsAt: string 
   }
 }
 
-async function submitForm() {
+async function submitForm(publish = false) {
   formError.value = validateCampaignForm(form) ?? ''
   if (formError.value) return
+  if (publish && form.goals.length === 0) {
+    formError.value = 'Adicione pelo menos uma meta antes de publicar a campanha.'
+    return
+  }
   if (!auth.token || saving.value || detailLoading.value) return
   saving.value = true
   errorMessage.value = ''
@@ -290,11 +308,24 @@ async function submitForm() {
     if (editId.value) {
       const saved = await replaceCampaign(auth.token, editId.value, editVersion.value, input)
       campaigns.value = campaigns.value.map((campaign) => campaign.id === saved.id ? saved : campaign)
-      successMessage.value = 'Campanha atualizada.'
+      editVersion.value = saved.version
+      if (publish && saved.status === 'RASCUNHO') await updateCampaign(auth.token, saved.id, saved.version, { status: 'ATIVA' })
+      successMessage.value = publish ? 'Campanha salva e publicada.' : 'Campanha atualizada.'
     } else {
-      await createCampaign(auth.token, input)
+      const saved = await createCampaign(auth.token, input)
+      if (publish) {
+        try {
+          const current = await getAdminCampaign(auth.token, saved.id)
+          editVersion.value = current.version
+          await updateCampaign(auth.token, saved.id, current.version, { status: 'ATIVA' })
+        } catch (error) {
+          editId.value = saved.id
+          formError.value = 'Rascunho criado, mas não foi possível publicar. Tente publicar novamente.'
+          throw error
+        }
+      }
       page.value = 1
-      successMessage.value = 'Rascunho de campanha criado.'
+      successMessage.value = publish ? 'Campanha publicada.' : 'Rascunho de campanha criado.'
     }
     const wasEditing = editId.value !== null
     formOpen.value = false
@@ -308,11 +339,11 @@ async function submitForm() {
       await handleError(error, 'Não foi possível salvar a campanha.')
     } else if (error instanceof CampaignApiError && error.status === 409) {
       conflict.value = true
-      formError.value = error.message
+      formError.value = formError.value || error.message
     } else if (error instanceof CampaignApiError && error.status === 400) {
-      formError.value = error.message
+      formError.value = formError.value || error.message
     } else {
-      formError.value = error instanceof Error ? error.message : 'Não foi possível salvar a campanha.'
+      formError.value = formError.value || (error instanceof Error ? error.message : 'Não foi possível salvar a campanha.')
     }
   } finally {
     saving.value = false
@@ -404,7 +435,7 @@ function closeForm() {
   resetForm()
 }
 
-watch(() => app.createCampaignRequest, () => { void openCreate() })
+watch(() => app.createCampaignRequest, () => { if (!formOpen.value) void openCreate() })
 watch(() => app.focusAdminSearchRequest, () => searchInput.value?.focus())
 
 onMounted(() => {
@@ -414,7 +445,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <q-page class="campaign-page admin-page">
+  <q-page class="campaign-page admin-page" :class="{ 'admin-form-page': formOpen }">
+    <div v-if="!formOpen">
     <header class="admin-page-heading">
       <div class="admin-heading-copy">
         <div class="campaign-eyebrow"><q-icon name="campaign" aria-hidden="true" /> Módulo Administrativo</div>
@@ -512,17 +544,18 @@ onMounted(() => {
       <div class="admin-catalog-action"><q-btn flat color="primary" icon="inventory_2" label="Gerenciar catálogo de itens" no-caps @click="openCatalog" /></div>
     </section>
 
-    <q-dialog v-model="formOpen" persistent @hide="formRequest += 1">
-      <q-card class="campaign-form-dialog">
-        <q-card-section class="form-header">
-          <div class="campaign-eyebrow">Gestão de campanhas / {{ editId ? 'Edição' : 'Nova campanha' }}</div>
-          <div class="text-h5 text-weight-bold q-mt-sm">{{ editId ? 'Editar campanha' : 'Criar campanha' }}</div>
-          <div class="text-body2 text-grey-7 q-mt-xs">{{ editId ? editingCampaign?.title || 'Carregando campanha…' : 'Preencha os dados e organize as metas por item.' }}</div>
-          <q-btn flat round icon="close" aria-label="Fechar formulário" class="form-close" :disable="saving" @click="closeForm" />
-        </q-card-section>
-        <q-separator />
-        <q-card-section v-if="detailLoading || catalogLoading" class="row justify-center q-pa-xl"><q-spinner color="primary" size="2rem" aria-label="Carregando dados da campanha" /></q-card-section>
-        <q-card-section v-else class="campaign-form-body">
+    </div>
+    <section v-if="formOpen" class="campaign-form-page" aria-labelledby="form-page-title">
+      <header class="form-page-heading">
+        <div>
+          <nav class="form-breadcrumb" aria-label="Navegação estrutural"><button type="button" @click="closeForm"><q-icon name="volunteer_activism" aria-hidden="true" /> Campanhas</button><q-icon name="chevron_right" aria-hidden="true" /><span>{{ editId ? 'Editar Campanha' : 'Nova Campanha' }}</span></nav>
+          <div class="form-title-row"><h1 id="form-page-title">{{ editId ? 'Editar Campanha' : 'Cadastrar Nova Campanha' }}</h1><span class="form-status">{{ editId && editingCampaign?.status === 'ATIVA' ? 'Campanha ativa' : 'Rascunho ativo' }}</span></div>
+          <p>Preencha as informações básicas e configure as metas de itens necessários para mobilizar voluntários e doadores em Quixadá e região central.</p>
+        </div>
+        <div class="form-top-actions"><q-btn unelevated icon="save" :label="saveLabel" no-caps :disable="saving || detailLoading" @click="submitForm(false)" /><q-btn v-if="editingCampaign?.status !== 'ATIVA'" class="publish-action" unelevated icon="check_circle" label="Publicar Campanha" no-caps :disable="saving || detailLoading" @click="submitForm(true)" /></div>
+      </header>
+      <div v-if="detailLoading || catalogLoading" class="form-loading" role="status"><q-spinner color="primary" size="2rem" aria-label="Carregando dados da campanha" /></div>
+      <div v-else>
           <q-banner v-if="catalogError" rounded class="bg-red-1 text-negative q-mb-md" role="alert">
             {{ catalogError }}
             <q-btn flat dense label="Tentar carregar catálogo" @click="loadCatalog(true)" />
@@ -532,55 +565,43 @@ onMounted(() => {
             <q-btn flat dense label="Recarregar dados atuais" class="q-ml-sm" @click="reloadEditingCampaign" />
           </q-banner>
           <q-banner v-if="formError" rounded class="bg-red-1 text-negative q-mb-md" role="alert" aria-live="assertive">{{ formError }}</q-banner>
-          <q-form class="campaign-editor" @submit.prevent="submitForm">
+          <q-form id="campaign-form" class="campaign-editor" @submit.prevent="submitForm(false)">
             <div class="campaign-editor-main">
               <section class="editor-section campaign-surface" aria-labelledby="basic-info-title">
-                <h3 id="basic-info-title" class="editor-section-title"><q-icon name="edit_note" aria-hidden="true" /> Informações básicas</h3>
-                <div class="row q-col-gutter-md">
-                  <q-input v-model="form.title" class="col-12" outlined label="Título *" maxlength="255" required :disable="saving" />
-                  <q-input v-model="form.description" class="col-12" outlined label="Descrição *" type="textarea" autogrow maxlength="10000" required :disable="saving" />
-                  <q-input v-model="form.startsAt" class="col-12 col-sm-6" outlined label="Data de início *" type="date" required :disable="saving" />
-                  <q-input v-model="form.endsAt" class="col-12 col-sm-6" outlined label="Data de encerramento (opcional)" type="date" :disable="saving" />
+                <div class="editor-section-heading"><span class="editor-icon"><q-icon name="info" aria-hidden="true" /></span><div><h2 id="basic-info-title">1. Informações Básicas da Campanha</h2><p>Identificação pública e período de arrecadação</p></div><small>Obrigatório</small></div>
+                <div class="form-fields">
+                  <label class="form-field form-field-wide"><span>Título da Campanha <small>Exibido no portal cidadão</small></span><input v-model="form.title" maxlength="255" required :disabled="saving" placeholder="Ex: Campanha de Alimentos Quixadá Solidário" /></label>
+                  <div class="form-field"><span>Categoria Principal</span><div class="form-readonly" title="A categoria vem dos itens cadastrados nas metas">{{ primaryCategory }}</div></div>
+                  <div class="form-field"><span>Itens do catálogo</span><button class="form-catalog-link" type="button" :disabled="saving" @click="openCatalog"><q-icon name="inventory_2" /> Gerenciar catálogo de itens</button></div>
+                  <label class="form-field"><span>Data de Início</span><input v-model="form.startsAt" type="date" required :disabled="saving" /></label>
+                  <label class="form-field"><span>Data de Término Estimada</span><input v-model="form.endsAt" type="date" :disabled="saving" /></label>
+                  <label class="form-field form-field-wide"><span>Descrição e Apelo da Campanha <small>{{ form.description.length }} / 10000 caracteres</small></span><textarea v-model="form.description" rows="5" maxlength="10000" required :disabled="saving" placeholder="Descreva as motivações, famílias impactadas e como a doação fará a diferença..."></textarea></label>
                 </div>
               </section>
               <section class="editor-section campaign-surface" aria-labelledby="goals-title">
-                <div class="row items-center justify-between q-col-gutter-sm q-mb-md">
-                  <h3 id="goals-title" class="editor-section-title col-12 col-sm"><q-icon name="inventory_2" aria-hidden="true" /> Metas por item</h3>
-                  <div class="col-12 col-sm-auto row q-gutter-sm">
-                    <q-btn flat color="primary" icon="inventory_2" label="Cadastrar item" :disable="saving" @click="openCatalog" />
-                    <q-btn outline color="primary" icon="add" label="Adicionar meta" :disable="saving || availableItems.length === 0" @click="addGoal" />
-                  </div>
-                </div>
-                <div v-if="form.goals.length === 0" class="text-body2 text-grey-7">Nenhum item selecionado. Campanhas ativas precisam de ao menos uma meta.</div>
-                <div v-for="(goal, index) in form.goals" :key="index" class="goal-row row q-col-gutter-sm items-start">
-                  <q-select v-model="goal.itemId" class="col-12 col-sm-7" outlined :options="availableItems.filter(item => item.id === goal.itemId || !form.goals.some((other, otherIndex) => otherIndex !== index && other.itemId === item.id))" option-value="id" option-label="label" emit-value map-options label="Item e unidade *" :disable="saving" />
-                  <q-input v-model="goal.targetQuantity" class="col-9 col-sm-4" outlined label="Quantidade meta *" inputmode="decimal" :disable="saving" />
-                  <q-btn class="col-3 col-sm-1" flat round color="negative" icon="delete" :aria-label="`Remover meta ${index + 1}`" :disable="saving" @click="removeGoal(index)" />
-                </div>
+                <div class="editor-section-heading goals-heading"><span class="editor-icon editor-icon-orange"><q-icon name="inventory_2" aria-hidden="true" /></span><div><h2 id="goals-title">2. Itens Necessários e Metas de Arrecadação</h2><p>Defina os produtos e quantidades essenciais solicitados nesta campanha.</p></div><q-btn flat icon="add_circle" label="Adicionar Item Necessário" no-caps :disable="saving || availableItems.length === 0" @click="addGoal" /></div>
+                <div class="goal-table-scroll"><table class="goal-table"><thead><tr><th>Nome do Item</th><th>Unidade</th><th>Categoria</th><th>Meta Quantitativa</th><th>Ações</th></tr></thead><tbody><tr v-for="(goal, index) in form.goals" :key="index"><td><select v-model="goal.itemId" :aria-label="`Item da meta ${index + 1}`" :disabled="saving"><option value="">Selecione um item</option><option v-for="item in availableItems.filter(item => item.id === goal.itemId || !form.goals.some((other, otherIndex) => otherIndex !== index && other.itemId === item.id))" :key="item.id" :value="item.id">{{ item.name }}</option></select></td><td>{{ items.find(item => item.id === goal.itemId)?.unit || '—' }}</td><td>{{ items.find(item => item.id === goal.itemId)?.categoryName || '—' }}</td><td><input v-model="goal.targetQuantity" :aria-label="`Quantidade meta ${index + 1}`" inputmode="decimal" :disabled="saving" placeholder="0" /></td><td><button type="button" class="goal-delete" :aria-label="`Remover meta ${index + 1}`" :disabled="saving" @click="removeGoal(index)"><q-icon name="delete" /></button></td></tr></tbody></table><p v-if="form.goals.length === 0" class="goals-empty">Nenhum item selecionado. Campanhas ativas precisam de ao menos uma meta.</p></div>
+                <div class="goals-balance"><span class="balance-icon"><q-icon name="bar_chart" /></span><div><small>Balanço das Metas</small><strong>{{ form.goals.length }} {{ form.goals.length === 1 ? 'item cadastrado' : 'itens cadastrados' }} <span v-if="goalTotals"> • {{ goalTotals }}</span></strong></div><button type="button" :disabled="saving || availableItems.length === 0" @click="addGoal"><q-icon name="add" /> Inserir Linha</button></div>
+                <button type="button" class="new-item-link" :disabled="saving" @click="openCatalog">Não encontrou um item? Cadastre no catálogo</button>
               </section>
+              <section class="editor-section campaign-surface" aria-labelledby="collection-settings-title"><div class="editor-section-heading"><span class="editor-icon"><q-icon name="tune" aria-hidden="true" /></span><div><h2 id="collection-settings-title">3. Configurações de Coleta e Notificação</h2><p>Parâmetros logísticos de engajamento comunitário</p></div></div><div class="collection-settings"><div><q-icon name="local_shipping" /><strong>Coleta Domiciliar</strong><span>Configuração indisponível neste cadastro.</span></div><div><q-icon name="campaign" /><strong>Destaque Público Urgente</strong><span>Configuração indisponível neste cadastro.</span></div><div><q-icon name="mark_email_unread" /><strong>Disparo Automático</strong><span>Configuração indisponível neste cadastro.</span></div></div></section>
             </div>
             <aside class="campaign-editor-side">
               <section class="editor-section campaign-surface" aria-labelledby="cover-title">
-                <h3 id="cover-title" class="editor-section-title"><q-icon name="image" aria-hidden="true" /> Imagem de capa</h3>
-                <q-input v-model="form.photoUrl" outlined label="URL da imagem (opcional)" type="url" :disable="saving" />
-                <div v-if="form.photoUrl" class="cover-preview"><q-img :src="form.photoUrl" alt="Prévia da capa da campanha" fit="cover" /></div>
-                <p class="text-caption text-grey-7 q-mb-none q-mt-sm">Use o endereço público de uma imagem para a capa.</p>
+                <div class="side-heading"><h2 id="cover-title"><q-icon name="image" aria-hidden="true" /> Capa da Campanha</h2><small>Proporção 16:9</small></div>
+                <div class="cover-preview"><q-img v-if="form.photoUrl" :src="form.photoUrl" alt="Prévia da capa da campanha" fit="cover" /><div class="cover-overlay"><q-icon name="link" size="1.75rem" /><strong>{{ form.photoUrl ? 'Imagem de capa selecionada' : 'Adicione uma imagem de capa' }}</strong><span>Informe uma URL pública abaixo</span></div></div>
+                <label class="form-field cover-url"><span>URL da imagem (opcional)</span><input v-model="form.photoUrl" type="url" :disabled="saving" placeholder="https://exemplo.com/capa.jpg" /></label>
+                <div class="cover-foot"><span><q-icon name="aspect_ratio" /> Proporção ideal 16:9</span><button type="button" :disabled="saving || !form.photoUrl" @click="form.photoUrl = ''"><q-icon name="delete" /> Remover</button></div>
               </section>
+              <section class="editor-section campaign-surface" aria-labelledby="collection-title"><div class="side-heading"><h2 id="collection-title"><q-icon name="warehouse" aria-hidden="true" /> Ponto de Triagem</h2><small>Central</small></div><p class="collection-copy">As informações de ponto de entrega ainda não são configuráveis neste cadastro.</p><div class="collection-preview"><q-icon name="location_on" /> Quixadá, Ceará</div></section>
               <section class="editor-section campaign-surface" aria-labelledby="summary-title">
-                <h3 id="summary-title" class="editor-section-title"><q-icon name="summarize" aria-hidden="true" /> Resumo</h3>
-                <p class="summary-title">{{ form.title.trim() || 'Campanha sem título' }}</p>
-                <p class="text-body2 text-grey-7 q-mb-sm">{{ form.goals.length }} {{ form.goals.length === 1 ? 'meta selecionada' : 'metas selecionadas' }}</p>
-                <p class="text-body2 text-grey-7 q-mb-none">{{ form.startsAt ? `Início: ${formatCampaignDate(form.startsAt)}` : 'Data de início pendente' }}</p>
+                <div class="readiness-heading"><h2 id="summary-title">Índice de Prontidão</h2><strong>{{ readiness }}%</strong></div><div class="readiness-track" role="progressbar" aria-label="Índice de prontidão da campanha" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="readiness"><span :style="{ width: `${readiness}%` }" /></div><ul class="readiness-list"><li><q-icon :name="readinessChecks[0] ? 'check_circle' : 'pending'" /> Informações e justificativa {{ readinessChecks[0] ? 'preenchidas' : 'pendentes' }}</li><li><q-icon :name="readinessChecks[1] ? 'check_circle' : 'pending'" /> Datas {{ readinessChecks[1] ? 'definidas' : 'pendentes' }}</li><li><q-icon :name="readinessChecks[2] ? 'check_circle' : 'pending'" /> {{ validGoalCount }} {{ validGoalCount === 1 ? 'meta numérica parametrizada' : 'metas numéricas parametrizadas' }}</li><li><q-icon :name="readinessChecks[3] ? 'check_circle' : 'pending'" /> Imagem de capa {{ readinessChecks[3] ? 'informada' : 'pendente' }}</li></ul><p class="readiness-note"><q-icon name="lightbulb" /> Informe uma imagem e metas específicas para tornar a campanha mais clara para os doadores.</p>
               </section>
             </aside>
-            <div class="form-actions">
-              <q-btn flat label="Cancelar" :disable="saving" @click="closeForm" />
-              <q-btn color="primary" :label="editId ? 'Salvar alterações' : 'Salvar rascunho'" type="submit" :loading="saving" :disable="saving" />
-            </div>
           </q-form>
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+          <div class="form-actions"><p><span /> Alterações não salvas serão perdidas ao sair.</p><div><q-btn flat label="Cancelar" no-caps :disable="saving" @click="closeForm" /><q-btn unelevated icon="save" :label="saveLabel" no-caps :loading="saving" :disable="saving" @click="submitForm(false)" /><q-btn v-if="editingCampaign?.status !== 'ATIVA'" class="publish-action" unelevated icon="send" label="Salvar e Publicar Campanha" no-caps :loading="saving" :disable="saving" @click="submitForm(true)" /></div></div>
+      </div>
+    </section>
 
     <q-dialog v-model="catalogOpen" persistent>
       <q-card class="campaign-form-dialog">
@@ -703,30 +724,120 @@ onMounted(() => {
 .delete-warning-icon { display: grid; width: 48px; height: 48px; place-items: center; margin-bottom: 16px; border-radius: 12px; background: #ffdad6; color: #ba1a1a; }
 .campaign-form-dialog { width: min(80rem, 96vw); max-width: 80rem; max-height: 94vh; border-radius: 20px; }
 .campaign-form-dialog .q-btn { min-height: 48px; border-radius: 8px; }
-.form-header { position: relative; padding: 28px 32px; }
-.form-close { position: absolute; top: 20px; right: 20px; }
-.campaign-form-body { max-height: calc(94vh - 120px); overflow-y: auto; padding: 24px 32px 0; background: var(--campaign-surface); }
-.campaign-editor { display: grid; grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr); gap: 20px; }
-.campaign-editor-main, .campaign-editor-side { display: flex; min-width: 0; flex-direction: column; gap: 20px; }
-.editor-section { padding: 24px; }
-.editor-section-title { display: flex; align-items: center; gap: 8px; margin: 0 0 24px; color: var(--campaign-text); font-size: 1.15rem; font-weight: 600; }
-.editor-section-title .q-icon { color: var(--q-primary); }
-.goal-row + .goal-row { margin-top: 16px; }
-.cover-preview { height: 160px; overflow: hidden; margin-top: 16px; border-radius: 8px; background: var(--campaign-surface-low); }
-.cover-preview .q-img { height: 100%; }
-.summary-title { margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; }
-.form-actions { position: sticky; bottom: 0; z-index: 1; display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: 8px; margin: 4px -32px 0; padding: 16px 32px; border-top: 1px solid var(--campaign-border); background: #fff; }
+:global(.q-page.campaign-page.admin-page.admin-form-page) { padding-bottom: 0; }
+.campaign-form-page { color: var(--campaign-text); }
+.form-page-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 40px; }
+.form-page-heading > div:first-child { max-width: 680px; }
+.form-breadcrumb { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 14px; }
+.form-breadcrumb button { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--campaign-muted); font: inherit; cursor: pointer; }
+.form-breadcrumb > .q-icon { color: var(--campaign-muted); }
+.form-title-row { display: flex; align-items: center; gap: 12px; }
+.form-title-row h1 { margin: 0; color: var(--q-primary); font-size: clamp(26px, 3vw, 36px); font-weight: 700; line-height: 1.18; letter-spacing: -.02em; }
+.form-status { padding: 6px 12px; border-radius: 999px; background: #dee9fc; color: var(--q-primary); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.form-page-heading p { margin: 8px 0 0; color: var(--campaign-muted); font-size: 14px; line-height: 1.5; }
+.form-top-actions { display: flex; flex: none; gap: 8px; }
+.form-top-actions .q-btn:first-child, .form-actions .q-btn:nth-child(2) { background: #e6eeff; color: var(--campaign-text); }
+.form-top-actions .publish-action, .form-actions .publish-action { background: #fd761a; color: #fff; }
+.form-loading { display: grid; min-height: 300px; place-items: center; }
+.campaign-editor { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 28px; }
+.campaign-editor-main, .campaign-editor-side { display: flex; min-width: 0; flex-direction: column; gap: 28px; }
+.editor-section { padding: 28px; border: 0; border-radius: 16px; box-shadow: 0 4px 20px rgb(0 40 142 / 6%); }
+.editor-section-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.editor-section-heading > div { flex: 1; }
+.editor-section-heading h2, .side-heading h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; }
+.editor-section-heading p { margin: 4px 0 0; color: var(--campaign-muted); font-size: 13px; }
+.editor-section-heading > small { color: var(--campaign-muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.editor-icon { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 12px; background: #e6eeff; color: var(--q-primary); font-size: 22px; }
+.editor-icon-orange { background: #fff0e5; color: #9d4300; }
+.form-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; }
+.form-field { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: var(--campaign-text); font-size: 14px; }
+.form-field > span:first-child { display: flex; justify-content: space-between; gap: 8px; font-weight: 500; }
+.form-field small { color: var(--campaign-muted); font-size: 11px; font-weight: 400; }
+.form-field-wide { grid-column: 1 / -1; }
+.form-field input, .form-field textarea, .form-readonly, .form-catalog-link { width: 100%; min-height: 48px; padding: 12px; border: 0; border-radius: 10px; background: #eff4ff; color: var(--campaign-text); font: inherit; text-align: left; }
+.form-field textarea { min-height: 112px; resize: vertical; }
+.form-readonly { color: var(--campaign-muted); }
+.form-catalog-link { display: flex; align-items: center; gap: 6px; color: var(--q-primary); cursor: pointer; }
+.form-field input:focus, .form-field textarea:focus, .goal-table input:focus, .goal-table select:focus { outline: 2px solid #a8b8ff; background: #fff; }
+.goals-heading { flex-wrap: wrap; }
+.goals-heading .q-btn { min-height: 40px; padding: 0 12px; background: #e6eeff; color: var(--q-primary); font-size: 13px; }
+.goal-table-scroll { overflow-x: auto; padding: 4px; border-radius: 12px; background: #f5f7ff; }
+.goal-table { width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 0 4px; text-align: left; }
+.goal-table th { padding: 8px 10px; color: var(--campaign-muted); font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.goal-table td { padding: 8px 10px; background: #fff; font-size: 13px; }
+.goal-table td:first-child { min-width: 180px; border-radius: 8px 0 0 8px; }
+.goal-table td:nth-child(2) { min-width: 65px; }
+.goal-table td:nth-child(3) { min-width: 90px; }
+.goal-table td:nth-child(4) { min-width: 115px; }
+.goal-table td:last-child { border-radius: 0 8px 8px 0; text-align: center; }
+.goal-table select, .goal-table input { width: 100%; min-height: 40px; padding: 8px; border: 0; border-radius: 8px; background: #eff4ff; color: var(--campaign-text); font: inherit; }
+.goal-table input { color: var(--q-primary); font-weight: 700; text-align: right; }
+.goal-delete { width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--campaign-muted); cursor: pointer; }
+.goal-delete:hover { background: #ffdad6; color: #ba1a1a; }
+.goals-empty { margin: 12px; color: var(--campaign-muted); font-size: 13px; }
+.goals-balance { display: flex; align-items: center; gap: 12px; margin-top: 20px; padding: 16px; border-radius: 12px; background: #e6eeff; }
+.balance-icon { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 50%; background: var(--q-primary); color: #fff; }
+.goals-balance > div { flex: 1; }
+.goals-balance small, .goals-balance strong { display: block; }
+.goals-balance small { color: var(--campaign-muted); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+.goals-balance strong { color: var(--q-primary); font-size: 15px; font-weight: 600; }
+.goals-balance button { display: flex; align-items: center; gap: 4px; padding: 10px; border: 0; border-radius: 8px; background: #fff; color: var(--q-primary); cursor: pointer; }
+.new-item-link { margin-top: 14px; padding: 0; border: 0; background: transparent; color: var(--q-primary); font: inherit; font-size: 13px; cursor: pointer; }
+.collection-settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.collection-settings > div { display: flex; min-height: 130px; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: #eff4ff; }
+.collection-settings .q-icon { color: var(--q-primary); font-size: 22px; }
+.collection-settings strong { font-size: 12px; font-weight: 600; }
+.collection-settings span { color: var(--campaign-muted); font-size: 11px; line-height: 1.35; }
+.side-heading, .cover-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.side-heading h2 { display: flex; align-items: center; gap: 6px; }
+.side-heading h2 .q-icon { color: var(--q-primary); }
+.side-heading small { color: var(--campaign-muted); font-size: 11px; }
+.cover-preview { position: relative; height: auto; aspect-ratio: 16 / 9; overflow: hidden; margin-top: 18px; border-radius: 10px; background: #dee9fc; }
+.cover-preview .q-img { width: 100%; height: 100%; }
+.cover-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; }
+.cover-overlay { padding: 12px; background: rgb(0 40 142 / 55%); color: #fff; font-size: 11px; }
+.cover-overlay strong { font-size: 13px; }
+.cover-url { margin-top: 16px; }
+.cover-foot { margin-top: 10px; color: var(--campaign-muted); font-size: 11px; }
+.cover-foot button { border: 0; background: transparent; color: #ba1a1a; font: inherit; cursor: pointer; }
+.collection-copy { margin: 16px 0 8px; color: var(--campaign-muted); font-size: 13px; line-height: 1.5; }
+.collection-preview { display: flex; align-items: end; gap: 6px; min-height: 130px; padding: 12px; border-radius: 10px; background: #eff4ff; color: var(--campaign-text); font-size: 12px; }
+.collection-preview .q-icon { color: #9d4300; }
+.campaign-editor-side .editor-section:last-child { background: #e6eeff; }
+.readiness-heading { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.readiness-heading h2 { margin: 0; color: var(--campaign-muted); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.readiness-heading strong { color: var(--q-primary); font-size: 18px; }
+.readiness-track { height: 6px; overflow: hidden; margin: 20px 0; border-radius: 99px; background: #c4c5d5; }
+.readiness-track span { display: block; height: 100%; border-radius: inherit; background: #fd761a; }
+.readiness-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.readiness-list li { display: flex; align-items: center; gap: 8px; }
+.readiness-list .q-icon { color: var(--q-primary); font-size: 18px; }
+.readiness-note { display: flex; align-items: start; gap: 8px; margin: 20px 0 0; padding: 12px; border-radius: 10px; background: #fff; color: var(--campaign-muted); font-size: 12px; line-height: 1.5; }
+.readiness-note .q-icon { flex: none; color: #9d4300; font-size: 18px; }
+.form-actions { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 20px; margin: 40px -32px 0; padding: 8px 32px; border-top: 1px solid #d9e3f6; background: rgb(255 255 255 / 97%); box-shadow: 0 -4px 20px rgb(0 0 0 / 6%); }
+.form-actions p { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--campaign-muted); font-size: 12px; }
+.form-actions p span { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #9d4300; }
+.form-actions > div { display: flex; gap: 8px; }
 @media (max-width: 1150px) { .admin-page-heading { flex-wrap: wrap; } .admin-controls { flex-wrap: wrap; } .admin-search { max-width: none; flex-basis: 100%; } .admin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 850px) { .campaign-editor { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .form-page-heading { align-items: flex-start; flex-direction: column; } .campaign-editor { grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr); gap: 16px; } .campaign-editor-main, .campaign-editor-side { gap: 16px; } .editor-section { padding: 20px; } }
+@media (max-width: 850px) { .campaign-editor { grid-template-columns: 1fr; } .campaign-editor-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .campaign-editor-side .editor-section:last-child { grid-column: 1 / -1; } }
 @media (max-width: 599px) {
   .admin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-kpi { min-height: 145px; padding: 16px; }
   .kpi-icon { top: 16px; right: 16px; width: 36px; height: 36px; }
   .admin-heading-actions { flex-wrap: wrap; }
   .admin-table-footer, .admin-table-footer-actions { align-items: stretch; flex-direction: column; }
-  .form-header { padding: 24px 20px; }
-  .campaign-form-body { padding: 20px 16px 0; }
-  .editor-section { padding: 20px; }
-  .form-actions { margin: 4px -16px 0; padding: 12px 16px; }
+  .form-page-heading { margin-bottom: 24px; }
+  .form-title-row { align-items: flex-start; flex-direction: column; }
+  .form-top-actions { width: 100%; flex-wrap: wrap; }
+  .form-top-actions .q-btn { flex: 1; }
+  .form-fields, .campaign-editor-side { grid-template-columns: 1fr; }
+  .collection-settings { grid-template-columns: 1fr; }
+  .collection-settings > div { min-height: auto; }
+  .campaign-editor-side .editor-section:last-child { grid-column: auto; }
+  .goals-heading .q-btn { width: 100%; }
+  .goals-balance { flex-wrap: wrap; }
+  .form-actions { flex-direction: column; align-items: stretch; margin: 24px -16px 0; padding: 12px 16px; }
+  .form-actions > div { justify-content: flex-end; flex-wrap: wrap; }
 }
 </style>
