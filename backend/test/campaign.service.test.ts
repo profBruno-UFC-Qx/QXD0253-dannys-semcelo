@@ -179,6 +179,23 @@ test('public listing validates pagination and passes an active-only filter', asy
   await assert.rejects(listCampaigns({ page: 1, limit: 101 }, repository()), CampaignValidationError)
 })
 
+test('public listing computes capped average progress from confirmed item totals', async () => {
+  const publicCampaign = {
+    ...campaign,
+    goals: [
+      { itemId: 'item-1', itemName: 'Arroz', unit: 'kg', targetQuantity: '10' },
+      { itemId: 'item-2', itemName: 'Feijão', unit: 'kg', targetQuantity: '10' },
+    ],
+  }
+  const result = await listCampaigns({ publicOnly: true, today }, repository({
+    listCampaigns: async () => ({
+      campaigns: [publicCampaign], total: 1,
+      receivedByCampaign: { [publicCampaign.id]: { 'item-1': '12', 'item-2': '5' } },
+    }),
+  }))
+  assert.deepEqual(result.progressById, { [publicCampaign.id]: 75 })
+})
+
 test('public listing forwards a category filter to the repository', async () => {
   let criteria: unknown
   await listCampaigns({

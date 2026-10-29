@@ -243,7 +243,10 @@ export function createPublicCampaignListHandler(operations = defaultOperations):
       ...(typeof categoryId === 'string' ? { categoryId } : {}),
     })
     response.status(200).json({
-      campanhas: result.campaigns.map(toPublicCampaign),
+      campanhas: result.campaigns.map((campaign) => ({
+        ...toPublicCampaign(campaign),
+        progressoMedio: result.progressById?.[campaign.id] ?? null,
+      })),
       pagina: page,
       limite: limit,
       total: result.total,

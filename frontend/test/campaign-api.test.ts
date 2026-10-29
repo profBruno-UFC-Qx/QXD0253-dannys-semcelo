@@ -133,7 +133,7 @@ describe('campaign API client', () => {
 
   it('lists public campaigns without sending an access token', async () => {
     const fetchMock = vi.fn().mockResolvedValue(response(200, {
-      campanhas: [campaignResponse], pagina: 1, limite: 20, total: 1, totalPaginas: 1,
+      campanhas: [{ ...campaignResponse, progressoMedio: 64 }], pagina: 1, limite: 20, total: 1, totalPaginas: 1,
     }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -151,6 +151,7 @@ describe('campaign API client', () => {
       status: 'ATIVA',
       createdAt: '2026-10-01T00:00:00.000Z',
       }],
+      progressById: { 'campaign-1': 64 },
       page: 1,
       limit: 20,
       total: 1,
@@ -180,6 +181,15 @@ describe('campaign API client', () => {
       campanhas: [], pagina: 1, limite: 20, total: 0, totalPaginas: 1,
     })))
     await expect(listPublicCampaigns()).rejects.toThrow('Resposta inválida da API de campanhas.')
+  })
+
+  it('rejects missing or invalid progress summaries in the public list', async () => {
+    for (const progressoMedio of [undefined, -1, 101, 1.5, '50']) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, {
+        campanhas: [{ ...campaignResponse, progressoMedio }], pagina: 1, limite: 20, total: 1, totalPaginas: 1,
+      })))
+      await expect(listPublicCampaigns()).rejects.toThrow('Resposta inválida da API de campanhas.')
+    }
   })
 
   it('loads only public categories without credentials', async () => {

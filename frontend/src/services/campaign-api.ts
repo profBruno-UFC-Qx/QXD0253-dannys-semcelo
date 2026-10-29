@@ -121,8 +121,18 @@ function parseCampaignPage(value: unknown): CampaignPage {
   ) {
     throw new Error('Resposta inválida da API de campanhas.')
   }
+  const progressById: Record<string, number | null> = {}
+  for (const record of value.campanhas) {
+    if (!isRecord(record) || typeof record.id !== 'string'
+      || !(record.progressoMedio === null || (typeof record.progressoMedio === 'number'
+        && Number.isInteger(record.progressoMedio) && record.progressoMedio >= 0 && record.progressoMedio <= 100))) {
+      throw new Error('Resposta inválida da API de campanhas.')
+    }
+    progressById[record.id] = record.progressoMedio
+  }
   return {
     campaigns: parseCampaigns(value),
+    progressById,
     page: value.pagina as number,
     limit: value.limite as number,
     total: value.total as number,

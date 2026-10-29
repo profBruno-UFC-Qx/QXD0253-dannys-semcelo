@@ -173,6 +173,7 @@ test('public campaign listing asks only for campaigns visible to visitors', asyn
       encerraEm: null,
       status: 'RASCUNHO',
       criadoEm: campaign.createdAt,
+      progressoMedio: null,
     }],
     pagina: 1,
     limite: 20,
@@ -188,6 +189,7 @@ test('public campaign listing asks only for campaigns visible to visitors', asyn
     encerraEm: null,
     status: 'RASCUNHO',
     criadoEm: campaign.createdAt,
+    progressoMedio: null,
   })
 })
 
@@ -197,6 +199,13 @@ test('public category catalogue is anonymous and maps the public contract', asyn
   })))
   assert.equal(response.status, 200)
   assert.deepEqual(response.body, { categorias: [{ id: 'category-1', nome: 'Alimentos' }] })
+})
+
+test('public listing includes the aggregated progress summary', async () => {
+  const response = await callHandler(createPublicCampaignListHandler(operations({
+    list: async () => ({ campaigns: [campaign], total: 1, progressById: { [campaign.id]: 75 } }),
+  })))
+  assert.equal((response.body as { campanhas: Array<{ progressoMedio: number }> }).campanhas[0]?.progressoMedio, 75)
 })
 
 test('public campaign listing forwards a validated category id to the server query', async () => {

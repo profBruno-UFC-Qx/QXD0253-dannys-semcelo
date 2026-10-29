@@ -1,8 +1,7 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
-import { CampaignApiError, getPublicCampaignDetail, listPublicCampaignCategories, listPublicCampaigns } from '../services/campaign-api'
+import { CampaignApiError, listPublicCampaignCategories, listPublicCampaigns } from '../services/campaign-api'
 import type { Campaign, CampaignCategory } from '../types/campaign'
 import { formatCampaignDate } from '../utils/campaign-format'
-import { averageCampaignProgress } from './campaign-detail'
 
 const pageSize = 20
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -15,7 +14,6 @@ type MuralDependencies = {
   navigate: (query: MuralQuery, replace: boolean) => Promise<unknown>
   fetchCampaigns?: typeof listPublicCampaigns
   fetchCategories?: typeof listPublicCampaignCategories
-  fetchDetail?: typeof getPublicCampaignDetail
 }
 
 function queryString(value: QueryValue): string | undefined {
@@ -42,7 +40,6 @@ export function useCampaignMural({
   navigate,
   fetchCampaigns = listPublicCampaigns,
   fetchCategories = listPublicCampaignCategories,
-  fetchDetail = getPublicCampaignDetail,
 }: MuralDependencies) {
   const campaigns = ref<Campaign[]>([])
   const progressById = ref<Record<string, number | null>>({})
@@ -63,22 +60,6 @@ export function useCampaignMural({
   const selectedCategory = computed(() => categories.value.find(({ id }) => id === currentCategoryId.value))
   let requestId = 0
   let suppressedQuery: string | null = null
-
-  async function loadProgress(visibleCampaigns: Campaign[], activeRequest: number): Promise<void> {
-    for (let offset = 0; offset < visibleCampaigns.length; offset += 4) {
-      await Promise.all(visibleCampaigns.slice(offset, offset + 4).map(async (campaign) => {
-        try {
-          const detail = await fetchDetail(campaign.id)
-          if (activeRequest !== requestId) return
-          const percentage = averageCampaignProgress(detail.items)
-          progressById.value = { ...progressById.value, [campaign.id]: percentage }
-        } catch {
-          if (activeRequest === requestId) progressById.value = { ...progressById.value, [campaign.id]: null }
-        }
-      }))
-      if (activeRequest !== requestId) return
-    }
-  }
 
   async function navigateWithoutReload(nextQuery: MuralQuery): Promise<void> {
     suppressedQuery = JSON.stringify(nextQuery)
@@ -132,6 +113,7 @@ export function useCampaignMural({
       if (result.totalPages === 0) {
         if (canonical.page !== 1) await navigateWithoutReload(withPage(source, 1))
         campaigns.value = result.campaigns
+        progressById.value = result.progressById
         page.value = 1
         limit.value = result.limit
         total.value = result.total
@@ -139,7 +121,7 @@ export function useCampaignMural({
         return
       }
       campaigns.value = result.campaigns
-      void loadProgress(result.campaigns, thisRequest)
+      progressById.value = result.progressById
       page.value = result.page
       limit.value = result.limit
       total.value = result.total

@@ -1,4 +1,5 @@
 import { prisma } from '../database/prisma.js'
+import { Prisma } from '../generated/prisma/client.ts'
 import type { Campaign, CampaignInput, CampaignReplacementInput } from '../types/campaign.js'
 import { CampaignConflictError, CampaignGoalItemError } from '../errors/campaign.errors.js'
 
@@ -136,7 +137,7 @@ export async function listCampaigns(options: {
   limit: number
   today: Date
   categoryId?: string
-}): Promise<{ campaigns: Campaign[]; total: number }> {
+}): Promise<{ campaigns: Campaign[]; total: number; receivedByCampaign: Record<string, Record<string, string>> }> {
   const where = options.publicOnly
     ? {
       status: 'ATIVA',
@@ -148,8 +149,8 @@ export async function listCampaigns(options: {
     }
     : {}
 
-  const [records, total] = await prisma.$transaction([
-    prisma.campanha.findMany({
+  return prisma.$transaction(async (transaction) => {
+    const records = await transaction.campanha.findMany({
       where,
       select: campaignSelection,
       orderBy: options.publicOnly
@@ -157,11 +158,27 @@ export async function listCampaigns(options: {
         : [{ criadoEm: 'desc' }, { id: 'desc' }],
       skip: (options.page - 1) * options.limit,
       take: options.limit,
-    }),
-    prisma.campanha.count({ where }),
-  ], { isolationLevel: 'RepeatableRead' })
+    })
+    const total = await transaction.campanha.count({ where })
+    const receivedByCampaign: Record<string, Record<string, string>> = {}
+    if (options.publicOnly && records.length > 0) {
+      const received = await transaction.$queryRaw<Array<{ campaignId: string; itemId: string; quantity: Prisma.Decimal }>>(Prisma.sql`
+        SELECT d.campanha_id AS "campaignId", di.item_id AS "itemId", SUM(di.quantidade_recebida) AS quantity
+        FROM doacao_item di
+        JOIN doacao d ON d.id = di.doacao_id
+        WHERE d.campanha_id IN (${Prisma.join(records.map((record) => record.id))})
+          AND d.efetivada_em IS NOT NULL
+          AND di.quantidade_recebida > 0
+        GROUP BY d.campanha_id, di.item_id
+      `)
+      for (const row of received) {
+        receivedByCampaign[row.campaignId] ??= {}
+        receivedByCampaign[row.campaignId]![row.itemId] = row.quantity.toString()
+      }
+    }
 
-  return { campaigns: records.map(toCampaign), total }
+    return { campaigns: records.map(toCampaign), total, receivedByCampaign }
+  }, { isolationLevel: 'RepeatableRead' })
 }
 
 export async function listActiveCampaignCategories(): Promise<Array<{ id: string; name: string }>> {

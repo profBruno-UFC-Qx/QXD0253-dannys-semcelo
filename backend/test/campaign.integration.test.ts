@@ -429,7 +429,10 @@ test('campaign API protects administration by role and publishes active records'
 
     const publicCampaign = await fetch(`${baseUrl}/api/campanhas/${campaignId}`)
     assert.equal(publicCampaign.status, 200)
-    assert.equal((await publicCampaign.json() as { campanha: { status: string } }).campanha.status, 'ATIVA')
+    const latestPublicDetail = await publicCampaign.json() as { campanha: { status: string; itens: Array<{ percentual: number }> } }
+    assert.equal(latestPublicDetail.campanha.status, 'ATIVA')
+    const expectedProgress = Math.round(latestPublicDetail.campanha.itens.reduce((sum, item) => sum + Math.min(100, item.percentual), 0) / latestPublicDetail.campanha.itens.length)
+    assert.equal(publicListBody.campanhas.find((campaign) => campaign.id === campaignId)?.progressoMedio, expectedProgress)
 
     const deletion = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
       method: 'DELETE',

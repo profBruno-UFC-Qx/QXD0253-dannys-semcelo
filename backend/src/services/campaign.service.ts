@@ -28,7 +28,7 @@ export type CampaignRepository = {
     limit: number
     today: Date
     categoryId?: string
-  }) => Promise<{ campaigns: Campaign[]; total: number }>
+  }) => Promise<{ campaigns: Campaign[]; total: number; receivedByCampaign?: Record<string, Record<string, string>> }>
   listActiveCategories: () => Promise<Array<{ id: string; name: string }>>
   listActiveItems: () => Promise<Array<{ id: string; name: string; unit: string; categoryId: string; categoryName: string }>>
   updateCampaign: (id: string, input: Partial<CampaignInput>, expectedVersion: number) => Promise<Campaign | null>
@@ -143,7 +143,7 @@ export async function createCampaign(
 export async function listCampaigns(
   options: { publicOnly?: boolean; page?: number; limit?: number; today?: Date; categoryId?: string } = {},
   repository: CampaignRepository = defaultRepository,
-) {
+): Promise<{ campaigns: Campaign[]; total: number; progressById?: Record<string, number | null> }> {
   const page = options.page ?? 1
   const limit = options.limit ?? 20
   if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
@@ -153,13 +153,29 @@ export async function listCampaigns(
     throw new CampaignValidationError('A página solicitada excede o limite suportado.')
   }
 
-  return repository.listCampaigns({
+  const result = await repository.listCampaigns({
     publicOnly: options.publicOnly ?? false,
     page,
     limit,
     today: options.today ?? getBusinessDate(),
     ...(options.publicOnly && options.categoryId ? { categoryId: options.categoryId } : {}),
   })
+  if (!options.publicOnly) return { ...result, progressById: {} as Record<string, number | null> }
+
+  const progressById = Object.fromEntries(result.campaigns.map((campaign) => {
+    if (campaign.goals.length === 0) return [campaign.id, null]
+    const received = result.receivedByCampaign?.[campaign.id] ?? {}
+    const totalPercentage = campaign.goals.reduce((sum, goal) => {
+      const target = new Prisma.Decimal(goal.targetQuantity)
+      const quantity = new Prisma.Decimal(received[goal.itemId] ?? '0')
+      if (!target.isFinite() || !target.gt(0) || !quantity.isFinite() || quantity.lt(0)) {
+        throw new Error('Os dados de progresso da campanha são inválidos.')
+      }
+      return sum + Math.min(100, quantity.div(target).mul(100).toDecimalPlaces(2).toNumber())
+    }, 0)
+    return [campaign.id, Math.round(totalPercentage / campaign.goals.length)]
+  })) as Record<string, number | null>
+  return { ...result, progressById }
 }
 
 export async function listPublicCampaignCategories(
