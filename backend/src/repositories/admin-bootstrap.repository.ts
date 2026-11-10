@@ -6,7 +6,7 @@ export async function createFirstAdministrator(
 ): Promise<BootstrapResult> {
   try {
     return await prisma.$transaction(async (transaction) => {
-      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(20261026, 1)`
+      await transaction.$queryRaw`WITH lock AS MATERIALIZED (SELECT pg_advisory_xact_lock(20261026, 1)) SELECT 1 AS locked FROM lock`
 
       const administratorCount = await transaction.usuario.count({
         where: { papel: 'ADMINISTRADOR' },
