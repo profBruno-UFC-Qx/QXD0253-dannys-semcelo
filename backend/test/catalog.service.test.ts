@@ -71,3 +71,16 @@ test('deactivates item and maps missing or unsafe operations', async () => {
     ...repository, updateItem: async () => { throw new CatalogItemConflictError() },
   }), CatalogItemConflictError)
 })
+
+test('rejects deactivation while stock remains or an active campaign uses the item', async () => {
+  const id = '30000000-0000-4000-8000-000000000001'
+  for (const [reason, code] of [
+    ['CATALOG_STOCK_REMAINING', 'ESTOQUE_REMANESCENTE'],
+    ['CATALOG_ACTIVE_CAMPAIGN', 'ITEM_EM_CAMPANHA_ATIVA'],
+  ]) {
+    await assert.rejects(deactivateCatalogItem(id, {
+      ...repository,
+      deactivateItem: async () => { throw new Error(reason) },
+    }), (error: unknown) => error instanceof CatalogConflictError && error.code === code)
+  }
+})

@@ -117,6 +117,12 @@ export async function deactivateCatalogItem(id: unknown, repository: CatalogRepo
     return await repository.deactivateItem(id.toLowerCase())
   } catch (error) {
     if (error instanceof Error && error.message === 'CATALOG_ITEM_NOT_FOUND') throw new CatalogItemNotFoundError()
+    if (error instanceof Error && error.message === 'CATALOG_STOCK_REMAINING') {
+      throw new CatalogConflictError('O item ainda possui saldo em estoque.', 'ESTOQUE_REMANESCENTE')
+    }
+    if (error instanceof Error && error.message === 'CATALOG_ACTIVE_CAMPAIGN') {
+      throw new CatalogConflictError('O item pertence a uma campanha ativa.', 'ITEM_EM_CAMPANHA_ATIVA')
+    }
     throw error
   }
 }

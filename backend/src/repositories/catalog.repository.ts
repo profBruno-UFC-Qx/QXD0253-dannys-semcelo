@@ -58,9 +58,19 @@ export async function updateItem(id: string, input: { name: string; unit: string
 }
 
 export async function deactivateItem(id: string): Promise<{ id: string }> {
-  const updated = await prisma.item.updateMany({ where: { id, ativo: true }, data: { ativo: false } })
-  if (updated.count > 0) return { id }
-  const existing = await prisma.item.findUnique({ where: { id }, select: { id: true } })
-  if (!existing) throw new Error('CATALOG_ITEM_NOT_FOUND')
-  return { id }
+  return prisma.$transaction(async (transaction) => {
+    const items = await transaction.$queryRaw<Array<{ ativo: boolean; quantidade_atual: Prisma.Decimal }>>(Prisma.sql`
+      SELECT ativo, quantidade_atual FROM item WHERE id = ${id}::uuid FOR UPDATE
+    `)
+    const item = items[0]
+    if (!item) throw new Error('CATALOG_ITEM_NOT_FOUND')
+    if (!item.ativo) return { id }
+    if (item.quantidade_atual.greaterThan(0)) throw new Error('CATALOG_STOCK_REMAINING')
+    const activeCampaign = await transaction.campanhaItem.findFirst({
+      where: { itemId: id, campanha: { status: 'ATIVA' } }, select: { id: true },
+    })
+    if (activeCampaign) throw new Error('CATALOG_ACTIVE_CAMPAIGN')
+    await transaction.item.update({ where: { id }, data: { ativo: false } })
+    return { id }
+  })
 }
