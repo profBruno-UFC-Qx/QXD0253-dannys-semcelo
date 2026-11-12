@@ -43,6 +43,7 @@ model Usuario {
   campanhasAdministradas Campanha[] @relation("CampanhaAdministrador")
   auditoriasCampanha      AuditoriaCampanha[]
   doacoes                 Doacao[]
+  movimentacoesEstoque    MovimentacaoEstoque[]
   criadoEm               DateTime   @default(now()) @map("criado_em") @db.Timestamp(3)
   desativadoEm           DateTime?  @map("desativado_em") @db.Timestamp(3)
 
@@ -66,13 +67,32 @@ model Item {
   unidadeMedida String         @map("unidade_medida") @db.VarChar(40)
   aceito        Boolean        @default(true)
   ativo         Boolean        @default(true)
+  quantidadeAtual Decimal      @default(0) @map("quantidade_atual") @db.Decimal(12, 3)
   criadoEm      DateTime       @default(now()) @map("criado_em") @db.Timestamp(3)
   metasCampanha CampanhaItem[]
   doacaoItens   DoacaoItem[]
+  movimentacoes MovimentacaoEstoque[]
 
   @@index([categoriaId])
   @@index([ativo, nome])
   @@map("item")
+}
+
+model MovimentacaoEstoque {
+  id            String   @id @default(uuid()) @db.Uuid
+  itemId        String   @map("item_id") @db.Uuid
+  item          Item     @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  responsavelId String   @map("responsavel_id") @db.Uuid
+  responsavel   Usuario  @relation(fields: [responsavelId], references: [id], onDelete: Restrict)
+  tipo          String   @db.VarChar(10)
+  quantidade    Decimal  @db.Decimal(12, 3)
+  ocorridaEm    DateTime @map("ocorrida_em") @db.Timestamp(3)
+  observacao    String?  @db.VarChar(1000)
+  criadaEm      DateTime @default(now()) @map("criada_em") @db.Timestamp(3)
+
+  @@index([itemId, ocorridaEm])
+  @@index([responsavelId, criadaEm])
+  @@map("movimentacao_estoque")
 }
 
 model VerificacaoEmailPendente {

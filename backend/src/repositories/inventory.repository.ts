@@ -1,0 +1,36 @@
+import { randomUUID } from 'node:crypto'
+import { Prisma } from '../generated/prisma/client.ts'
+import { prisma } from '../database/prisma.js'
+
+export type InventoryMovement = {
+  id: string; itemId: string; responsibleId: string; type: string; quantity: string
+  occurredAt: Date; note: string | null; quantityAfter: string
+}
+export type MovementInput = {
+  itemId: string; responsibleId: string; type: 'ENTRADA' | 'SAIDA'; quantity: string; occurredAt: Date; note: string | null
+}
+
+export async function createInventoryMovement(input: MovementInput): Promise<InventoryMovement> {
+  return prisma.$transaction(async (transaction) => {
+    const items = await transaction.$queryRaw<Array<{ ativo: boolean }>>(Prisma.sql`SELECT ativo FROM item WHERE id = ${input.itemId}::uuid FOR UPDATE`)
+    const item = items[0]
+    if (!item || !item.ativo) throw new Error('INVENTORY_ITEM_NOT_FOUND')
+    const delta = new Prisma.Decimal(input.quantity)
+    const operator = input.type === 'ENTRADA' ? '+' : '-'
+    const updated = await transaction.$queryRaw<Array<{ quantidade_atual: Prisma.Decimal }>>(Prisma.sql`
+      UPDATE item SET quantidade_atual = quantidade_atual ${Prisma.raw(operator)} ${delta}
+      WHERE id = ${input.itemId}::uuid AND ativo = true
+      ${input.type === 'SAIDA' ? Prisma.sql`AND quantidade_atual >= ${delta}` : Prisma.empty}
+      RETURNING quantidade_atual
+    `)
+    if (!updated.length) throw new Error('INVENTORY_INSUFFICIENT_STOCK')
+    const movement = await transaction.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      INSERT INTO movimentacao_estoque (id, item_id, responsavel_id, tipo, quantidade, ocorrida_em, observacao)
+      VALUES (${randomUUID()}::uuid, ${input.itemId}::uuid, ${input.responsibleId}::uuid, ${input.type}, ${delta}, ${input.occurredAt}, ${input.note})
+      RETURNING id
+    `)
+    return { id: movement[0].id, itemId: input.itemId, responsibleId: input.responsibleId, type: input.type,
+      quantity: delta.toFixed(3), occurredAt: input.occurredAt, note: input.note,
+      quantityAfter: updated[0].quantidade_atual.toFixed(3) }
+  })
+}

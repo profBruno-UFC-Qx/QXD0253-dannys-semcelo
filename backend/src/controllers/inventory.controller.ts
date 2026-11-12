@@ -1,0 +1,27 @@
+import type { RequestHandler } from 'express'
+import { InventoryConflictError, InventoryNotFoundError, InventoryValidationError, registerMovement } from '../services/inventory.service.js'
+
+export function createMovementHandler(): RequestHandler {
+  return async (request, response) => {
+    try {
+      const body = request.body as Record<string, unknown>
+      if (!body || typeof body !== 'object' || Array.isArray(body)
+        || Object.keys(body).some((key) => !['tipo', 'quantidade', 'ocorridaEm', 'observacao'].includes(key))) {
+        response.status(400).json({ erro: 'Corpo da movimentação inválido.' }); return
+      }
+      const itemId = request.params.id
+      if (typeof itemId !== 'string') { response.status(400).json({ erro: 'Identificador do item inválido.' }); return }
+      const movement = await registerMovement(itemId, request.user!.id, body)
+      response.status(201).json({ movimentacao: {
+        id: movement.id, itemId: movement.itemId, responsavelId: movement.responsibleId,
+        tipo: movement.type, quantidade: movement.quantity, ocorridaEm: movement.occurredAt,
+        observacao: movement.note, quantidadeAtual: movement.quantityAfter,
+      } })
+    } catch (error) {
+      if (error instanceof InventoryValidationError) response.status(400).json({ erro: error.message || 'Dados inválidos.' })
+      else if (error instanceof InventoryNotFoundError) response.status(404).json({ erro: 'Item não encontrado ou inativo.' })
+      else if (error instanceof InventoryConflictError) response.status(409).json({ erro: 'Estoque insuficiente.', codigo: 'ESTOQUE_INSUFICIENTE' })
+      else response.status(500).json({ erro: 'Não foi possível registrar a movimentação.' })
+    }
+  }
+}
