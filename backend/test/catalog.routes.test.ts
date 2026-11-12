@@ -20,9 +20,9 @@ type RouteLayer = {
 
 test('catalog management routes require authenticated administrators', async () => {
   const layers = (catalogRouter as unknown as { stack: RouteLayer[] }).stack
-  assert.equal(layers.length, 5)
+  assert.equal(layers.length, 6)
   for (const layer of layers) {
-    assert.ok(['/admin/categorias', '/admin/itens', '/itens/:id'].includes(layer.route?.path ?? ''))
+    assert.ok(['/admin/categorias', '/admin/itens', '/itens', '/itens/:id'].includes(layer.route?.path ?? ''))
     const handlers = layer.route?.stack ?? []
     assert.equal(handlers.length, 3)
     assert.equal(handlers[0].handle, authenticateToken)
