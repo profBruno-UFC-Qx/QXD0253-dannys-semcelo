@@ -10,12 +10,19 @@ export type MovementInput = {
   itemId: string; responsibleId: string; type: 'ENTRADA' | 'SAIDA'; quantity: string; occurredAt: Date; note: string | null
 }
 
+export function exceedsInventoryCapacity(current: Prisma.Decimal, increase: Prisma.Decimal): boolean {
+  return current.plus(increase).greaterThan('999999999.999')
+}
+
 export async function createInventoryMovement(input: MovementInput): Promise<InventoryMovement> {
   return prisma.$transaction(async (transaction) => {
-    const items = await transaction.$queryRaw<Array<{ ativo: boolean }>>(Prisma.sql`SELECT ativo FROM item WHERE id = ${input.itemId}::uuid FOR UPDATE`)
+    const items = await transaction.$queryRaw<Array<{ ativo: boolean; quantidade_atual: Prisma.Decimal }>>(Prisma.sql`SELECT ativo, quantidade_atual FROM item WHERE id = ${input.itemId}::uuid FOR UPDATE`)
     const item = items[0]
     if (!item || !item.ativo) throw new Error('INVENTORY_ITEM_NOT_FOUND')
     const delta = new Prisma.Decimal(input.quantity)
+    if (input.type === 'ENTRADA' && exceedsInventoryCapacity(item.quantidade_atual, delta)) {
+      throw new Error('INVENTORY_CAPACITY_EXCEEDED')
+    }
     const operator = input.type === 'ENTRADA' ? '+' : '-'
     const updated = await transaction.$queryRaw<Array<{ quantidade_atual: Prisma.Decimal }>>(Prisma.sql`
       UPDATE item SET quantidade_atual = quantidade_atual ${Prisma.raw(operator)} ${delta}

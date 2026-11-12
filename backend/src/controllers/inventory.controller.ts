@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express'
-import { InventoryConflictError, InventoryNotFoundError, InventoryValidationError, registerMovement } from '../services/inventory.service.js'
+import { InventoryCapacityError, InventoryConflictError, InventoryNotFoundError, InventoryValidationError, registerMovement } from '../services/inventory.service.js'
 
 export function createMovementHandler(): RequestHandler {
   return async (request, response) => {
@@ -21,6 +21,7 @@ export function createMovementHandler(): RequestHandler {
       if (error instanceof InventoryValidationError) response.status(400).json({ erro: error.message || 'Dados inválidos.' })
       else if (error instanceof InventoryNotFoundError) response.status(404).json({ erro: 'Item não encontrado ou inativo.' })
       else if (error instanceof InventoryConflictError) response.status(409).json({ erro: 'Estoque insuficiente.', codigo: 'ESTOQUE_INSUFICIENTE' })
+      else if (error instanceof InventoryCapacityError) response.status(409).json({ erro: 'Limite do saldo de estoque excedido.', codigo: 'LIMITE_ESTOQUE_EXCEDIDO' })
       else response.status(500).json({ erro: 'Não foi possível registrar a movimentação.' })
     }
   }
