@@ -2,8 +2,12 @@ import type { RequestHandler } from 'express'
 import {
   CatalogConflictError,
   CatalogValidationError,
+  CatalogItemConflictError,
+  CatalogItemNotFoundError,
   createCatalogCategory,
   createCatalogItem,
+  updateCatalogItem,
+  deactivateCatalogItem,
   listCatalogCategories,
 } from '../services/catalog.service.js'
 
@@ -11,12 +15,16 @@ export type CatalogOperations = {
   listCategories: typeof listCatalogCategories
   createCategory: typeof createCatalogCategory
   createItem: typeof createCatalogItem
+  updateItem: typeof updateCatalogItem
+  deactivateItem: typeof deactivateCatalogItem
 }
 
 const defaultOperations: CatalogOperations = {
   listCategories: listCatalogCategories,
   createCategory: createCatalogCategory,
   createItem: createCatalogItem,
+  updateItem: updateCatalogItem,
+  deactivateItem: deactivateCatalogItem,
 }
 
 function hasOnlyFields(value: unknown, fields: string[]): value is Record<string, unknown> {
@@ -32,12 +40,35 @@ function handle(operation: (request: Parameters<RequestHandler>[0], response: Pa
       if (error instanceof CatalogValidationError) {
         response.status(400).json({ erro: error.message })
       } else if (error instanceof CatalogConflictError) {
-        response.status(409).json({ erro: error.message, codigo: 'CATEGORIA_DUPLICADA' })
+        response.status(409).json({ erro: error.message, codigo: error.code })
+      } else if (error instanceof CatalogItemNotFoundError) {
+        response.status(404).json({ erro: 'Item não encontrado.' })
+      } else if (error instanceof CatalogItemConflictError) {
+        response.status(409).json({ erro: 'A unidade não pode ser alterada após o uso do item.', codigo: 'UNIDADE_EM_USO' })
       } else {
         response.status(500).json({ erro: 'Não foi possível atualizar o catálogo.' })
       }
     }
   }
+}
+
+export function createAdminItemUpdateHandler(operations = defaultOperations): RequestHandler {
+  return handle(async (request, response) => {
+    if (!hasOnlyFields(request.body, ['nome', 'unidadeMedida', 'categoriaId'])) {
+      response.status(400).json({ erro: 'Informe somente nome, unidade de medida e categoria do item.' }); return
+    }
+    const item = await operations.updateItem(request.params.id, {
+      name: request.body.nome, unit: request.body.unidadeMedida, categoryId: request.body.categoriaId,
+    })
+    response.status(200).json({ item: { id: item.id, nome: item.name, unidadeMedida: item.unit, categoriaId: item.categoryId, categoriaNome: item.categoryName } })
+  })
+}
+
+export function createAdminItemDeleteHandler(operations = defaultOperations): RequestHandler {
+  return handle(async (request, response) => {
+    await operations.deactivateItem(request.params.id)
+    response.status(204).end()
+  })
 }
 
 export function createAdminCategoriesListHandler(operations = defaultOperations): RequestHandler {

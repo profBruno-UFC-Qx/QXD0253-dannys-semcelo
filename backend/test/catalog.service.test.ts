@@ -10,6 +10,10 @@ const {
   CatalogValidationError,
   createCatalogCategory,
   createCatalogItem,
+  updateCatalogItem,
+  deactivateCatalogItem,
+  CatalogItemNotFoundError,
+  CatalogItemConflictError,
 } = await import('../src/services/catalog.service.js')
 
 const categoryId = '10000000-0000-4000-8000-000000000001'
@@ -17,6 +21,8 @@ const repository: CatalogRepository = {
   listCategories: async () => [],
   createCategory: async (name) => ({ id: categoryId, name }),
   createItem: async ({ name, unit, categoryId }) => ({ id: 'item-1', name, unit, categoryId, categoryName: 'Alimentos' }),
+  updateItem: async (id, input) => ({ id, name: String(input.name), unit: String(input.unit), categoryId: String(input.categoryId), categoryName: 'Alimentos' }),
+  deactivateItem: async (id) => ({ id }),
 }
 
 test('catalog creation trims values and links an item to its category', async () => {
@@ -48,4 +54,20 @@ test('catalog maps duplicate categories and removed category references to contr
     ...repository,
     createItem: async () => { throw { code: 'P2003' } },
   }), CatalogValidationError)
+})
+
+test('updates item metadata and rejects invalid identifiers or fields before persistence', async () => {
+  assert.deepEqual(await updateCatalogItem('30000000-0000-4000-8000-000000000001', {
+    name: ' Arroz ', unit: ' kg ', categoryId,
+  }, repository), { id: '30000000-0000-4000-8000-000000000001', name: 'Arroz', unit: 'kg', categoryId, categoryName: 'Alimentos' })
+  await assert.rejects(updateCatalogItem('bad-id', { name: 'Arroz', unit: 'kg', categoryId }, repository), CatalogValidationError)
+})
+
+test('deactivates item and maps missing or unsafe operations', async () => {
+  const id = '30000000-0000-4000-8000-000000000001'
+  assert.deepEqual(await deactivateCatalogItem(id, repository), { id })
+  await assert.rejects(deactivateCatalogItem(id, { ...repository, deactivateItem: async () => { throw new CatalogItemNotFoundError() } }), CatalogItemNotFoundError)
+  await assert.rejects(updateCatalogItem(id, { name: 'Arroz', unit: 'un', categoryId }, {
+    ...repository, updateItem: async () => { throw new CatalogItemConflictError() },
+  }), CatalogItemConflictError)
 })
