@@ -62,6 +62,7 @@ export function createAdminItemUpdateHandler(operations = defaultOperations): Re
     }
     const item = await operations.updateItem(request.params.id, {
       name: request.body.nome, unit: request.body.unidadeMedida, categoryId: request.body.categoriaId,
+      minimumQuantity: request.body.quantidadeMinima,
     })
     response.status(200).json({ item: { id: item.id, nome: item.name, unidadeMedida: item.unit, categoriaId: item.categoryId, categoriaNome: item.categoryName } })
   })
@@ -94,7 +95,7 @@ export function createAdminCategoryCreateHandler(operations = defaultOperations)
 
 export function createAdminItemCreateHandler(operations = defaultOperations): RequestHandler {
   return handle(async (request, response) => {
-    if (!hasOnlyFields(request.body, ['nome', 'unidadeMedida', 'categoriaId'])) {
+    if (!hasOnlyFields(request.body, ['nome', 'unidadeMedida', 'categoriaId', 'quantidadeMinima'])) {
       response.status(400).json({ erro: 'Informe nome, unidade de medida e categoria do item.' })
       return
     }

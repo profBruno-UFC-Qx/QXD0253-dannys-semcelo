@@ -32,6 +32,21 @@ test('catalog creation trims values and links an item to its category', async ()
   })
 })
 
+test('catalog create and update validate and forward minimum stock quantities', async () => {
+  let createdMinimum: string | null | undefined
+  let updatedMinimum: string | null | undefined
+  const recordingRepository: CatalogRepository = {
+    ...repository,
+    createItem: async (input) => { createdMinimum = input.minimumQuantity; return { id: 'item-1', ...input, categoryName: 'Alimentos' } },
+    updateItem: async (id, input) => { updatedMinimum = input.minimumQuantity; return { id, name: String(input.name), unit: String(input.unit), categoryId: String(input.categoryId), categoryName: 'Alimentos' } },
+  }
+  await createCatalogItem({ name: 'Arroz', unit: 'kg', categoryId, minimumQuantity: '4.250' }, recordingRepository)
+  await updateCatalogItem('30000000-0000-4000-8000-000000000001', { name: 'Arroz', unit: 'kg', categoryId, minimumQuantity: '2.5' }, recordingRepository)
+  assert.equal(createdMinimum, '4.250')
+  assert.equal(updatedMinimum, '2.5')
+  await assert.rejects(createCatalogItem({ name: 'Arroz', unit: 'kg', categoryId, minimumQuantity: '-1' }, repository), CatalogValidationError)
+})
+
 test('catalog rejects missing names, units, and invalid category IDs before persistence', async () => {
   let wrote = false
   const guardedRepository: CatalogRepository = {
