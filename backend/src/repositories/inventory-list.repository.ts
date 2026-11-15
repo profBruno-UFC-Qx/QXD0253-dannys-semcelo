@@ -15,7 +15,7 @@ export async function listInventoryItems(filters: InventoryListFilters): Promise
     }
     const categoryId = filters.categoryId ?? null
     const campaignId = filters.campaignId ?? null
-    const search = filters.search ? `%${filters.search.replace(/[\\%_]/g, '\\$&')}%` : null
+    const search = filters.search ? `%${filters.search.replace(/[!%_]/g, '!$&')}%` : null
     const conditions = Prisma.sql`
       FROM item i
       JOIN categoria c ON c.id = i.categoria_id
@@ -23,7 +23,7 @@ export async function listInventoryItems(filters: InventoryListFilters): Promise
       WHERE i.ativo = true
         AND (${categoryId}::uuid IS NULL OR i.categoria_id = ${categoryId}::uuid)
         AND (${campaignId}::uuid IS NULL OR ci.id IS NOT NULL)
-        AND (${search}::text IS NULL OR i.nome ILIKE ${search} ESCAPE '\\' OR c.nome ILIKE ${search} ESCAPE '\\' OR i.id::text ILIKE ${search} ESCAPE '\\')
+        AND (${search}::text IS NULL OR i.nome ILIKE ${search} ESCAPE '!' OR c.nome ILIKE ${search} ESCAPE '!' OR i.id::text ILIKE ${search} ESCAPE '!')
     `
     const counts = await transaction.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`SELECT COUNT(*) AS total ${conditions}`)
     const rows = await transaction.$queryRaw<Array<{
