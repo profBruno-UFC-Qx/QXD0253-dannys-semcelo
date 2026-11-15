@@ -222,7 +222,7 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
 .inventory-heading h1 { margin: 0; color: #12369a; font-size: clamp(30px, 4vw, 40px); font-weight: 700; }
 .inventory-heading p { margin: 8px 0 0; color: #4c5369; font-size: 17px; }
 .inventory-heading .inventory-eyebrow { margin: 0 0 6px; color: #64708d; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
-.inventory-filters { display: flex; align-items: center; gap: 24px; margin: 48px 0; }
+.inventory-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; margin: 48px 0; }
 .campaign-filter { display:flex; flex:0 0 100%; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border:1px solid #c8d5f5; border-radius:12px; background:#eaf0ff; color:#12369a; font-size:14px; }
 .campaign-filter button { border:0; background:transparent; color:#12369a; font:inherit; font-weight:700; text-decoration:underline; cursor:pointer; }
 .inventory-search { flex: 1; min-width: 260px; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgb(24 42 90 / 6%); }
