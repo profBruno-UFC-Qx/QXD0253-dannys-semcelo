@@ -22,7 +22,7 @@ import { formatCampaignDate } from '../utils/campaign-format'
 import { isCampaignUrgent } from '../utils/campaign-deadline'
 import { averageCampaignProgress } from './campaign-detail'
 import { useAppStore } from '../stores/app'
-import { adminCampaignCategories, filterAdminCampaigns, loadAvailableAdminCampaignPage } from './admin-campaigns'
+import { addCampaignGoalOnce, adminCampaignCategories, filterAdminCampaigns, loadAvailableAdminCampaignPage } from './admin-campaigns'
 
 const auth = useAuthStore()
 const app = useAppStore()
@@ -223,34 +223,39 @@ async function saveItem() {
   itemSaving.value = true
   itemError.value = ''
   try {
+    if (formOpen.value && editId.value && itemForm.targetQuantity.trim() && itemForm.minimumQuantity.trim()) {
+      itemError.value = 'A meta vinculada não altera o mínimo de estoque. Limpe o mínimo ou cadastre sem meta.'
+      return
+    }
     const targetQuantity = normalizeGoalQuantity(itemForm.targetQuantity)
     if (targetQuantity && (!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(targetQuantity) || Number(targetQuantity) <= 0)) {
       itemError.value = 'Informe uma meta positiva com até três casas decimais.'
       return
     }
     let item: AdminCampaignItem
+    let linkedTargetQuantity = ''
     if (formOpen.value && editId.value && targetQuantity) {
       const linked = await createLinkedCampaignItem(auth.token, editVersion.value, {
         campaignId: editId.value, categoryId: itemForm.categoryId, name: itemForm.name.trim(), unit: itemForm.unit.trim(), targetQuantity,
       })
       editVersion.value = linked.campaignVersion
+      linkedTargetQuantity = linked.item.targetQuantity
       item = { id: linked.item.id, name: linked.item.name, unit: linked.item.unit, categoryId: linked.item.categoryId, categoryName: categories.value.find((category) => category.id === linked.item.categoryId)?.name ?? '' }
-      const pendingGoal = form.goals.find((goal) => !goal.itemId)
-      if (pendingGoal) Object.assign(pendingGoal, { itemId: item.id, targetQuantity: linked.item.targetQuantity, itemName: item.name, unit: item.unit })
-      else form.goals.push({ itemId: item.id, targetQuantity: linked.item.targetQuantity, itemName: item.name, unit: item.unit })
+      campaigns.value = campaigns.value.map((campaign) => campaign.id === editId.value
+        ? { ...campaign, version: linked.campaignVersion, goals: [...campaign.goals, { itemId: item.id, itemName: item.name, unit: item.unit, targetQuantity: linked.item.targetQuantity }] }
+        : campaign)
     } else {
       item = await createAdminItem(auth.token, {
       name: itemForm.name.trim(),
       unit: itemForm.unit.trim(),
       categoryId: itemForm.categoryId,
-      minimumQuantity: itemForm.minimumQuantity.trim(),
+      minimumQuantity: normalizeGoalQuantity(itemForm.minimumQuantity),
       })
     }
     items.value = [...items.value, item].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
     if (formOpen.value) {
-      const pendingGoal = form.goals.find((goal) => !goal.itemId)
-      if (pendingGoal) Object.assign(pendingGoal, { itemId: item.id, itemName: item.name, unit: item.unit, targetQuantity: targetQuantity || pendingGoal.targetQuantity })
-      else form.goals.push({ itemId: item.id, itemName: item.name, unit: item.unit, targetQuantity: targetQuantity })
+      const selectedTarget = linkedTargetQuantity || targetQuantity || form.goals.find((goal) => !goal.itemId)?.targetQuantity || ''
+      form.goals = addCampaignGoalOnce(form.goals, item, selectedTarget)
     }
     Object.assign(itemForm, { name: '', unit: '', categoryId: item.categoryId, minimumQuantity: '', targetQuantity: '' })
     catalogOpen.value = false
@@ -668,7 +673,8 @@ onMounted(() => {
               <q-input v-model="itemForm.name" class="col-12" label="Nome do item *" maxlength="150" required :disable="itemSaving" />
               <q-input v-model="itemForm.unit" class="col-12 col-sm-6" label="Unidade de medida *" maxlength="40" hint="Ex.: kg, litro ou unidade" required :disable="itemSaving" />
               <q-select v-model="itemForm.categoryId" class="col-12 col-sm-6" :options="categoryOptions" emit-value map-options label="Categoria *" :disable="itemSaving || categories.length === 0" />
-              <q-input v-model="itemForm.minimumQuantity" class="col-12 col-sm-6" label="Quantidade mínima (opcional)" inputmode="decimal" hint="Usada para calcular o nível do estoque" :disable="itemSaving" />
+              <q-input v-model="itemForm.minimumQuantity" class="col-12 col-sm-6" label="Quantidade mínima (opcional)" inputmode="decimal" hint="Usada para calcular o nível do estoque" :disable="itemSaving || Boolean(formOpen && editId && itemForm.targetQuantity.trim())" />
+              <div v-if="formOpen && editId && itemForm.targetQuantity.trim()" class="col-12 text-caption text-grey-7">O cadastro vinculado à meta não altera a quantidade mínima do estoque. Cadastre o item sem meta para definir esse valor.</div>
               <q-input v-if="formOpen" v-model="itemForm.targetQuantity" class="col-12 col-sm-6" label="Meta na campanha (opcional)" inputmode="decimal" hint="Ao editar, vincula o novo item diretamente à campanha" :disable="itemSaving" />
               <div v-if="categories.length === 0" class="col-12 text-body2 text-grey-7">Cadastre uma categoria antes de adicionar itens.</div>
               <div class="col-12 text-caption text-grey-7">{{ items.length }} item(ns) ativo(s) disponível(is) para metas.</div>
@@ -806,7 +812,9 @@ onMounted(() => {
 .goal-table { width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 0 4px; text-align: left; }
 .goal-table th { padding: 8px 10px; color: var(--campaign-muted); font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .goal-table td { padding: 8px 10px; background: #fff; font-size: 13px; }
-.goal-table td:first-child { min-width: 180px; border-radius: 8px 0 0 8px; }
+.goal-table td:first-child { display:flex; min-width:220px; align-items:center; gap:6px; border-radius:8px 0 0 8px; }
+.goal-table td:first-child .goal-drag-icon { flex:none; }
+.goal-table td:first-child select { flex:1; min-width:0; }
 .goal-table td:nth-child(2) { min-width: 65px; }
 .goal-table td:nth-child(3) { min-width: 90px; }
 .goal-table td:nth-child(4) { min-width: 115px; }

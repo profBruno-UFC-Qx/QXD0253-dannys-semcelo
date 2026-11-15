@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { filterAdminCampaigns, loadAvailableAdminCampaignPage } from '../src/views/admin-campaigns'
+import { addCampaignGoalOnce, filterAdminCampaigns, loadAvailableAdminCampaignPage } from '../src/views/admin-campaigns'
 import type { AdminCampaign, AdminCampaignItem, AdminCampaignPage } from '../src/types/campaign'
 
 describe('admin campaign pagination', () => {
@@ -21,6 +21,16 @@ describe('admin campaign pagination', () => {
 
     await expect(loadAvailableAdminCampaignPage('token', 1, 20, fetchPage)).resolves.toBe(emptyPage)
     expect(fetchPage).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('campaign goal insertion', () => {
+  it('fills an empty row once and prevents duplicate item goals', () => {
+    const item = { id: 'item-1', name: 'Arroz', unit: 'kg', categoryId: 'cat-1', categoryName: 'Alimentos' }
+    const once = addCampaignGoalOnce([{ itemId: '', targetQuantity: '' }], item, '12.5')
+    expect(once).toHaveLength(1)
+    expect(once[0]).toMatchObject({ itemId: item.id, targetQuantity: '12.5' })
+    expect(addCampaignGoalOnce(once, item, '12.5')).toHaveLength(1)
   })
 })
 

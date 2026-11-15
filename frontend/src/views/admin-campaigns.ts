@@ -1,6 +1,15 @@
 import { listAdminCampaigns } from '../services/campaign-api'
 import type { AdminCampaign, AdminCampaignItem, AdminCampaignPage, CampaignStatus } from '../types/campaign'
 
+export function addCampaignGoalOnce(goals: Array<{ itemId: string; targetQuantity: string; itemName?: string; unit?: string }>, item: AdminCampaignItem, targetQuantity: string): Array<{ itemId: string; targetQuantity: string; itemName?: string; unit?: string }> {
+  if (goals.some((goal) => goal.itemId === item.id)) return goals
+  const next = goals.map((goal) => ({ ...goal }))
+  const emptyGoal = next.find((goal) => !goal.itemId)
+  if (emptyGoal) Object.assign(emptyGoal, { itemId: item.id, itemName: item.name, unit: item.unit, targetQuantity })
+  else next.push({ itemId: item.id, itemName: item.name, unit: item.unit, targetQuantity })
+  return next
+}
+
 export function adminCampaignCategories(campaign: AdminCampaign, items: AdminCampaignItem[]): string[] {
   const names = campaign.goals.flatMap((goal) => {
     const category = items.find((item) => item.id === goal.itemId)?.categoryName

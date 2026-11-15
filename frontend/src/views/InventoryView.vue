@@ -198,7 +198,7 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
     </section>
     <div v-if="error" class="inventory-message error" role="alert">{{ error }} <q-btn flat dense label="Tentar novamente" @click="load" /></div>
     <div v-else-if="loading && !items.length" class="inventory-message" role="status"><q-spinner color="primary" size="2rem" /> Carregando itens do estoque…</div>
-    <div v-else-if="!items.length" class="inventory-message">{{ search || categoryId ? 'Nenhum item encontrado para esses filtros.' : 'O inventário ainda não possui itens.' }}</div>
+    <div v-else-if="!items.length" class="inventory-message">{{ search || categoryId || campaignId ? 'Nenhum item encontrado para esses filtros.' : 'O inventário ainda não possui itens.' }}</div>
     <div v-else class="inventory-grid" :aria-busy="loading">
       <article v-for="item in cards" :key="item.id" class="stock-card" :class="`level-${item.level.toLowerCase()}`">
         <header class="stock-card-heading"><span class="stock-icon"><q-icon name="inventory_2" /></span><div class="stock-name"><h2>{{ item.name }}</h2><span>{{ item.category.name }}</span></div><q-badge class="level-badge"><span class="badge-dot" aria-hidden="true" />{{ statusLabel[item.level] }}</q-badge></header>
@@ -223,6 +223,8 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
 .inventory-heading p { margin: 8px 0 0; color: #4c5369; font-size: 17px; }
 .inventory-heading .inventory-eyebrow { margin: 0 0 6px; color: #64708d; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
 .inventory-filters { display: flex; align-items: center; gap: 24px; margin: 48px 0; }
+.campaign-filter { display:flex; flex:0 0 100%; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border:1px solid #c8d5f5; border-radius:12px; background:#eaf0ff; color:#12369a; font-size:14px; }
+.campaign-filter button { border:0; background:transparent; color:#12369a; font:inherit; font-weight:700; text-decoration:underline; cursor:pointer; }
 .inventory-search { flex: 1; min-width: 260px; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgb(24 42 90 / 6%); }
 .category-chips { display: flex; gap: 10px; overflow-x: auto; }
 .category-chip { min-height: 48px; padding: 0 22px; border: 1px solid #c4c9d8; border-radius: 999px; background: #fff; color: #202638; font: inherit; white-space: nowrap; cursor: pointer; }
