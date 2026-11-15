@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createAdminCategory,
   createAdminItem,
+  createLinkedCampaignItem,
   createCampaign,
   deleteCampaign,
   getAdminCampaign,
@@ -51,6 +52,13 @@ function response(status: number, body: unknown) {
 describe('campaign API client', () => {
   beforeEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('creates a campaign-linked catalog item using the expected version', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(201, { item: { id: 'item-2', campanhaId: 'campaign-1', campanhaItemId: 'link-1', nome: 'Feijão', unidadeMedida: 'kg', categoriaId: 'category-1', quantidadeMeta: '20.000' }, versaoCampanha: 4 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(createLinkedCampaignItem('jwt', 3, { campaignId: 'campaign-1', categoryId: 'category-1', name: 'Feijão', unit: 'kg', targetQuantity: '20.000' })).resolves.toMatchObject({ campaignVersion: 4, item: { id: 'item-2', targetQuantity: '20.000' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/itens', expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer jwt', 'Content-Type': 'application/json', 'If-Match': '"3"' }, body: JSON.stringify({ campanhaId: 'campaign-1', categoriaId: 'category-1', nome: 'Feijão', unidadeMedida: 'kg', quantidadeMeta: '20.000' }) }))
   })
 
   it('loads paginated admin campaigns with goals and versions', async () => {

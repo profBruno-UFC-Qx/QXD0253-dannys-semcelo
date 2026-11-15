@@ -6,6 +6,7 @@ import {
   CampaignApiError,
   createAdminCategory,
   createAdminItem,
+  createLinkedCampaignItem,
   createCampaign,
   deleteCampaign,
   getPublicCampaignDetail,
@@ -16,7 +17,7 @@ import {
   updateCampaign,
 } from '../services/campaign-api'
 import type { AdminCampaign, AdminCampaignItem, Campaign, CampaignCategory, CampaignInput } from '../types/campaign'
-import { normalizeGoalQuantity, validateCampaignForm, type CampaignFormValues } from '../utils/campaign-admin-validation'
+import { applyTextFormat, normalizeGoalQuantity, validateCampaignForm, type CampaignFormValues } from '../utils/campaign-admin-validation'
 import { formatCampaignDate } from '../utils/campaign-format'
 import { isCampaignUrgent } from '../utils/campaign-deadline'
 import { averageCampaignProgress } from './campaign-detail'
@@ -50,7 +51,8 @@ const catalogError = ref('')
 const categoryName = ref('')
 const categoryError = ref('')
 const categorySaving = ref(false)
-const itemForm = reactive({ name: '', unit: '', categoryId: '', minimumQuantity: '' })
+const itemForm = reactive({ name: '', unit: '', categoryId: '', minimumQuantity: '', targetQuantity: '' })
+const descriptionInput = ref<HTMLTextAreaElement | null>(null)
 const itemError = ref('')
 const itemSaving = ref(false)
 const saving = ref(false)
@@ -102,6 +104,15 @@ const availableItems = computed(() => items.value.map((item) => ({
   label: `${item.name} · ${item.unit} · ${item.categoryName}`,
 })))
 const categoryOptions = computed(() => categories.value.map((category) => ({ label: category.name, value: category.id })))
+const selectedItemForGoal = (itemId: string) => items.value.find((item) => item.id === itemId)
+
+function formatDescription(format: 'bold' | 'italic' | 'list') {
+  const input = descriptionInput.value
+  if (!input) return
+  const result = applyTextFormat(form.description, input.selectionStart, input.selectionEnd, format)
+  form.description = result.text
+  void nextTick(() => { input.focus(); input.setSelectionRange(result.cursor, result.cursor) })
+}
 const selectedGoalItems = computed(() => form.goals.map((goal) => items.value.find((item) => item.id === goal.itemId)).filter((item): item is AdminCampaignItem => Boolean(item)))
 const primaryCategory = computed(() => selectedGoalItems.value[0]?.categoryName ?? 'Definida pelos itens das metas')
 const validGoalCount = computed(() => form.goals.filter((goal) => goal.itemId && Number(normalizeGoalQuantity(goal.targetQuantity)) > 0).length)
@@ -110,7 +121,7 @@ const readiness = computed(() => Math.round(readinessChecks.value.filter(Boolean
 const goalTotals = computed(() => {
   const byUnit = new Map<string, number>()
   for (const goal of form.goals) {
-    const unit = items.value.find((item) => item.id === goal.itemId)?.unit
+    const unit = items.value.find((item) => item.id === goal.itemId)?.unit || goal.unit
     const quantity = Number(normalizeGoalQuantity(goal.targetQuantity))
     if (unit && quantity > 0) byUnit.set(unit, (byUnit.get(unit) ?? 0) + quantity)
   }
@@ -212,19 +223,36 @@ async function saveItem() {
   itemSaving.value = true
   itemError.value = ''
   try {
-    const item = await createAdminItem(auth.token, {
+    const targetQuantity = normalizeGoalQuantity(itemForm.targetQuantity)
+    if (targetQuantity && (!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(targetQuantity) || Number(targetQuantity) <= 0)) {
+      itemError.value = 'Informe uma meta positiva com até três casas decimais.'
+      return
+    }
+    let item: AdminCampaignItem
+    if (formOpen.value && editId.value && targetQuantity) {
+      const linked = await createLinkedCampaignItem(auth.token, editVersion.value, {
+        campaignId: editId.value, categoryId: itemForm.categoryId, name: itemForm.name.trim(), unit: itemForm.unit.trim(), targetQuantity,
+      })
+      editVersion.value = linked.campaignVersion
+      item = { id: linked.item.id, name: linked.item.name, unit: linked.item.unit, categoryId: linked.item.categoryId, categoryName: categories.value.find((category) => category.id === linked.item.categoryId)?.name ?? '' }
+      const pendingGoal = form.goals.find((goal) => !goal.itemId)
+      if (pendingGoal) Object.assign(pendingGoal, { itemId: item.id, targetQuantity: linked.item.targetQuantity, itemName: item.name, unit: item.unit })
+      else form.goals.push({ itemId: item.id, targetQuantity: linked.item.targetQuantity, itemName: item.name, unit: item.unit })
+    } else {
+      item = await createAdminItem(auth.token, {
       name: itemForm.name.trim(),
       unit: itemForm.unit.trim(),
       categoryId: itemForm.categoryId,
       minimumQuantity: itemForm.minimumQuantity.trim(),
-    })
+      })
+    }
     items.value = [...items.value, item].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
     if (formOpen.value) {
       const pendingGoal = form.goals.find((goal) => !goal.itemId)
-      if (pendingGoal) pendingGoal.itemId = item.id
-      else form.goals.push({ itemId: item.id, targetQuantity: '' })
+      if (pendingGoal) Object.assign(pendingGoal, { itemId: item.id, itemName: item.name, unit: item.unit, targetQuantity: targetQuantity || pendingGoal.targetQuantity })
+      else form.goals.push({ itemId: item.id, itemName: item.name, unit: item.unit, targetQuantity: targetQuantity })
     }
-    Object.assign(itemForm, { name: '', unit: '', categoryId: item.categoryId, minimumQuantity: '' })
+    Object.assign(itemForm, { name: '', unit: '', categoryId: item.categoryId, minimumQuantity: '', targetQuantity: '' })
     catalogOpen.value = false
   } catch (error) {
     if (error instanceof CampaignApiError && [401, 403].includes(error.status)) {
@@ -269,7 +297,7 @@ async function openEdit(campaign: AdminCampaign) {
       photoUrl: current.photoUrl ?? '',
       startsAt: current.startsAt,
       endsAt: current.endsAt ?? '',
-      goals: current.goals.map((goal) => ({ itemId: goal.itemId, targetQuantity: goal.targetQuantity })),
+      goals: current.goals.map((goal) => ({ itemId: goal.itemId, targetQuantity: goal.targetQuantity, itemName: goal.itemName, unit: goal.unit })),
     })
   } catch (error) {
     if (requestId === formRequest) await handleError(error, 'Não foi possível carregar os dados da campanha.')
@@ -369,7 +397,7 @@ async function reloadEditingCampaign() {
     Object.assign(form, {
       title: current.title, description: current.description, photoUrl: current.photoUrl ?? '',
       startsAt: current.startsAt, endsAt: current.endsAt ?? '',
-      goals: current.goals.map((goal) => ({ itemId: goal.itemId, targetQuantity: goal.targetQuantity })),
+      goals: current.goals.map((goal) => ({ itemId: goal.itemId, targetQuantity: goal.targetQuantity, itemName: goal.itemName, unit: goal.unit })),
     })
     formError.value = ''
     conflict.value = false
@@ -534,8 +562,9 @@ onMounted(() => {
                   <div class="table-actions">
                     <q-btn flat round icon="edit" :aria-label="`Editar ${campaign.title}`" :disable="campaign.status === 'ENCERRADA'" @click="openEdit(campaign)" />
                     <q-btn flat round icon="delete" color="negative" :aria-label="`Excluir ${campaign.title}`" @click="confirmDelete(campaign)" />
+                    <q-btn flat round icon="inventory_2" :aria-label="`Ver itens no estoque de ${campaign.title}`" @click="router.push({ name: 'inventory', query: { campanhaId: campaign.id } })" />
                     <q-btn v-if="campaign.status !== 'ENCERRADA'" flat round icon="more_vert" :aria-label="`Mais ações para ${campaign.title}`">
-                      <q-menu><q-list style="min-width: 150px"><q-item clickable v-close-popup @click="changeStatus(campaign)"><q-item-section>{{ campaign.status === 'ATIVA' ? 'Encerrar campanha' : 'Publicar campanha' }}</q-item-section></q-item></q-list></q-menu>
+                      <q-menu><q-list style="min-width: 190px"><q-item clickable v-close-popup @click="changeStatus(campaign)"><q-item-section>{{ campaign.status === 'ATIVA' ? 'Encerrar campanha' : 'Publicar campanha' }}</q-item-section></q-item><q-item clickable v-close-popup @click="router.push({ name: 'inventory', query: { campanhaId: campaign.id } })"><q-item-section>Ver itens no estoque</q-item-section></q-item></q-list></q-menu>
                     </q-btn>
                   </div>
                 </td>
@@ -582,12 +611,12 @@ onMounted(() => {
                   <div class="form-field"><span>Itens do catálogo</span><button class="form-catalog-link" type="button" :disabled="saving" @click="openCatalog"><q-icon name="inventory_2" /> Gerenciar catálogo de itens</button></div>
                   <label class="form-field"><span>Data de Início</span><input v-model="form.startsAt" type="date" required :disabled="saving" /></label>
                   <label class="form-field"><span>Data de Término Estimada</span><input v-model="form.endsAt" type="date" :disabled="saving" /></label>
-                  <label class="form-field form-field-wide"><span>Descrição e Apelo da Campanha <small>{{ form.description.length }} / 10000 caracteres</small></span><textarea v-model="form.description" rows="5" maxlength="10000" required :disabled="saving" placeholder="Descreva as motivações, famílias impactadas e como a doação fará a diferença..."></textarea></label>
+                  <label class="form-field form-field-wide"><span>Descrição e Apelo da Campanha <small>{{ form.description.length }} / 10000 caracteres</small></span><div class="description-toolbar" aria-label="Formatação visual simplificada"><span>Formatação visual simplificada</span><button type="button" aria-label="Negrito" :disabled="saving" @click="formatDescription('bold')"><q-icon name="format_bold" /></button><button type="button" aria-label="Itálico" :disabled="saving" @click="formatDescription('italic')"><q-icon name="format_italic" /></button><button type="button" aria-label="Lista de marcadores" :disabled="saving" @click="formatDescription('list')"><q-icon name="format_list_bulleted" /></button></div><textarea ref="descriptionInput" v-model="form.description" rows="5" maxlength="10000" required :disabled="saving" placeholder="Descreva as motivações, famílias impactadas e como a doação fará a diferença..."></textarea></label>
                 </div>
               </section>
               <section class="editor-section campaign-surface" aria-labelledby="goals-title">
                 <div class="editor-section-heading goals-heading"><span class="editor-icon editor-icon-orange"><q-icon name="inventory_2" aria-hidden="true" /></span><div><h2 id="goals-title">2. Itens Necessários e Metas de Arrecadação</h2><p>Defina os produtos e quantidades essenciais solicitados nesta campanha.</p></div><q-btn flat icon="add_circle" label="Adicionar Item Necessário" no-caps :disable="saving" @click="addGoal" /></div>
-                <div class="goal-table-scroll"><table class="goal-table"><thead><tr><th>Nome do Item</th><th>Unidade</th><th>Categoria</th><th>Meta Quantitativa</th><th>Ações</th></tr></thead><tbody><tr v-for="(goal, index) in form.goals" :key="index"><td><select v-model="goal.itemId" :aria-label="`Item da meta ${index + 1}`" :disabled="saving"><option value="">Selecione um item</option><option v-for="item in availableItems.filter(item => item.id === goal.itemId || !form.goals.some((other, otherIndex) => otherIndex !== index && other.itemId === item.id))" :key="item.id" :value="item.id">{{ item.name }}</option></select></td><td>{{ items.find(item => item.id === goal.itemId)?.unit || '—' }}</td><td>{{ items.find(item => item.id === goal.itemId)?.categoryName || '—' }}</td><td><input v-model="goal.targetQuantity" :aria-label="`Quantidade meta ${index + 1}`" inputmode="decimal" :disabled="saving" placeholder="0" /></td><td><button type="button" class="goal-delete" :aria-label="`Remover meta ${index + 1}`" :disabled="saving" @click="removeGoal(index)"><q-icon name="delete" /></button></td></tr></tbody></table><p v-if="form.goals.length === 0" class="goals-empty">Nenhum item selecionado. Campanhas ativas precisam de ao menos uma meta.</p></div>
+                <div class="goal-table-scroll"><table class="goal-table"><thead><tr><th>Nome do Item</th><th>Unidade</th><th>Categoria</th><th>Meta Quantitativa</th><th>Ações</th></tr></thead><tbody><tr v-for="(goal, index) in form.goals" :key="index"><td><q-icon name="drag_indicator" class="goal-drag-icon" aria-hidden="true"/><select v-model="goal.itemId" :aria-label="`Item da meta ${index + 1}`" :disabled="saving"><option value="">Selecione um item</option><option v-if="goal.itemId && !items.some(item => item.id === goal.itemId)" :value="goal.itemId">{{ goal.itemName || 'Item inativo' }} (Inativo)</option><option v-for="item in availableItems.filter(item => item.id === goal.itemId || !form.goals.some((other, otherIndex) => otherIndex !== index && other.itemId === item.id))" :key="item.id" :value="item.id">{{ item.name }}</option></select></td><td><span class="goal-readonly-box">{{ selectedItemForGoal(goal.itemId)?.unit || goal.unit || '—' }}</span></td><td><span class="goal-readonly-box">{{ selectedItemForGoal(goal.itemId)?.categoryName || '—' }}</span></td><td><div class="goal-input-wrap"><input v-model="goal.targetQuantity" :aria-label="`Quantidade meta ${index + 1}`" inputmode="decimal" :disabled="saving" placeholder="0" /><span class="goal-unit-suffix">{{ selectedItemForGoal(goal.itemId)?.unit || goal.unit || 'un' }}</span></div></td><td><button type="button" class="goal-delete" :aria-label="`Remover meta ${index + 1}`" :disabled="saving" @click="removeGoal(index)"><q-icon name="delete" /></button></td></tr></tbody></table><p v-if="form.goals.length === 0" class="goals-empty">Nenhum item selecionado. Campanhas ativas precisam de ao menos uma meta.</p></div>
                 <div class="goals-balance"><span class="balance-icon"><q-icon name="bar_chart" /></span><div><small>Balanço das Metas</small><strong>{{ form.goals.length }} {{ form.goals.length === 1 ? 'item cadastrado' : 'itens cadastrados' }} <span v-if="goalTotals"> • {{ goalTotals }}</span></strong></div><button type="button" :disabled="saving" @click="addGoal"><q-icon name="add" /> Inserir Linha</button></div>
                 <button type="button" class="new-item-link" :disabled="saving" @click="openCatalog">Não encontrou um item? Cadastre no catálogo</button>
               </section>
@@ -640,6 +669,7 @@ onMounted(() => {
               <q-input v-model="itemForm.unit" class="col-12 col-sm-6" label="Unidade de medida *" maxlength="40" hint="Ex.: kg, litro ou unidade" required :disable="itemSaving" />
               <q-select v-model="itemForm.categoryId" class="col-12 col-sm-6" :options="categoryOptions" emit-value map-options label="Categoria *" :disable="itemSaving || categories.length === 0" />
               <q-input v-model="itemForm.minimumQuantity" class="col-12 col-sm-6" label="Quantidade mínima (opcional)" inputmode="decimal" hint="Usada para calcular o nível do estoque" :disable="itemSaving" />
+              <q-input v-if="formOpen" v-model="itemForm.targetQuantity" class="col-12 col-sm-6" label="Meta na campanha (opcional)" inputmode="decimal" hint="Ao editar, vincula o novo item diretamente à campanha" :disable="itemSaving" />
               <div v-if="categories.length === 0" class="col-12 text-body2 text-grey-7">Cadastre uma categoria antes de adicionar itens.</div>
               <div class="col-12 text-caption text-grey-7">{{ items.length }} item(ns) ativo(s) disponível(is) para metas.</div>
               <div class="col-12 row justify-end"><q-btn color="primary" label="Cadastrar item" type="submit" :loading="itemSaving" :disable="itemSaving || !itemForm.categoryId" /></div>
@@ -764,6 +794,9 @@ onMounted(() => {
 .form-field-wide { grid-column: 1 / -1; }
 .form-field input, .form-field textarea, .form-readonly, .form-catalog-link { width: 100%; min-height: 48px; padding: 12px; border: 0; border-radius: 10px; background: #eff4ff; color: var(--campaign-text); font: inherit; text-align: left; }
 .form-field textarea { min-height: 112px; resize: vertical; }
+.description-toolbar { display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:8px; background:#eff4ff; color:var(--campaign-muted); }
+.description-toolbar span { flex:1; font-size:12px; }
+.description-toolbar button { width:34px; height:34px; border:0; border-radius:6px; background:white; color:var(--q-primary); cursor:pointer; }
 .form-readonly { color: var(--campaign-muted); }
 .form-catalog-link { display: flex; align-items: center; gap: 6px; color: var(--q-primary); cursor: pointer; }
 .form-field input:focus, .form-field textarea:focus, .goal-table input:focus, .goal-table select:focus { outline: 2px solid #a8b8ff; background: #fff; }
@@ -779,6 +812,11 @@ onMounted(() => {
 .goal-table td:nth-child(4) { min-width: 115px; }
 .goal-table td:last-child { border-radius: 0 8px 8px 0; text-align: center; }
 .goal-table select, .goal-table input { width: 100%; min-height: 40px; padding: 8px; border: 0; border-radius: 8px; background: #eff4ff; color: var(--campaign-text); font: inherit; }
+.goal-readonly-box { display:block; min-height:40px; padding:8px 10px; border-radius:8px; background:#eff4ff; }
+.goal-input-wrap { position:relative; }
+.goal-input-wrap input { padding-right:36px; }
+.goal-unit-suffix { position:absolute; top:50%; right:10px; transform:translateY(-50%); color:var(--campaign-muted); font-size:12px; }
+.goal-drag-icon { margin-right:4px; color:var(--campaign-muted); vertical-align:middle; }
 .goal-table input { color: var(--q-primary); font-weight: 700; text-align: right; }
 .goal-delete { width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--campaign-muted); cursor: pointer; }
 .goal-delete:hover { background: #ffdad6; color: #ba1a1a; }

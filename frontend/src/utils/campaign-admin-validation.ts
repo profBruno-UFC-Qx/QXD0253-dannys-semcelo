@@ -4,12 +4,25 @@ export type CampaignFormValues = {
   photoUrl: string
   startsAt: string
   endsAt: string
-  goals: Array<{ itemId: string; targetQuantity: string }>
+  goals: Array<{ itemId: string; targetQuantity: string; itemName?: string; unit?: string }>
 }
 
 export function normalizeGoalQuantity(value: string): string {
   const trimmed = value.trim()
   return trimmed.includes(',') && !trimmed.includes('.') && (trimmed.match(/,/g) ?? []).length === 1 ? trimmed.replace(',', '.') : trimmed
+}
+
+export function applyTextFormat(text: string, selectionStart: number, selectionEnd: number, format: 'bold' | 'italic' | 'list'): { text: string; cursor: number } {
+  const selected = text.slice(selectionStart, selectionEnd)
+  if (format === 'list') {
+    const content = selected || 'item'
+    const replacement = content.split('\n').map((line) => `- ${line}`).join('\n')
+    const result = `${text.slice(0, selectionStart)}${replacement}${text.slice(selectionEnd)}`
+    return { text: result, cursor: selectionStart + replacement.length }
+  }
+  const marker = format === 'bold' ? '**' : '*'
+  const replacement = `${marker}${selected || 'texto'}${marker}`
+  return { text: `${text.slice(0, selectionStart)}${replacement}${text.slice(selectionEnd)}`, cursor: selectionStart + replacement.length }
 }
 
 function isCivilDate(value: string): boolean {
