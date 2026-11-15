@@ -25,9 +25,11 @@ describe('inventory API client', () => {
   })
 
   it('sends movement, item update and deactivation with the expected contracts', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(response(204, null))
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(201, { movimentacao: { id: 'move-1', itemId: 'item-1', tipo: 'SAIDA', quantidade: '2.000', quantidadeAtual: '10.500' } }))
+      .mockResolvedValue(response(204, null))
     vi.stubGlobal('fetch', fetchMock)
-    await registerMovement('jwt', 'item-1', { type: 'SAIDA', quantity: ' 2 ', date: '2026-11-15', note: ' destino ' })
+    await expect(registerMovement('jwt', 'item-1', { type: 'SAIDA', quantity: ' 2 ', date: '2026-11-15', note: ' destino ' })).resolves.toMatchObject({ currentQuantity: '10.500' })
     await updateInventoryItem('jwt', 'item-1', { name: 'Arroz', unit: 'kg', categoryId: 'cat-1', minimumQuantity: '3' })
     await deactivateInventoryItem('jwt', 'item-1')
     expect(fetchMock.mock.calls[0]).toEqual(['/api/itens/item-1/movimentacao', expect.objectContaining({ method: 'POST', body: JSON.stringify({ tipo: 'SAIDA', quantidade: '2', ocorridaEm: '2026-11-15', observacao: 'destino' }) })])

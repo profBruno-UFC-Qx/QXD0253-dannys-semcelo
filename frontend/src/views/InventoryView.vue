@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { CampaignApiError, createAdminItem, listAdminCategories, listPublicCampaignCategories } from '../services/campaign-api'
 import { InventoryApiError, deactivateInventoryItem, listAllInventoryItems, listInventory, registerMovement, updateInventoryItem, type InventoryItem } from '../services/inventory-api'
 import { inventoryLevel } from './inventory'
+import InventoryMovementForm from '../components/inventory/InventoryMovementForm.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 const items = ref<InventoryItem[]>([])
 const categories = ref<Array<{ id: string; name: string }>>([])
 const searchInput = ref<string | null>('')
@@ -21,6 +23,8 @@ const error = ref('')
 const actionError = ref('')
 const actionBusy = ref(false)
 const movementOpen = ref(false)
+const movementView = computed(() => route.query.acao === 'movimentar')
+const initialMovementItemId = computed(() => typeof route.query.itemId === 'string' ? route.query.itemId : '')
 const editOpen = ref(false)
 const deleteOpen = ref(false)
 const createItemOpen = ref(false)
@@ -40,11 +44,17 @@ const levelBar = { OK: 1, BAIXO: 0.6, CRITICO: 0.25, SEM_MINIMO: 0 } as const
 const levelColor = { OK: 'primary', BAIXO: 'orange-10', CRITICO: 'negative', SEM_MINIMO: 'grey-5' } as const
 
 function openMovement(itemId = ''): void {
+  void router.push({ name: 'inventory', query: { ...route.query, acao: 'movimentar', ...(itemId ? { itemId } : {}) } })
   actionError.value = ''
   movement.value = { itemId, type: 'ENTRADA', quantity: '', date: new Date().toISOString().slice(0, 10), note: '' }
-  movementOpen.value = true
+  movementOpen.value = false
   movementItemsLoading.value = true
   if (auth.token) void listAllInventoryItems(auth.token).then((result) => { movementItems.value = result }).catch(handleActionError).finally(() => { movementItemsLoading.value = false })
+}
+
+function closeMovement(): void {
+  const { acao: _action, itemId: _itemId, ...query } = route.query
+  void router.push({ name: 'inventory', query })
 }
 
 function openEdit(item: InventoryItem): void {
@@ -70,8 +80,12 @@ async function saveMovement(): Promise<void> {
   actionBusy.value = true
   actionError.value = ''
   try {
-    await registerMovement(auth.token, movement.value.itemId, movement.value)
+    const result = await registerMovement(auth.token, movement.value.itemId, movement.value)
+    const updateBalance = (list: InventoryItem[]) => list.map((item) => item.id === result.itemId ? { ...item, currentQuantity: result.currentQuantity } : item)
+    items.value = updateBalance(items.value)
+    movementItems.value = updateBalance(movementItems.value)
     movementOpen.value = false
+    closeMovement()
     await load()
   } catch (cause) { await handleActionError(cause) }
   finally { actionBusy.value = false }
@@ -159,6 +173,8 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
 
 <template>
   <q-page class="inventory-page">
+    <InventoryMovementForm v-if="movementView" :items="movementItems" :initial-item-id="initialMovementItemId" :busy="actionBusy" :error="actionError" :categories="categories" :is-admin="auth.user?.role === 'ADMINISTRADOR'" @submit="movement = $event; void saveMovement()" @cancel="closeMovement" @create-item="openCreateItem" />
+    <template v-else>
     <header class="inventory-heading">
       <div><p class="inventory-eyebrow">{{ roleLabel }} · Gestão Quixadá</p><h1>Inventário de Estoque</h1><p>Visão geral e controle de suprimentos do Conecta Sertão.</p></div>
     </header>
@@ -181,7 +197,8 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
       </article>
     </div>
     <footer v-if="total" class="inventory-pagination"><span>{{ total }} {{ total === 1 ? 'item' : 'itens' }}</span><q-pagination v-if="totalPages > 1" v-model="page" :max="totalPages" direction-links @update:model-value="load" /></footer>
-    <q-btn class="inventory-fab" icon="add" color="secondary" aria-label="Registrar nova movimentação" @click="openMovement()" />
+    </template>
+    <q-btn v-if="!movementView" class="inventory-fab" icon="add" color="secondary" aria-label="Registrar nova movimentação" @click="openMovement()" />
     <q-dialog v-model="movementOpen"><q-card class="inventory-dialog"><q-card-section><h2>Nova movimentação</h2><p>Registre entradas de doações ou saídas para famílias assistidas.</p></q-card-section><q-card-section><q-banner v-if="actionError" class="bg-red-1 text-negative q-mb-md" role="alert">{{ actionError }}</q-banner><q-form class="dialog-form" @submit.prevent="saveMovement"><q-btn-toggle v-model="movement.type" class="movement-toggle" no-caps unelevated rounded toggle-color="white" toggle-text-color="primary" color="blue-1" text-color="dark" :options="[{ label: '↓  Entrada', value: 'ENTRADA' }, { label: '↑  Saída', value: 'SAIDA' }]" /><label>Item<select v-model="movement.itemId" required :disabled="movementItemsLoading"><option value="">{{ movementItemsLoading ? 'Carregando itens…' : 'Selecione um item' }}</option><option v-for="item in movementItems" :key="item.id" :value="item.id">{{ item.name }} · {{ item.unit }} · saldo {{ item.currentQuantity }}</option></select></label><button v-if="auth.user?.role === 'ADMINISTRADOR'" class="new-item-shortcut" type="button" @click="openCreateItem">＋ Item não encontrado? Cadastrar novo</button><div class="form-three-columns"><label>Quantidade<input v-model="movement.quantity" inputmode="decimal" required placeholder="Ex.: 10" /></label><label>Unidade de medida<input :value="movementItems.find(item => item.id === movement.itemId)?.unit ?? '—'" readonly /></label><label>Data da movimentação<input v-model="movement.date" type="date" required /></label></div><label>Observações<textarea v-model="movement.note" maxlength="1000" placeholder="Detalhes sobre condição, lote ou logística" /></label><div class="dialog-actions"><q-btn flat label="Cancelar" v-close-popup :disable="actionBusy" /><q-btn color="secondary" type="submit" :loading="actionBusy" :label="movement.type === 'ENTRADA' ? 'Registrar Entrada' : 'Registrar Saída'" /></div></q-form></q-card-section></q-card></q-dialog>
     <q-dialog v-model="editOpen"><q-card class="inventory-dialog"><q-card-section><h2>Editar item</h2></q-card-section><q-card-section><q-banner v-if="actionError" class="bg-red-1 text-negative q-mb-md" role="alert">{{ actionError }}</q-banner><q-form class="dialog-form" @submit.prevent="saveEdit"><label>Nome<input v-model="editor.name" required maxlength="150" /></label><label>Unidade<input v-model="editor.unit" required maxlength="40" /></label><label>Categoria<select v-model="editor.categoryId" required><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label><label>Quantidade mínima<input v-model="editor.minimumQuantity" inputmode="decimal" placeholder="Opcional" /></label><div class="dialog-actions"><q-btn flat label="Cancelar" v-close-popup :disable="actionBusy" /><q-btn color="primary" type="submit" :loading="actionBusy" label="Salvar item" /></div></q-form></q-card-section></q-card></q-dialog>
     <q-dialog v-model="deleteOpen"><q-card class="inventory-dialog"><q-card-section><h2>Desativar item</h2><p>Deseja desativar <strong>{{ deleteTarget?.name }}</strong>? A operação pode ser bloqueada se houver saldo ou campanha ativa.</p><q-banner v-if="actionError" class="bg-red-1 text-negative q-mt-md" role="alert">{{ actionError }}</q-banner></q-card-section><q-card-actions align="right"><q-btn flat label="Cancelar" :disable="actionBusy" v-close-popup /><q-btn color="negative" label="Desativar item" :loading="actionBusy" @click="confirmRemoveItem" /></q-card-actions></q-card></q-dialog>

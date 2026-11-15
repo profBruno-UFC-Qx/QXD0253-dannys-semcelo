@@ -8,6 +8,7 @@ export type InventoryItem = {
 }
 
 export type InventoryPage = { items: InventoryItem[]; page: number; limit: number; total: number; totalPages: number }
+export type InventoryMovementResult = { id: string; itemId: string; type: 'ENTRADA' | 'SAIDA'; quantity: string; currentQuantity: string }
 
 export class InventoryApiError extends Error {
   readonly status: number
@@ -62,10 +63,24 @@ async function mutateInventory(path: string, token: string, method: string, body
   throw new InventoryApiError(message, response.status)
 }
 
-export function registerMovement(token: string, id: string, input: { type: 'ENTRADA' | 'SAIDA'; quantity: string; date: string; note: string }): Promise<void> {
-  return mutateInventory(`/api/itens/${encodeURIComponent(id)}/movimentacao`, token, 'POST', {
+export async function registerMovement(token: string, id: string, input: { type: 'ENTRADA' | 'SAIDA'; quantity: string; date: string; note: string }): Promise<InventoryMovementResult> {
+  const response = await fetch(`/api/itens/${encodeURIComponent(id)}/movimentacao`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({
     tipo: input.type, quantidade: input.quantity.trim(), ocorridaEm: input.date, observacao: input.note.trim(),
-  })
+  }) })
+  let payload: unknown
+  try { payload = await response.json() } catch { payload = null }
+  if (!response.ok) {
+    const message = isRecord(payload) && typeof payload.erro === 'string' ? payload.erro : 'Não foi possível registrar a movimentação.'
+    throw new InventoryApiError(message, response.status)
+  }
+  if (!isRecord(payload) || !isRecord(payload.movimentacao)) throw new Error('Resposta inválida da movimentação.')
+  const movement = payload.movimentacao
+  if (typeof movement.id !== 'string' || typeof movement.itemId !== 'string' || movement.tipo !== input.type
+    || typeof movement.quantidade !== 'string' || !quantityPattern.test(movement.quantidade)
+    || typeof movement.quantidadeAtual !== 'string' || !quantityPattern.test(movement.quantidadeAtual)) {
+    throw new Error('Resposta inválida da movimentação.')
+  }
+  return { id: movement.id, itemId: movement.itemId, type: input.type, quantity: movement.quantidade, currentQuantity: movement.quantidadeAtual }
 }
 
 export function updateInventoryItem(token: string, id: string, input: { name: string; unit: string; categoryId: string; minimumQuantity: string | null }): Promise<void> {
