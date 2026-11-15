@@ -20,6 +20,12 @@ async function logout() {
   auth.logout()
   await router.replace('/')
 }
+
+async function openCampaigns(action: 'create' | 'search') {
+  if (route.path !== '/admin') await router.push('/admin')
+  if (action === 'create') app.requestCreateCampaign()
+  else app.focusAdminSearch()
+}
 </script>
 
 <template>
@@ -65,14 +71,14 @@ async function logout() {
           <nav class="admin-nav" aria-label="Navegação administrativa">
             <router-link v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" class="admin-nav-link" :class="{ 'admin-nav-active': route.path === '/admin' }" :aria-current="route.path === '/admin' ? 'page' : undefined"><q-icon name="volunteer_activism" size="1.25rem" />Campanhas</router-link>
             <router-link to="/estoque" class="admin-nav-link" :class="{ 'admin-nav-active': route.path === '/estoque' }" :aria-current="route.path === '/estoque' ? 'page' : undefined"><q-icon name="inventory_2" size="1.25rem" />Estoque</router-link>
-            <button v-if="auth.user?.role === 'ADMINISTRADOR'" type="button" class="admin-nav-link" @click="app.focusAdminSearch"><q-icon name="search" size="1.25rem" />Buscar campanhas</button>
+            <button v-if="auth.user?.role === 'ADMINISTRADOR'" type="button" class="admin-nav-link" @click="openCampaigns('search')"><q-icon name="search" size="1.25rem" />Buscar campanhas</button>
             <router-link to="/" class="admin-nav-link"><q-icon name="view_quilt" size="1.25rem" />Ver mural</router-link>
             <router-link to="/sobre" class="admin-nav-link"><q-icon name="info" size="1.25rem" />Sobre o projeto</router-link>
             <router-link to="/perfil" class="admin-nav-link"><q-icon name="manage_accounts" size="1.25rem" />Meu perfil</router-link>
           </nav>
         </div>
         <div class="admin-drawer-bottom">
-          <q-btn v-if="auth.user?.role === 'ADMINISTRADOR'" unelevated color="secondary" icon="add_circle" label="Nova Campanha" no-caps class="full-width" @click="app.requestCreateCampaign" />
+          <q-btn v-if="auth.user?.role === 'ADMINISTRADOR'" unelevated color="secondary" icon="add_circle" label="Nova Campanha" no-caps class="full-width" @click="openCampaigns('create')" />
           <div class="admin-user"><span class="admin-user-icon"><q-icon name="person" /></span><span>Conecta Sertão<small>Quixadá, CE</small></span></div>
           <button type="button" class="admin-logout" @click="logout"><q-icon name="logout" /> Sair</button>
         </div>

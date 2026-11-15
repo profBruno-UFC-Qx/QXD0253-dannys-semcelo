@@ -57,7 +57,7 @@ async function mutateInventory(path: string, token: string, method: string, body
 
 export function registerMovement(token: string, id: string, input: { type: 'ENTRADA' | 'SAIDA'; quantity: string; date: string; note: string }): Promise<void> {
   return mutateInventory(`/api/itens/${encodeURIComponent(id)}/movimentacao`, token, 'POST', {
-    tipo: input.type, quantidade: input.quantity, ocorridaEm: input.date, observacao: input.note,
+    tipo: input.type, quantidade: input.quantity.trim(), ocorridaEm: input.date, observacao: input.note.trim(),
   })
 }
 

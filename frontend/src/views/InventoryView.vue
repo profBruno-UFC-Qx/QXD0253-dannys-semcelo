@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { listPublicCampaignCategories } from '../services/campaign-api'
+import { listAdminCategories } from '../services/campaign-api'
 import { InventoryApiError, deactivateInventoryItem, listInventory, registerMovement, updateInventoryItem, type InventoryItem } from '../services/inventory-api'
 import { inventoryLevel } from './inventory'
 
@@ -77,10 +78,11 @@ async function saveEdit(): Promise<void> {
 }
 
 async function removeItem(item: InventoryItem): Promise<void> {
-  if (!auth.token || actionBusy.value || !window.confirm(`Desativar ${item.name}?`)) return
+  if (!auth.token || actionBusy.value) return
+  if (!window.confirm(`Desativar ${item.name}?`)) return
   actionBusy.value = true
   error.value = ''
-  try { await deactivateInventoryItem(auth.token, item.id); await load() }
+  try { await deactivateInventoryItem(auth.token, item.id); if (items.value.length === 1 && page.value > 1) page.value -= 1; await load() }
   catch (cause) { await handleActionError(cause); error.value = actionError.value }
   finally { actionBusy.value = false }
 }
@@ -113,7 +115,8 @@ watch(searchInput, (value) => {
 watch(categoryId, () => { page.value = 1; void load() })
 
 onMounted(() => {
-  void listPublicCampaignCategories().then((result) => { categories.value = result }).catch(() => undefined)
+  const categoryRequest = auth.user?.role === 'ADMINISTRADOR' && auth.token ? listAdminCategories(auth.token) : listPublicCampaignCategories()
+  void categoryRequest.then((result) => { categories.value = result }).catch(() => undefined)
   void load()
 })
 onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 1 })
