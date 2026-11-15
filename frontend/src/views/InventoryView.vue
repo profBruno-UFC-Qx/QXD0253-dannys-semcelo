@@ -60,6 +60,7 @@ async function loadMovementItems(): Promise<void> {
 
 function closeMovement(): void {
   const { acao: _action, itemId: _itemId, ...query } = route.query
+  movement.value.itemId = ''
   void router.push({ name: 'inventory', query })
 }
 
@@ -256,10 +257,5 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
 .dialog-form label { display: grid; gap: 6px; font-weight: 600; }
 .dialog-form input, .dialog-form select, .dialog-form textarea { min-height: 44px; padding: 8px 12px; border: 1px solid #bac1d1; border-radius: 8px; font: inherit; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.movement-toggle { display: flex; width: min(100%, 410px); margin: 0 auto 16px; padding: 4px; border-radius: 999px; }
-.movement-toggle :deep(.q-btn) { min-height: 48px; flex: 1; border-radius: 999px !important; }
-.new-item-shortcut { justify-self: center; border: 0; background: none; color: #12369a; font: inherit; text-decoration: underline; cursor: pointer; }
-.form-three-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 800px) { .inventory-filters { align-items: stretch; flex-direction: column; margin: 28px 0; } .category-chips { padding-bottom: 4px; } }
-@media (max-width: 600px) { .form-three-columns { grid-template-columns: 1fr; } }
 </style>
