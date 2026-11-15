@@ -7,6 +7,11 @@ export type CampaignFormValues = {
   goals: Array<{ itemId: string; targetQuantity: string }>
 }
 
+export function normalizeGoalQuantity(value: string): string {
+  const trimmed = value.trim()
+  return trimmed.includes(',') && !trimmed.includes('.') && (trimmed.match(/,/g) ?? []).length === 1 ? trimmed.replace(',', '.') : trimmed
+}
+
 function isCivilDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const date = new Date(`${value}T00:00:00.000Z`)
@@ -33,7 +38,8 @@ export function validateCampaignForm(values: CampaignFormValues): string | null 
     if (!goal.itemId) return 'Selecione um item para cada meta.'
     if (ids.has(goal.itemId)) return 'Não repita o mesmo item nas metas.'
     ids.add(goal.itemId)
-    if (!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(goal.targetQuantity) || Number(goal.targetQuantity) <= 0) {
+    const quantity = normalizeGoalQuantity(goal.targetQuantity)
+    if (!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(quantity) || Number(quantity) <= 0) {
       return 'Informe uma quantidade positiva com até 9 dígitos inteiros e 3 decimais.'
     }
   }

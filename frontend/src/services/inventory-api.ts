@@ -5,6 +5,7 @@ export type InventoryItem = {
   category: { id: string; name: string }
   currentQuantity: string
   minimumQuantity: string | null
+  targetQuantity?: string
 }
 
 export type InventoryPage = { items: InventoryItem[]; page: number; limit: number; total: number; totalPages: number }
@@ -26,19 +27,21 @@ function parsePage(value: unknown): InventoryPage {
   const items = value.itens.map((raw): InventoryItem | null => {
     if (!isRecord(raw) || !isRecord(raw.categoria) || typeof raw.id !== 'string' || typeof raw.nome !== 'string'
       || typeof raw.unidadeMedida !== 'string' || typeof raw.quantidadeAtual !== 'string' || !quantityPattern.test(raw.quantidadeAtual)
+      || (raw.quantidadeMeta !== undefined && (typeof raw.quantidadeMeta !== 'string' || !quantityPattern.test(raw.quantidadeMeta)))
       || !(raw.quantidadeMinima === null || typeof raw.quantidadeMinima === 'string' && quantityPattern.test(raw.quantidadeMinima))
       || typeof raw.categoria.id !== 'string' || typeof raw.categoria.nome !== 'string') return null
-    return { id: raw.id, name: raw.nome, unit: raw.unidadeMedida, category: { id: raw.categoria.id, name: raw.categoria.nome }, currentQuantity: raw.quantidadeAtual, minimumQuantity: raw.quantidadeMinima }
+    return { id: raw.id, name: raw.nome, unit: raw.unidadeMedida, category: { id: raw.categoria.id, name: raw.categoria.nome }, currentQuantity: raw.quantidadeAtual, minimumQuantity: raw.quantidadeMinima, ...(raw.quantidadeMeta !== undefined ? { targetQuantity: raw.quantidadeMeta as string } : {}) }
   })
   if (items.some((item) => item === null) || !Number.isSafeInteger(value.page) || !Number.isSafeInteger(value.limit)
     || !Number.isSafeInteger(value.total) || !Number.isSafeInteger(value.totalPaginas)) throw new Error('Resposta inválida do inventário.')
   return { items: items as InventoryItem[], page: value.page as number, limit: value.limit as number, total: value.total as number, totalPages: value.totalPaginas as number }
 }
 
-export async function listInventory(token: string, options: { search?: string; categoryId?: string; page?: number; limit?: number } = {}): Promise<InventoryPage> {
+export async function listInventory(token: string, options: { search?: string; categoryId?: string; campaignId?: string; page?: number; limit?: number } = {}): Promise<InventoryPage> {
   const query = new URLSearchParams({ page: String(options.page ?? 1), limit: String(options.limit ?? 20) })
   if (options.search?.trim()) query.set('busca', options.search.trim())
   if (options.categoryId) query.set('categoria', options.categoryId)
+  if (options.campaignId) query.set('campanhaId', options.campaignId)
   const response = await fetch(`/api/itens?${query}`, { headers: { Authorization: `Bearer ${token}` } })
   if (!response.ok) {
     let message = 'Não foi possível carregar o inventário.'

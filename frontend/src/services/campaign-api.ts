@@ -296,6 +296,18 @@ export async function createAdminItem(
   return parseAdminItems({ itens: [response.item] })[0]!
 }
 
+export async function createLinkedCampaignItem(token: string, expectedVersion: number, input: { campaignId: string; categoryId: string; name: string; unit: string; targetQuantity: string }): Promise<{ item: { id: string; campaignId: string; campaignItemId: string; name: string; unit: string; categoryId: string; targetQuantity: string }; campaignVersion: number }> {
+  const response = await sendRequest('/api/itens', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'If-Match': `"${expectedVersion}"` },
+    body: JSON.stringify({ campanhaId: input.campaignId, categoriaId: input.categoryId, nome: input.name, unidadeMedida: input.unit, quantidadeMeta: input.targetQuantity }),
+  })
+  if (!isRecord(response) || !isRecord(response.item) || !Number.isSafeInteger(response.versaoCampanha)) throw new Error('Resposta inválida do cadastro de item da campanha.')
+  const item = response.item
+  if (['id', 'campanhaId', 'campanhaItemId', 'nome', 'unidadeMedida', 'categoriaId', 'quantidadeMeta'].some((key) => typeof item[key] !== 'string') || typeof item.quantidadeMeta !== 'string' || !/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(item.quantidadeMeta)) throw new Error('Resposta inválida do cadastro de item da campanha.')
+  return { item: { id: item.id as string, campaignId: item.campanhaId as string, campaignItemId: item.campanhaItemId as string, name: item.nome as string, unit: item.unidadeMedida as string, categoryId: item.categoriaId as string, targetQuantity: item.quantidadeMeta }, campaignVersion: response.versaoCampanha as number }
+}
+
 export async function createCampaign(token: string, input: CampaignInput): Promise<Campaign> {
   return requireCampaign(await sendRequest('/api/admin/campanhas', token, {
     method: 'POST',

@@ -24,6 +24,7 @@ const actionError = ref('')
 const createItemError = ref('')
 const actionBusy = ref(false)
 const movementView = computed(() => route.query.acao === 'movimentar')
+const campaignId = computed(() => typeof route.query.campanhaId === 'string' ? route.query.campanhaId : '')
 const initialMovementItemId = computed(() => typeof route.query.itemId === 'string' ? route.query.itemId : '')
 const editOpen = ref(false)
 const deleteOpen = ref(false)
@@ -149,7 +150,7 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    const result = await listInventory(auth.token, { search: search.value, categoryId: categoryId.value || undefined, page: page.value })
+    const result = await listInventory(auth.token, { search: search.value, categoryId: categoryId.value || undefined, campaignId: campaignId.value || undefined, page: page.value })
     if (request !== requestVersion) return
     items.value = result.items
     total.value = result.total
@@ -169,6 +170,7 @@ watch(searchInput, (value) => {
   debounce = setTimeout(() => { search.value = (value ?? '').trim(); page.value = 1; void load() }, 250)
 })
 watch(categoryId, () => { page.value = 1; void load() })
+watch(campaignId, () => { page.value = 1; void load() })
 watch(movementView, (active) => { if (active) void loadMovementItems() }, { immediate: true })
 
 onMounted(() => {
@@ -187,6 +189,7 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
       <div><p class="inventory-eyebrow">{{ roleLabel }} · Gestão Quixadá</p><h1>Inventário de Estoque</h1><p>Visão geral e controle de suprimentos do Conecta Sertão.</p></div>
     </header>
     <section class="inventory-filters" aria-label="Filtros do inventário">
+      <div v-if="campaignId" class="campaign-filter" role="status">Filtrando itens vinculados à campanha <button type="button" @click="(() => { const { campanhaId: _id, ...query } = route.query; void router.replace({ name: 'inventory', query }) })()">Limpar filtro de campanha</button></div>
       <q-input v-model="searchInput" outlined clearable clear-value="" aria-label="Buscar por item, categoria ou ID" placeholder="Buscar por item, categoria ou ID..." class="inventory-search"><template #prepend><q-icon name="search" /></template></q-input>
       <div class="category-chips" role="group" aria-label="Filtrar por categoria">
         <button class="category-chip" :class="{ selected: !categoryId }" :aria-pressed="!categoryId" type="button" @click="categoryId = ''">Todos</button>
@@ -201,7 +204,7 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
         <header class="stock-card-heading"><span class="stock-icon"><q-icon name="inventory_2" /></span><div class="stock-name"><h2>{{ item.name }}</h2><span>{{ item.category.name }}</span></div><q-badge class="level-badge"><span class="badge-dot" aria-hidden="true" />{{ statusLabel[item.level] }}</q-badge></header>
         <div class="stock-quantity"><span>Quantidade Atual</span><strong>{{ Number(item.currentQuantity).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} <small>{{ item.unit }}</small></strong></div>
         <q-linear-progress v-if="item.level !== 'SEM_MINIMO'" rounded size="8px" :value="levelBar[item.level]" :color="levelColor[item.level]" track-color="blue-1" :aria-label="`Nível de estoque: ${statusLabel[item.level]}`" />
-        <footer class="stock-meta"><span :class="{ 'minimum-alert': item.level === 'CRITICO' }">Mínimo: {{ item.minimumQuantity === null ? 'não definido' : Number(item.minimumQuantity).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }}</span><span v-if="auth.user?.role === 'ADMINISTRADOR'" class="card-actions"><button type="button" @click="openEdit(item)">Editar</button><button type="button" @click="removeItem(item)">Excluir</button></span><button type="button" @click="openMovement(item.id)">Movimentar</button></footer>
+        <footer class="stock-meta"><span :class="{ 'minimum-alert': item.level === 'CRITICO' }">Mínimo: {{ item.minimumQuantity === null ? 'não definido' : Number(item.minimumQuantity).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }}</span><span v-if="item.targetQuantity">Meta: {{ Number(item.targetQuantity).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} {{ item.unit }}</span><span v-if="auth.user?.role === 'ADMINISTRADOR'" class="card-actions"><button type="button" @click="openEdit(item)">Editar</button><button type="button" @click="removeItem(item)">Excluir</button></span><button type="button" @click="openMovement(item.id)">Movimentar</button></footer>
       </article>
     </div>
     <footer v-if="total" class="inventory-pagination"><span>{{ total }} {{ total === 1 ? 'item' : 'itens' }}</span><q-pagination v-if="totalPages > 1" v-model="page" :max="totalPages" direction-links @update:model-value="load" /></footer>

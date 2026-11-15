@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateCampaignForm } from '../src/utils/campaign-admin-validation'
+import { normalizeGoalQuantity, validateCampaignForm } from '../src/utils/campaign-admin-validation'
 
 const validForm = () => ({
   title: '  Campanha  ', description: 'Descrição', photoUrl: 'https://exemplo.org/foto.png',
@@ -7,6 +7,11 @@ const validForm = () => ({
 })
 
 describe('validateCampaignForm', () => {
+  it('normalizes decimal commas in goal quantities', () => {
+    expect(normalizeGoalQuantity(' 12,5 ')).toBe('12.5')
+    expect(normalizeGoalQuantity('1,2,3')).toBe('1,2,3')
+    expect(validateCampaignForm({ ...validForm(), goals: [{ itemId: 'item-1', targetQuantity: '2,5' }] })).toBeNull()
+  })
   it('accepts valid dates, URL and positive decimal goals', () => {
     expect(validateCampaignForm(validForm())).toBeNull()
   })

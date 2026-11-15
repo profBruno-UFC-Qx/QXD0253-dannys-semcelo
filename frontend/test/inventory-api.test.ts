@@ -10,10 +10,10 @@ describe('inventory API client', () => {
   beforeEach(() => vi.unstubAllGlobals())
 
   it('sends search, category, pagination and token, then maps the response', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(response(200, { itens: [item], page: 1, limit: 20, total: 1, totalPaginas: 1 }))
+    const fetchMock = vi.fn().mockResolvedValue(response(200, { itens: [{ ...item, quantidadeMeta: '20.000' }], page: 1, limit: 20, total: 1, totalPaginas: 1 }))
     vi.stubGlobal('fetch', fetchMock)
-    await expect(listInventory('jwt', { search: ' Arroz ', categoryId: 'cat-1' })).resolves.toMatchObject({ items: [{ name: 'Arroz', minimumQuantity: '5.000' }] })
-    expect(fetchMock).toHaveBeenCalledWith('/api/itens?page=1&limit=20&busca=Arroz&categoria=cat-1', { headers: { Authorization: 'Bearer jwt' } })
+    await expect(listInventory('jwt', { search: ' Arroz ', categoryId: 'cat-1', campaignId: 'campaign-1' })).resolves.toMatchObject({ items: [{ name: 'Arroz', minimumQuantity: '5.000', targetQuantity: '20.000' }] })
+    expect(fetchMock).toHaveBeenCalledWith('/api/itens?page=1&limit=20&busca=Arroz&categoria=cat-1&campanhaId=campaign-1', { headers: { Authorization: 'Bearer jwt' } })
   })
 
   it('loads every page for the movement item selector', async () => {
