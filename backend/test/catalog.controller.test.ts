@@ -49,7 +49,7 @@ test('admin catalog handlers return created categories and items', async () => {
     nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId, quantidadeMinima: '10.000',
   }), {
     status: 201,
-    body: { item: { id: 'item-1', nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId, categoriaNome: 'Alimentos' } },
+    body: { item: { id: 'item-1', nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId, categoriaNome: 'Alimentos', quantidadeMinima: null } },
   })
 })
 
@@ -61,7 +61,7 @@ test('admin catalog handlers update and deactivate a selected item', async () =>
   } }
   assert.deepEqual(await call(createAdminItemUpdateHandler(recordingOperations), { nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId, quantidadeMinima: '12.5' }), {
     status: 200,
-    body: { item: { id: itemId, nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId, categoriaNome: 'Alimentos' } },
+    body: { item: { id: itemId, nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId, categoriaNome: 'Alimentos', quantidadeMinima: null } },
   })
   assert.equal(updateInput?.minimumQuantity, '12.5')
   assert.deepEqual(await call(createAdminItemDeleteHandler(operations)), { status: 204 })

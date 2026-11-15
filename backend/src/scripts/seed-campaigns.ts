@@ -1,4 +1,8 @@
 import { prisma } from '../database/prisma.js'
+import { Prisma } from '../generated/prisma/client.ts'
+import { createInventoryMovement } from '../repositories/inventory.repository.js'
+
+const sampleStock = new Map([['Arroz', { minimum: '100', quantity: '450' }], ['Feijão', { minimum: '150', quantity: '120' }], ['Sabonete', { minimum: '50', quantity: '15' }]])
 
 const catalog = [
   { category: 'Alimentos', items: [{ name: 'Arroz', unit: 'kg' }, { name: 'Feijão', unit: 'kg' }, { name: 'Óleo de soja', unit: 'L' }] },
@@ -52,6 +56,8 @@ async function seedCampaigns(): Promise<void> {
             select: { id: true },
           })
         itemIds.set(seedItem.name, item.id)
+        const sample = sampleStock.get(seedItem.name)
+        if (sample) await transaction.$executeRaw(Prisma.sql`UPDATE item SET quantidade_minima = COALESCE(quantidade_minima, ${new Prisma.Decimal(sample.minimum)}) WHERE id = ${item.id}::uuid`)
       }
     }
     const itemIdFor = (name: string): string => {
@@ -121,8 +127,20 @@ async function seedCampaigns(): Promise<void> {
       }
     }
 
-    return { campaigns: campaigns.length, items: catalog.reduce((count, group) => count + group.items.length, 0) }
+    return { campaigns: campaigns.length, items: catalog.reduce((count, group) => count + group.items.length, 0), administratorId: administrator.id, itemIds }
   })
+
+  for (const [name, sample] of sampleStock) {
+    const itemId = result.itemIds.get(name)
+    if (!itemId) continue
+    const [item] = await prisma.$queryRaw<Array<{ quantidade_atual: Prisma.Decimal; tem_movimento: boolean }>>(Prisma.sql`
+      SELECT i.quantidade_atual, EXISTS (SELECT 1 FROM movimentacao_estoque m WHERE m.item_id = i.id) AS tem_movimento
+      FROM item i WHERE i.id = ${itemId}::uuid
+    `)
+    if (item?.quantidade_atual.equals(0) && !item.tem_movimento) {
+      await createInventoryMovement({ itemId, responsibleId: result.administratorId, type: 'ENTRADA', quantity: sample.quantity, occurredAt: new Date(), note: 'Saldo inicial de demonstração' })
+    }
+  }
 
   console.log(`Seed concluído: ${result.campaigns} campanhas e ${result.items} itens de catálogo.`)
 }

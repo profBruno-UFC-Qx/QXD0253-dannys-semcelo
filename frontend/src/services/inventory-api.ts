@@ -18,12 +18,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+const quantityPattern = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/
+
 function parsePage(value: unknown): InventoryPage {
   if (!isRecord(value) || !Array.isArray(value.itens)) throw new Error('Resposta inválida do inventário.')
   const items = value.itens.map((raw): InventoryItem | null => {
     if (!isRecord(raw) || !isRecord(raw.categoria) || typeof raw.id !== 'string' || typeof raw.nome !== 'string'
-      || typeof raw.unidadeMedida !== 'string' || typeof raw.quantidadeAtual !== 'string'
-      || !(raw.quantidadeMinima === null || typeof raw.quantidadeMinima === 'string')
+      || typeof raw.unidadeMedida !== 'string' || typeof raw.quantidadeAtual !== 'string' || !quantityPattern.test(raw.quantidadeAtual)
+      || !(raw.quantidadeMinima === null || typeof raw.quantidadeMinima === 'string' && quantityPattern.test(raw.quantidadeMinima))
       || typeof raw.categoria.id !== 'string' || typeof raw.categoria.nome !== 'string') return null
     return { id: raw.id, name: raw.nome, unit: raw.unidadeMedida, category: { id: raw.categoria.id, name: raw.categoria.nome }, currentQuantity: raw.quantidadeAtual, minimumQuantity: raw.quantidadeMinima }
   })
@@ -43,4 +45,28 @@ export async function listInventory(token: string, options: { search?: string; c
     throw new InventoryApiError(message, response.status)
   }
   return parsePage(await response.json())
+}
+
+async function mutateInventory(path: string, token: string, method: string, body?: Record<string, unknown>): Promise<void> {
+  const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  if (response.ok) return
+  let message = 'Não foi possível concluir a operação.'
+  try { const payload: unknown = await response.json(); if (isRecord(payload) && typeof payload.erro === 'string') message = payload.erro } catch { /* fallback */ }
+  throw new InventoryApiError(message, response.status)
+}
+
+export function registerMovement(token: string, id: string, input: { type: 'ENTRADA' | 'SAIDA'; quantity: string; date: string; note: string }): Promise<void> {
+  return mutateInventory(`/api/itens/${encodeURIComponent(id)}/movimentacao`, token, 'POST', {
+    tipo: input.type, quantidade: input.quantity, ocorridaEm: input.date, observacao: input.note,
+  })
+}
+
+export function updateInventoryItem(token: string, id: string, input: { name: string; unit: string; categoryId: string; minimumQuantity: string | null }): Promise<void> {
+  return mutateInventory(`/api/itens/${encodeURIComponent(id)}`, token, 'PUT', {
+    nome: input.name, unidadeMedida: input.unit, categoriaId: input.categoryId, quantidadeMinima: input.minimumQuantity,
+  })
+}
+
+export function deactivateInventoryItem(token: string, id: string): Promise<void> {
+  return mutateInventory(`/api/itens/${encodeURIComponent(id)}`, token, 'DELETE')
 }

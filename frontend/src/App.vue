@@ -9,7 +9,7 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const isAuthenticationPage = computed(() => ['/login', '/esqueci-senha', '/redefinir-senha'].includes(route.path))
-const isAdminPage = computed(() => route.path.startsWith('/admin'))
+const isAdminPage = computed(() => route.path.startsWith('/admin') || route.path === '/estoque')
 const isDetailPage = computed(() => route.name === 'campaign-detail')
 
 onMounted(() => {
@@ -31,8 +31,8 @@ async function logout() {
           <router-link to="/" class="public-link" :class="{ 'public-link-active': route.path === '/' }">Mural</router-link>
           <router-link to="/sobre" class="public-link" :class="{ 'public-link-active': route.path === '/sobre' }">Sobre</router-link>
           <router-link v-if="auth.user" to="/perfil" class="public-link" :class="{ 'public-link-active': route.path === '/perfil' }">Perfil</router-link>
-          <router-link v-if="['ADMINISTRADOR', 'VOLUNTARIO'].includes(auth.user?.role ?? '')" to="/estoque" class="public-link">Estoque</router-link>
-          <router-link v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" class="public-link">Gestão</router-link>
+          <router-link v-if="['ADMINISTRADOR', 'VOLUNTARIO'].includes(auth.user?.role ?? '')" to="/estoque" class="public-link" :class="{ 'public-link-active': route.path === '/estoque' }">Estoque</router-link>
+          <router-link v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" class="public-link" :class="{ 'public-link-active': route.path === '/admin' }">Gestão</router-link>
         </nav>
         <div class="public-actions">
           <q-btn v-if="auth.user" flat round icon="account_circle" aria-label="Abrir menu da conta">
@@ -51,9 +51,9 @@ async function logout() {
     <q-header v-if="isAdminPage" class="admin-header">
       <q-toolbar class="admin-toolbar">
         <q-btn flat round icon="menu" aria-label="Abrir menu administrativo" class="lt-md" @click="app.toggleDrawer" />
-        <div class="admin-topbar-location"><q-icon name="location_on" size="1.25rem" aria-hidden="true" class="gt-xs" /><span class="gt-xs">Polo Quixadá / Sertão Central</span><span class="lt-sm">Campanhas</span></div>
+        <div class="admin-topbar-location"><q-icon name="location_on" size="1.25rem" aria-hidden="true" class="gt-xs" /><span class="gt-xs">Polo Quixadá / Sertão Central</span><span class="lt-sm">{{ route.path === '/estoque' ? 'Estoque' : 'Campanhas' }}</span></div>
         <q-space />
-        <q-btn flat round icon="search" aria-label="Buscar campanhas" @click="app.focusAdminSearch" />
+        <q-btn v-if="route.path !== '/estoque'" flat round icon="search" aria-label="Buscar campanhas" @click="app.focusAdminSearch" />
         <q-btn flat round icon="person" aria-label="Meu perfil" to="/perfil" class="admin-account" />
       </q-toolbar>
     </q-header>
@@ -61,17 +61,18 @@ async function logout() {
     <q-drawer v-if="isAdminPage" v-model="app.drawerOpen" show-if-above bordered :width="288" class="admin-drawer">
       <div class="admin-drawer-layout">
         <div>
-          <div class="admin-drawer-brand"><span class="admin-brand-icon"><q-icon name="diversity_1" size="1.5rem" /></span><span><strong>Gestão Quixadá</strong><small>Administrador</small></span></div>
+          <div class="admin-drawer-brand"><span class="admin-brand-icon"><q-icon name="diversity_1" size="1.5rem" /></span><span><strong>Gestão Quixadá</strong><small>{{ auth.user?.role === 'ADMINISTRADOR' ? 'Administrador' : 'Voluntário' }}</small></span></div>
           <nav class="admin-nav" aria-label="Navegação administrativa">
-            <router-link to="/admin" class="admin-nav-link admin-nav-active" aria-current="page"><q-icon name="volunteer_activism" size="1.25rem" />Campanhas</router-link>
-            <button type="button" class="admin-nav-link" @click="app.focusAdminSearch"><q-icon name="search" size="1.25rem" />Buscar campanhas</button>
+            <router-link v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" class="admin-nav-link" :class="{ 'admin-nav-active': route.path === '/admin' }" :aria-current="route.path === '/admin' ? 'page' : undefined"><q-icon name="volunteer_activism" size="1.25rem" />Campanhas</router-link>
+            <router-link to="/estoque" class="admin-nav-link" :class="{ 'admin-nav-active': route.path === '/estoque' }" :aria-current="route.path === '/estoque' ? 'page' : undefined"><q-icon name="inventory_2" size="1.25rem" />Estoque</router-link>
+            <button v-if="auth.user?.role === 'ADMINISTRADOR'" type="button" class="admin-nav-link" @click="app.focusAdminSearch"><q-icon name="search" size="1.25rem" />Buscar campanhas</button>
             <router-link to="/" class="admin-nav-link"><q-icon name="view_quilt" size="1.25rem" />Ver mural</router-link>
             <router-link to="/sobre" class="admin-nav-link"><q-icon name="info" size="1.25rem" />Sobre o projeto</router-link>
             <router-link to="/perfil" class="admin-nav-link"><q-icon name="manage_accounts" size="1.25rem" />Meu perfil</router-link>
           </nav>
         </div>
         <div class="admin-drawer-bottom">
-          <q-btn unelevated color="secondary" icon="add_circle" label="Nova Campanha" no-caps class="full-width" @click="app.requestCreateCampaign" />
+          <q-btn v-if="auth.user?.role === 'ADMINISTRADOR'" unelevated color="secondary" icon="add_circle" label="Nova Campanha" no-caps class="full-width" @click="app.requestCreateCampaign" />
           <div class="admin-user"><span class="admin-user-icon"><q-icon name="person" /></span><span>Conecta Sertão<small>Quixadá, CE</small></span></div>
           <button type="button" class="admin-logout" @click="logout"><q-icon name="logout" /> Sair</button>
         </div>

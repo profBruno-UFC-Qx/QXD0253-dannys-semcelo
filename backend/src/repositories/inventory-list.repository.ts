@@ -23,7 +23,7 @@ export async function listInventoryItems(filters: InventoryListFilters): Promise
       WHERE i.ativo = true
         AND (${categoryId}::uuid IS NULL OR i.categoria_id = ${categoryId}::uuid)
         AND (${campaignId}::uuid IS NULL OR ci.id IS NOT NULL)
-        AND (${search}::text IS NULL OR i.nome ILIKE ${search} ESCAPE '\\')
+        AND (${search}::text IS NULL OR i.nome ILIKE ${search} ESCAPE '\\' OR c.nome ILIKE ${search} ESCAPE '\\' OR i.id::text ILIKE ${search} ESCAPE '\\')
     `
     const counts = await transaction.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`SELECT COUNT(*) AS total ${conditions}`)
     const rows = await transaction.$queryRaw<Array<{

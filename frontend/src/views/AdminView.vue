@@ -215,7 +215,7 @@ async function saveItem() {
       name: itemForm.name.trim(),
       unit: itemForm.unit.trim(),
       categoryId: itemForm.categoryId,
-      minimumQuantity: itemForm.minimumQuantity,
+      minimumQuantity: itemForm.minimumQuantity.trim(),
     })
     items.value = [...items.value, item].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
     if (formOpen.value) form.goals.push({ itemId: item.id, targetQuantity: '' })

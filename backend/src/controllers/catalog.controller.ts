@@ -58,13 +58,13 @@ function handle(operation: (request: Parameters<RequestHandler>[0], response: Pa
 export function createAdminItemUpdateHandler(operations = defaultOperations): RequestHandler {
   return handle(async (request, response) => {
     if (!hasOnlyFields(request.body, ['nome', 'unidadeMedida', 'categoriaId', 'quantidadeMinima'])) {
-      response.status(400).json({ erro: 'Informe somente nome, unidade de medida e categoria do item.' }); return
+      response.status(400).json({ erro: 'Informe somente nome, unidade de medida, categoria e quantidade mínima do item.' }); return
     }
     const item = await operations.updateItem(request.params.id, {
       name: request.body.nome, unit: request.body.unidadeMedida, categoryId: request.body.categoriaId,
       minimumQuantity: request.body.quantidadeMinima,
     })
-    response.status(200).json({ item: { id: item.id, nome: item.name, unidadeMedida: item.unit, categoriaId: item.categoryId, categoriaNome: item.categoryName } })
+    response.status(200).json({ item: { id: item.id, nome: item.name, unidadeMedida: item.unit, categoriaId: item.categoryId, categoriaNome: item.categoryName, quantidadeMinima: item.minimumQuantity ?? null } })
   })
 }
 
@@ -111,6 +111,7 @@ export function createAdminItemCreateHandler(operations = defaultOperations): Re
       unidadeMedida: item.unit,
       categoriaId: item.categoryId,
       categoriaNome: item.categoryName,
+      quantidadeMinima: item.minimumQuantity ?? null,
     } })
   })
 }

@@ -38,6 +38,7 @@ export async function createItem(input: { name: string; unit: string; categoryId
     unit: item.unidadeMedida,
     categoryId: item.categoriaId,
     categoryName: item.categoria.nome,
+    minimumQuantity: input.minimumQuantity ?? null,
   }
 }
 
@@ -64,7 +65,7 @@ export async function updateItem(id: string, input: { name: string; unit: string
     if (input.minimumQuantity !== undefined) {
       await transaction.$executeRaw(Prisma.sql`UPDATE item SET quantidade_minima = ${input.minimumQuantity === null ? null : new Prisma.Decimal(input.minimumQuantity)} WHERE id = ${id}::uuid`)
     }
-    return { id: item.id, name: item.nome, unit: item.unidadeMedida, categoryId: item.categoriaId, categoryName: item.categoria.nome }
+    return { id: item.id, name: item.nome, unit: item.unidadeMedida, categoryId: item.categoriaId, categoryName: item.categoria.nome, minimumQuantity: input.minimumQuantity }
   })
 }
 

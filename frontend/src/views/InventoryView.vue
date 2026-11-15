@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { listPublicCampaignCategories } from '../services/campaign-api'
-import { InventoryApiError, listInventory, type InventoryItem } from '../services/inventory-api'
+import { InventoryApiError, deactivateInventoryItem, listInventory, registerMovement, updateInventoryItem, type InventoryItem } from '../services/inventory-api'
 import { inventoryLevel } from './inventory'
 
 const auth = useAuthStore()
+const router = useRouter()
 const items = ref<InventoryItem[]>([])
 const categories = ref<Array<{ id: string; name: string }>>([])
-const searchInput = ref('')
+const searchInput = ref<string | null>('')
 const search = ref('')
 const categoryId = ref('')
 const page = ref(1)
@@ -16,10 +18,72 @@ const total = ref(0)
 const totalPages = ref(0)
 const loading = ref(false)
 const error = ref('')
+const actionError = ref('')
+const actionBusy = ref(false)
+const movementOpen = ref(false)
+const editOpen = ref(false)
+const editingId = ref('')
+const movement = ref({ itemId: '', type: 'ENTRADA' as 'ENTRADA' | 'SAIDA', quantity: '', date: new Date().toISOString().slice(0, 10), note: '' })
+const editor = ref({ name: '', unit: '', categoryId: '', minimumQuantity: '' })
 let requestVersion = 0
 let debounce: ReturnType<typeof setTimeout> | undefined
 const roleLabel = computed(() => auth.user?.role === 'ADMINISTRADOR' ? 'Administrador' : 'Voluntário')
 const statusLabel = { OK: 'OK', BAIXO: 'Baixo', CRITICO: 'Crítico', SEM_MINIMO: 'Mínimo não definido' } as const
+const cards = computed(() => items.value.map((item) => ({ ...item, level: inventoryLevel(item.currentQuantity, item.minimumQuantity) })))
+const levelBar = { OK: 1, BAIXO: 0.6, CRITICO: 0.25, SEM_MINIMO: 0 } as const
+const levelColor = { OK: 'primary', BAIXO: 'orange-10', CRITICO: 'negative', SEM_MINIMO: 'grey-5' } as const
+
+function openMovement(itemId = ''): void {
+  actionError.value = ''
+  movement.value = { itemId, type: 'ENTRADA', quantity: '', date: new Date().toISOString().slice(0, 10), note: '' }
+  movementOpen.value = true
+}
+
+function openEdit(item: InventoryItem): void {
+  actionError.value = ''
+  editingId.value = item.id
+  editor.value = { name: item.name, unit: item.unit, categoryId: item.category.id, minimumQuantity: item.minimumQuantity ?? '' }
+  editOpen.value = true
+}
+
+async function handleActionError(cause: unknown): Promise<void> {
+  if (cause instanceof InventoryApiError && cause.status === 401) { auth.logout(); await router.replace({ name: 'login', query: { returnTo: '/estoque' } }); return }
+  if (cause instanceof InventoryApiError && cause.status === 403) { await router.replace({ name: 'forbidden' }); return }
+  actionError.value = cause instanceof Error ? cause.message : 'Não foi possível concluir a operação.'
+}
+
+async function saveMovement(): Promise<void> {
+  if (!auth.token || actionBusy.value) return
+  actionBusy.value = true
+  actionError.value = ''
+  try {
+    await registerMovement(auth.token, movement.value.itemId, movement.value)
+    movementOpen.value = false
+    await load()
+  } catch (cause) { await handleActionError(cause) }
+  finally { actionBusy.value = false }
+}
+
+async function saveEdit(): Promise<void> {
+  if (!auth.token || actionBusy.value) return
+  actionBusy.value = true
+  actionError.value = ''
+  try {
+    await updateInventoryItem(auth.token, editingId.value, { ...editor.value, name: editor.value.name.trim(), unit: editor.value.unit.trim(), minimumQuantity: editor.value.minimumQuantity.trim() || null })
+    editOpen.value = false
+    await load()
+  } catch (cause) { await handleActionError(cause) }
+  finally { actionBusy.value = false }
+}
+
+async function removeItem(item: InventoryItem): Promise<void> {
+  if (!auth.token || actionBusy.value || !window.confirm(`Desativar ${item.name}?`)) return
+  actionBusy.value = true
+  error.value = ''
+  try { await deactivateInventoryItem(auth.token, item.id); await load() }
+  catch (cause) { await handleActionError(cause); error.value = actionError.value }
+  finally { actionBusy.value = false }
+}
 
 async function load(): Promise<void> {
   if (!auth.token) return
@@ -34,9 +98,9 @@ async function load(): Promise<void> {
     totalPages.value = result.totalPages
   } catch (cause) {
     if (request !== requestVersion) return
-    error.value = cause instanceof InventoryApiError && cause.status === 401
-      ? 'Sua sessão expirou. Entre novamente.'
-      : cause instanceof Error ? cause.message : 'Não foi possível carregar o inventário.'
+    if (cause instanceof InventoryApiError && cause.status === 401) { auth.logout(); await router.replace({ name: 'login', query: { returnTo: '/estoque' } }); return }
+    if (cause instanceof InventoryApiError && cause.status === 403) { await router.replace({ name: 'forbidden' }); return }
+    error.value = cause instanceof Error ? cause.message : 'Não foi possível carregar o inventário.'
   } finally {
     if (request === requestVersion) loading.value = false
   }
@@ -44,16 +108,15 @@ async function load(): Promise<void> {
 
 watch(searchInput, (value) => {
   if (debounce) clearTimeout(debounce)
-  debounce = setTimeout(() => { search.value = value.trim(); page.value = 1; void load() }, 250)
+  debounce = setTimeout(() => { search.value = (value ?? '').trim(); page.value = 1; void load() }, 250)
 })
 watch(categoryId, () => { page.value = 1; void load() })
 
-onMounted(async () => {
-  try {
-    categories.value = await listPublicCampaignCategories()
-  } catch { /* category chips remain usable with the all-items filter */ }
-  await load()
+onMounted(() => {
+  void listPublicCampaignCategories().then((result) => { categories.value = result }).catch(() => undefined)
+  void load()
 })
+onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 1 })
 </script>
 
 <template>
@@ -62,24 +125,27 @@ onMounted(async () => {
       <div><p class="inventory-eyebrow">{{ roleLabel }} · Gestão Quixadá</p><h1>Inventário de Estoque</h1><p>Visão geral e controle de suprimentos do Conecta Sertão.</p></div>
     </header>
     <section class="inventory-filters" aria-label="Filtros do inventário">
-      <q-input v-model="searchInput" outlined clearable aria-label="Buscar item por nome" placeholder="Buscar por nome do item..." class="inventory-search"><template #prepend><q-icon name="search" /></template></q-input>
+      <q-input v-model="searchInput" outlined clearable clear-value="" aria-label="Buscar por item, categoria ou ID" placeholder="Buscar por item, categoria ou ID..." class="inventory-search"><template #prepend><q-icon name="search" /></template></q-input>
       <div class="category-chips" role="group" aria-label="Filtrar por categoria">
-        <button class="category-chip" :class="{ selected: !categoryId }" type="button" @click="categoryId = ''">Todos</button>
-        <button v-for="category in categories" :key="category.id" class="category-chip" :class="{ selected: categoryId === category.id }" type="button" @click="categoryId = category.id">{{ category.name }}</button>
+        <button class="category-chip" :class="{ selected: !categoryId }" :aria-pressed="!categoryId" type="button" @click="categoryId = ''">Todos</button>
+        <button v-for="category in categories" :key="category.id" class="category-chip" :class="{ selected: categoryId === category.id }" :aria-pressed="categoryId === category.id" type="button" @click="categoryId = category.id">{{ category.name }}</button>
       </div>
     </section>
     <div v-if="error" class="inventory-message error" role="alert">{{ error }} <q-btn flat dense label="Tentar novamente" @click="load" /></div>
     <div v-else-if="loading && !items.length" class="inventory-message" role="status"><q-spinner color="primary" size="2rem" /> Carregando itens do estoque…</div>
     <div v-else-if="!items.length" class="inventory-message">{{ search || categoryId ? 'Nenhum item encontrado para esses filtros.' : 'O inventário ainda não possui itens.' }}</div>
     <div v-else class="inventory-grid" :aria-busy="loading">
-      <article v-for="item in items" :key="item.id" class="stock-card" :class="`level-${inventoryLevel(item.currentQuantity, item.minimumQuantity).toLowerCase()}`">
-        <header class="stock-card-heading"><span class="stock-icon"><q-icon name="inventory_2" /></span><div class="stock-name"><h2>{{ item.name }}</h2><span>{{ item.category.name }}</span></div><q-badge class="level-badge" :label="statusLabel[inventoryLevel(item.currentQuantity, item.minimumQuantity)]" /></header>
+      <article v-for="item in cards" :key="item.id" class="stock-card" :class="`level-${item.level.toLowerCase()}`">
+        <header class="stock-card-heading"><span class="stock-icon"><q-icon name="inventory_2" /></span><div class="stock-name"><h2>{{ item.name }}</h2><span>{{ item.category.name }}</span></div><q-badge class="level-badge"><span class="badge-dot" aria-hidden="true" />{{ statusLabel[item.level] }}</q-badge></header>
         <div class="stock-quantity"><span>Quantidade Atual</span><strong>{{ Number(item.currentQuantity).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} <small>{{ item.unit }}</small></strong></div>
-        <q-linear-progress v-if="item.minimumQuantity && Number(item.minimumQuantity) > 0" rounded size="8px" :value="Math.min(Number(item.currentQuantity) / Number(item.minimumQuantity), 1)" color="primary" track-color="blue-1" aria-label="Saldo comparado ao mínimo" />
-        <footer class="stock-meta"><span :class="{ 'minimum-alert': inventoryLevel(item.currentQuantity, item.minimumQuantity) !== 'OK' }">Mínimo: {{ item.minimumQuantity === null ? 'não definido' : Number(item.minimumQuantity).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }}</span><span v-if="item.minimumQuantity && Number(item.minimumQuantity) > 0">{{ Math.round(Number(item.currentQuantity) / Number(item.minimumQuantity) * 100) }}% do mínimo</span></footer>
+        <q-linear-progress v-if="item.level !== 'SEM_MINIMO'" rounded size="8px" :value="levelBar[item.level]" :color="levelColor[item.level]" track-color="blue-1" :aria-label="`Nível de estoque: ${statusLabel[item.level]}`" />
+        <footer class="stock-meta"><span :class="{ 'minimum-alert': item.level === 'CRITICO' }">Mínimo: {{ item.minimumQuantity === null ? 'não definido' : Number(item.minimumQuantity).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }}</span><span v-if="auth.user?.role === 'ADMINISTRADOR'"><button type="button" @click="openEdit(item)">Editar</button><button type="button" @click="removeItem(item)">Excluir</button></span><button type="button" @click="openMovement(item.id)">Movimentar</button></footer>
       </article>
     </div>
     <footer v-if="total" class="inventory-pagination"><span>{{ total }} {{ total === 1 ? 'item' : 'itens' }}</span><q-pagination v-if="totalPages > 1" v-model="page" :max="totalPages" direction-links @update:model-value="load" /></footer>
+    <q-btn class="inventory-fab" icon="add" color="secondary" aria-label="Registrar nova movimentação" @click="openMovement()" />
+    <q-dialog v-model="movementOpen"><q-card class="inventory-dialog"><q-card-section><h2>Nova movimentação</h2><p>Registre entradas ou saídas de estoque.</p></q-card-section><q-card-section><q-banner v-if="actionError" class="bg-red-1 text-negative q-mb-md" role="alert">{{ actionError }}</q-banner><q-form class="dialog-form" @submit.prevent="saveMovement"><label>Tipo<select v-model="movement.type"><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option></select></label><label>Item<select v-model="movement.itemId" required><option value="">Selecione um item</option><option v-for="item in items" :key="item.id" :value="item.id">{{ item.name }} · {{ item.unit }} · saldo {{ item.currentQuantity }}</option></select></label><label>Quantidade<input v-model="movement.quantity" inputmode="decimal" required placeholder="Ex.: 10" /></label><label>Data<input v-model="movement.date" type="date" required /></label><label>Observações<textarea v-model="movement.note" maxlength="1000" /></label><div class="dialog-actions"><q-btn flat label="Cancelar" v-close-popup :disable="actionBusy" /><q-btn color="secondary" type="submit" :loading="actionBusy" label="Registrar movimentação" /></div></q-form></q-card-section></q-card></q-dialog>
+    <q-dialog v-model="editOpen"><q-card class="inventory-dialog"><q-card-section><h2>Editar item</h2></q-card-section><q-card-section><q-banner v-if="actionError" class="bg-red-1 text-negative q-mb-md" role="alert">{{ actionError }}</q-banner><q-form class="dialog-form" @submit.prevent="saveEdit"><label>Nome<input v-model="editor.name" required maxlength="150" /></label><label>Unidade<input v-model="editor.unit" required maxlength="40" /></label><label>Categoria<select v-model="editor.categoryId" required><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label><label>Quantidade mínima<input v-model="editor.minimumQuantity" inputmode="decimal" placeholder="Opcional" /></label><div class="dialog-actions"><q-btn flat label="Cancelar" v-close-popup :disable="actionBusy" /><q-btn color="primary" type="submit" :loading="actionBusy" label="Salvar item" /></div></q-form></q-card-section></q-card></q-dialog>
   </q-page>
 </template>
 
@@ -89,7 +155,7 @@ onMounted(async () => {
 .inventory-heading p { margin: 8px 0 0; color: #4c5369; font-size: 17px; }
 .inventory-heading .inventory-eyebrow { margin: 0 0 6px; color: #64708d; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
 .inventory-filters { display: flex; align-items: center; gap: 24px; margin: 48px 0; }
-.inventory-search { flex: 1; min-width: 260px; }
+.inventory-search { flex: 1; min-width: 260px; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgb(24 42 90 / 6%); }
 .category-chips { display: flex; gap: 10px; overflow-x: auto; }
 .category-chip { min-height: 48px; padding: 0 22px; border: 1px solid #c4c9d8; border-radius: 999px; background: #fff; color: #202638; font: inherit; white-space: nowrap; cursor: pointer; }
 .category-chip.selected { border-color: #12369a; background: #2347bd; color: white; font-weight: 700; }
@@ -101,17 +167,29 @@ onMounted(async () => {
 .stock-name { min-width: 0; flex: 1; }
 .stock-name h2 { margin: 0; color: #111827; font-size: 21px; line-height: 1.25; }
 .stock-name span { color: #606982; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
-.level-badge { padding: 7px 10px; border-radius: 8px; background: #d1fae5; color: #047857; font-weight: 700; }
+.level-badge { gap: 6px; padding: 7px 10px; border-radius: 8px; background: #d1fae5; color: #047857; font-weight: 700; }
+.badge-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .level-baixo .level-badge { background: #ffead7; color: #9a3412; }
 .level-critico .level-badge { background: #c71919; color: white; }
 .level-sem_minimo .level-badge { background: #e8eaf0; color: #555b68; }
+.level-baixo .stock-quantity strong { color: #9d4300; }
+.level-critico .stock-quantity strong { color: #ba1a1a; }
+.level-critico .stock-icon { background: #ffdad6; color: #ba1a1a; }
 .stock-quantity { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: auto; color: #202638; }
 .stock-quantity strong { color: #12369a; font-size: 30px; }
 .stock-quantity small { color: #30394d; font-size: 16px; font-weight: 400; }
 .stock-meta { display: flex; justify-content: space-between; gap: 12px; color: #626a7c; font-size: 13px; font-weight: 600; }
+.stock-meta button { border: 0; background: none; color: #12369a; font: inherit; cursor: pointer; }
 .minimum-alert { color: #b42318; }
 .inventory-message { display: flex; min-height: 180px; align-items: center; justify-content: center; gap: 12px; color: #555b68; }
 .inventory-message.error { color: #b42318; }
 .inventory-pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 28px; color: #555b68; }
+.inventory-fab { position: fixed; z-index: 5; right: 32px; bottom: 32px; width: 58px; height: 58px; border-radius: 16px; box-shadow: 0 12px 24px rgb(157 67 0 / 30%); }
+.inventory-dialog { width: min(580px, 95vw); }
+.inventory-dialog h2 { margin: 0; font-size: 24px; }
+.dialog-form { display: grid; gap: 16px; }
+.dialog-form label { display: grid; gap: 6px; font-weight: 600; }
+.dialog-form input, .dialog-form select, .dialog-form textarea { min-height: 44px; padding: 8px 12px; border: 1px solid #bac1d1; border-radius: 8px; font: inherit; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width: 800px) { .inventory-filters { align-items: stretch; flex-direction: column; margin: 28px 0; } .category-chips { padding-bottom: 4px; } }
 </style>
