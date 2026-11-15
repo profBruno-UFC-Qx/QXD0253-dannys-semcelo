@@ -11,7 +11,8 @@ export function createMovementHandler(): RequestHandler {
       }
       const itemId = request.params.id
       if (typeof itemId !== 'string') { response.status(400).json({ erro: 'Identificador do item inválido.' }); return }
-      const movement = await registerMovement(itemId, request.user!.id, body)
+      if (!request.user) { response.status(401).json({ erro: 'Autenticação obrigatória.' }); return }
+      const movement = await registerMovement(itemId, request.user.id, body)
       response.status(201).json({ movimentacao: {
         id: movement.id, itemId: movement.itemId, responsavelId: movement.responsibleId,
         tipo: movement.type, quantidade: movement.quantity, ocorridaEm: movement.occurredAt,
@@ -22,6 +23,10 @@ export function createMovementHandler(): RequestHandler {
       else if (error instanceof InventoryNotFoundError) response.status(404).json({ erro: 'Item não encontrado ou inativo.' })
       else if (error instanceof InventoryConflictError) response.status(409).json({ erro: 'Estoque insuficiente.', codigo: 'ESTOQUE_INSUFICIENTE' })
       else if (error instanceof InventoryCapacityError) response.status(409).json({ erro: 'Limite do saldo de estoque excedido.', codigo: 'LIMITE_ESTOQUE_EXCEDIDO' })
+      else if (typeof error === 'object' && error !== null && 'code' in error
+        && ['P2034', '40P01'].includes(String(error.code))) {
+        response.status(409).json({ erro: 'Conflito de movimentação. Tente novamente.', codigo: 'MOVIMENTACAO_CONCORRENTE' })
+      }
       else response.status(500).json({ erro: 'Não foi possível registrar a movimentação.' })
     }
   }

@@ -10,9 +10,12 @@ const {
   createAdminCategoriesListHandler,
   createAdminCategoryCreateHandler,
   createAdminItemCreateHandler,
+  createAdminItemUpdateHandler,
+  createAdminItemDeleteHandler,
 } = await import('../src/controllers/catalog.controller.js')
 
 const categoryId = '10000000-0000-4000-8000-000000000001'
+const itemId = '20000000-0000-4000-8000-000000000001'
 const operations: CatalogOperations = {
   listCategories: async () => [{ id: categoryId, name: 'Alimentos' }],
   createCategory: async (name) => ({ id: categoryId, name: String(name).trim() }),
@@ -20,15 +23,18 @@ const operations: CatalogOperations = {
     id: 'item-1', name: String(input.name), unit: String(input.unit),
     categoryId: String(input.categoryId), categoryName: 'Alimentos',
   }),
+  updateItem: async (id, input) => ({ id: String(id), name: String(input.name), unit: String(input.unit), categoryId: String(input.categoryId), categoryName: 'Alimentos' }),
+  deactivateItem: async (id) => ({ id: String(id) }),
 }
 
-async function call(handler: ReturnType<typeof createAdminCategoriesListHandler>, body?: unknown) {
+async function call(handler: ReturnType<typeof createAdminCategoriesListHandler>, body?: unknown, id = itemId) {
   const result: { status?: number; body?: unknown } = {}
   const response = {
     status(status: number) { result.status = status; return this },
     json(value: unknown) { result.body = value; return this },
+    end() { return this },
   }
-  await handler({ body } as Request, response as unknown as Response, () => undefined)
+  await handler({ body, params: { id } } as unknown as Request, response as unknown as Response, () => undefined)
   return result
 }
 
@@ -45,6 +51,14 @@ test('admin catalog handlers return created categories and items', async () => {
     status: 201,
     body: { item: { id: 'item-1', nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId, categoriaNome: 'Alimentos' } },
   })
+})
+
+test('admin catalog handlers update and deactivate a selected item', async () => {
+  assert.deepEqual(await call(createAdminItemUpdateHandler(operations), { nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId }), {
+    status: 200,
+    body: { item: { id: itemId, nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId, categoriaNome: 'Alimentos' } },
+  })
+  assert.deepEqual(await call(createAdminItemDeleteHandler(operations)), { status: 204 })
 })
 
 test('catalog handlers reject unknown fields and malformed bodies before writing', async () => {

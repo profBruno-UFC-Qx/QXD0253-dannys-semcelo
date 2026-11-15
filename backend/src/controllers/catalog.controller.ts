@@ -45,6 +45,9 @@ function handle(operation: (request: Parameters<RequestHandler>[0], response: Pa
         response.status(404).json({ erro: 'Item não encontrado.' })
       } else if (error instanceof CatalogItemConflictError) {
         response.status(409).json({ erro: 'A unidade não pode ser alterada após o uso do item.', codigo: 'UNIDADE_EM_USO' })
+      } else if (typeof error === 'object' && error !== null && 'code' in error
+        && ['P2034', '40P01'].includes(String(error.code))) {
+        response.status(409).json({ erro: 'Conflito de atualização. Recarregue e tente novamente.', codigo: 'EDICAO_CONCORRENTE' })
       } else {
         response.status(500).json({ erro: 'Não foi possível atualizar o catálogo.' })
       }

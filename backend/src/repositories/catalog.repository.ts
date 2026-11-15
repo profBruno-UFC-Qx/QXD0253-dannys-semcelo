@@ -36,10 +36,11 @@ export async function createItem(input: { name: string; unit: string; categoryId
 
 export async function updateItem(id: string, input: { name: string; unit: string; categoryId: string }): Promise<CatalogItem> {
   return prisma.$transaction(async (transaction) => {
-    await transaction.$queryRaw(Prisma.sql`SELECT id FROM item WHERE id = ${id}::uuid FOR UPDATE`)
-    const current = await transaction.item.findUnique({ where: { id }, select: { unidadeMedida: true } })
+    const [current] = await transaction.$queryRaw<Array<{ unidade_medida: string }>>(Prisma.sql`
+      SELECT unidade_medida FROM item WHERE id = ${id}::uuid FOR UPDATE
+    `)
     if (!current) throw new Error('CATALOG_ITEM_NOT_FOUND')
-    if (current.unidadeMedida !== input.unit) {
+    if (current.unidade_medida !== input.unit) {
       const usages = await transaction.$queryRaw<Array<{ used: boolean }>>(Prisma.sql`
         SELECT EXISTS (
           SELECT 1 FROM doacao_item WHERE item_id = ${id}::uuid

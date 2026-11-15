@@ -1,7 +1,10 @@
 import { Prisma } from '../generated/prisma/client.ts'
 import { prisma } from '../database/prisma.js'
 
-export type LinkedCampaignItem = { itemId: string; campaignItemId: string; campaignVersion: number }
+export type LinkedCampaignItem = {
+  itemId: string; campaignItemId: string; campaignVersion: number
+  campaignId: string; categoryId: string; name: string; unit: string; targetQuantity: string
+}
 export type CreateLinkedCampaignItemInput = {
   campaignId: string; categoryId: string; name: string; unit: string; targetQuantity: string
   administratorId: string; expectedVersion: number
@@ -33,6 +36,8 @@ export async function createLinkedCampaignItem(input: CreateLinkedCampaignItemIn
       data: { administradorId: input.administratorId, campanhaIdSnapshot: input.campaignId, acao: 'EDICAO', resultado: 'SUCESSO',
         detalhes: { itemId: item.id, campanhaItemId: link.id, quantidadeMeta: input.targetQuantity, acao: 'ITEM_ADICIONADO' } },
     })
-    return { itemId: item.id, campaignItemId: link.id, campaignVersion: input.expectedVersion + 1 }
+    return { itemId: item.id, campaignItemId: link.id, campaignVersion: input.expectedVersion + 1,
+      campaignId: input.campaignId, categoryId: input.categoryId, name: input.name,
+      unit: input.unit, targetQuantity: new Prisma.Decimal(input.targetQuantity).toFixed(3) }
   })
 }

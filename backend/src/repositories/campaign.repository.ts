@@ -66,7 +66,7 @@ export async function createCampaign(administratorId: string, input: CampaignInp
     const goals = input.goals ?? []
     if (goals.length > 0) {
       const activeItems = await transaction.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT id FROM item WHERE id IN (${Prisma.join(goals.map((goal) => goal.itemId))}) AND ativo = true FOR UPDATE
+        SELECT id FROM item WHERE id IN (${Prisma.join(goals.map((goal) => goal.itemId))}) AND ativo = true ORDER BY id ASC FOR UPDATE
       `)
       if (activeItems.length !== goals.length) throw new CampaignGoalItemError()
     }
@@ -216,7 +216,7 @@ export async function updateCampaign(id: string, input: Partial<CampaignInput>, 
     }
     if (existing.status === 'RASCUNHO' && input.status === 'ATIVA') {
       const activeItems = await transaction.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT id FROM item WHERE id IN (${Prisma.join(existing.metas.map((goal) => goal.itemId))}) AND ativo = true FOR UPDATE
+        SELECT id FROM item WHERE id IN (${Prisma.join(existing.metas.map((goal) => goal.itemId))}) AND ativo = true ORDER BY id ASC FOR UPDATE
       `)
       if (activeItems.length !== existing.metas.length) throw new CampaignGoalItemError()
     }
@@ -262,7 +262,7 @@ export async function replaceCampaign(
 
     const activeItems = input.goals.length > 0
       ? await transaction.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT id FROM item WHERE id IN (${Prisma.join(input.goals.map((goal) => goal.itemId))}) AND ativo = true FOR UPDATE
+        SELECT id FROM item WHERE id IN (${Prisma.join(input.goals.map((goal) => goal.itemId))}) AND ativo = true ORDER BY id ASC FOR UPDATE
       `)
       : []
     if (activeItems.length !== input.goals.length) throw new CampaignGoalItemError()

@@ -16,10 +16,13 @@ test('normalizes and forwards a campaign item with its authenticated administrat
   let received: Parameters<CampaignItemRepository['createLinkedItem']>[0] | undefined
   const repository: CampaignItemRepository = { createLinkedItem: async (value) => {
     received = value
-    return { itemId: 'item-id', campaignItemId: 'link-id', campaignVersion: 2 }
+    return { itemId: 'item-id', campaignItemId: 'link-id', campaignVersion: 2,
+      campaignId: value.campaignId, categoryId: value.categoryId, name: value.name,
+      unit: value.unit, targetQuantity: value.targetQuantity }
   } }
   const result = await registerCampaignItem(input, adminId, 1, repository)
-  assert.deepEqual(result, { itemId: 'item-id', campaignItemId: 'link-id', campaignVersion: 2 })
+  assert.deepEqual(result, { itemId: 'item-id', campaignItemId: 'link-id', campaignVersion: 2,
+    campaignId, categoryId, name: 'Arroz', unit: 'kg', targetQuantity: '10.500' })
   assert.equal(received?.name, 'Arroz')
   assert.equal(received?.unit, 'kg')
   assert.equal(received?.administratorId, adminId)

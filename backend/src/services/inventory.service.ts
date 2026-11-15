@@ -1,4 +1,5 @@
 import { createInventoryMovement, type InventoryMovement } from '../repositories/inventory.repository.js'
+import { Prisma } from '../generated/prisma/client.ts'
 
 export class InventoryValidationError extends Error {}
 export class InventoryNotFoundError extends Error {}
@@ -50,7 +51,7 @@ export async function registerMovement(
   }
   try {
     return await repository.createMovement({
-      itemId, responsibleId, type: body.tipo, quantity: Number(quantity).toFixed(3), occurredAt,
+      itemId, responsibleId, type: body.tipo, quantity: new Prisma.Decimal(quantity).toFixed(3), occurredAt,
       note: typeof body.observacao === 'string' && body.observacao.trim() ? body.observacao.trim() : null,
     })
   } catch (error) {

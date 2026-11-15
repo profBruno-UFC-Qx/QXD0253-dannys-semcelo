@@ -16,12 +16,13 @@ export function createCampaignItemHandler(): RequestHandler {
       if (!Number.isSafeInteger(version)) {
         response.status(400).json({ erro: 'Informe a versão da campanha no cabeçalho If-Match.' }); return
       }
-      const item = await registerCampaignItem(fields, request.user!.id, version)
+      if (!request.user) { response.status(401).json({ erro: 'Autenticação obrigatória.' }); return }
+      const item = await registerCampaignItem(fields, request.user.id, version)
       response.set('ETag', `"${item.campaignVersion}"`)
       response.status(201).json({ item: {
-        id: item.itemId, campanhaId: fields.campanhaId, campanhaItemId: item.campaignItemId,
-        nome: String(fields.nome).trim(), unidadeMedida: String(fields.unidadeMedida).trim(),
-        categoriaId: fields.categoriaId, quantidadeMeta: fields.quantidadeMeta,
+        id: item.itemId, campanhaId: item.campaignId, campanhaItemId: item.campaignItemId,
+        nome: item.name, unidadeMedida: item.unit,
+        categoriaId: item.categoryId, quantidadeMeta: item.targetQuantity,
       }, versaoCampanha: item.campaignVersion })
     } catch (error) {
       if (error instanceof CampaignItemValidationError) response.status(400).json({ erro: error.message })

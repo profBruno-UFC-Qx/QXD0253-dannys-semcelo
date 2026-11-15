@@ -1,5 +1,6 @@
 import { createLinkedCampaignItem, type LinkedCampaignItem } from '../repositories/campaign-item.repository.js'
 import { CampaignConflictError, CampaignNotFoundError } from '../errors/campaign.errors.js'
+import { Prisma } from '../generated/prisma/client.ts'
 
 export class CampaignItemValidationError extends Error {}
 
@@ -34,7 +35,8 @@ export async function registerCampaignItem(
   if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new CampaignItemValidationError('Informe a versão da campanha no cabeçalho If-Match.')
   const responsible = requireUuid(administratorId, 'Administrador')
   try {
-    return await repository.createLinkedItem({ campaignId, categoryId, name, unit, targetQuantity: body.quantidadeMeta, administratorId: responsible, expectedVersion })
+    return await repository.createLinkedItem({ campaignId, categoryId, name, unit,
+      targetQuantity: new Prisma.Decimal(body.quantidadeMeta).toFixed(3), administratorId: responsible, expectedVersion })
   } catch (error) {
     if (error instanceof Error && error.message === 'CAMPAIGN_NOT_FOUND') throw new CampaignNotFoundError()
     if (error instanceof Error && error.message === 'CAMPAIGN_CLOSED') throw new CampaignConflictError('Campanhas encerradas não podem receber itens.', 'CAMPANHA_ENCERRADA')
