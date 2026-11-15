@@ -57,9 +57,16 @@ export async function updateItem(id: string, input: { name: string; unit: string
     }
     const item = await transaction.item.update({
       where: { id }, data: { nome: input.name, unidadeMedida: input.unit, categoriaId: input.categoryId, ...(input.minimumQuantity !== undefined ? { quantidadeMinima: input.minimumQuantity === null ? null : new Prisma.Decimal(input.minimumQuantity) } : {}) },
-      select: { id: true, nome: true, unidadeMedida: true, categoriaId: true, categoria: { select: { nome: true } } },
+      select: { id: true, nome: true, unidadeMedida: true, categoriaId: true, quantidadeMinima: true, categoria: { select: { nome: true } } },
     })
-    return { id: item.id, name: item.nome, unit: item.unidadeMedida, categoryId: item.categoriaId, categoryName: item.categoria.nome, minimumQuantity: input.minimumQuantity }
+    return {
+      id: item.id,
+      name: item.nome,
+      unit: item.unidadeMedida,
+      categoryId: item.categoriaId,
+      categoryName: item.categoria.nome,
+      minimumQuantity: item.quantidadeMinima?.toFixed(3) ?? null,
+    }
   })
 }
 

@@ -67,6 +67,26 @@ test('admin catalog handlers update and deactivate a selected item', async () =>
   assert.deepEqual(await call(createAdminItemDeleteHandler(operations)), { status: 204 })
 })
 
+test('item update returns the persisted minimum when the optional field is omitted', async () => {
+  const persistedMinimumOperations: CatalogOperations = {
+    ...operations,
+    updateItem: async (id, input) => ({
+      id: String(id),
+      name: String(input.name),
+      unit: String(input.unit),
+      categoryId: String(input.categoryId),
+      categoryName: 'Alimentos',
+      minimumQuantity: '8.500',
+    }),
+  }
+  assert.deepEqual(await call(createAdminItemUpdateHandler(persistedMinimumOperations), {
+    nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId,
+  }), {
+    status: 200,
+    body: { item: { id: itemId, nome: 'Arroz', unidadeMedida: 'kg', categoriaId: categoryId, categoriaNome: 'Alimentos', quantidadeMinima: '8.500' } },
+  })
+})
+
 test('catalog handlers reject unknown fields and malformed bodies before writing', async () => {
   let writes = 0
   const guarded: CatalogOperations = {
