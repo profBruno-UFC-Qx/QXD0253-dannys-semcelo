@@ -1,6 +1,6 @@
 import { createLinkedCampaignItem, type LinkedCampaignItem } from '../repositories/campaign-item.repository.js'
 import { CampaignConflictError, CampaignNotFoundError } from '../errors/campaign.errors.js'
-import { Prisma } from '../generated/prisma/client.ts'
+import { Prisma } from '../generated/prisma-client/client.ts'
 
 export class CampaignItemValidationError extends Error {}
 

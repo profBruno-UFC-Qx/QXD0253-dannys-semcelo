@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { InventoryRepository } from '../src/services/inventory.service.js'
 import { InventoryCapacityError, InventoryConflictError, InventoryNotFoundError, InventoryValidationError, registerMovement } from '../src/services/inventory.service.js'
-import { Prisma } from '../src/generated/prisma/client.ts'
+import { Prisma } from '../src/generated/prisma-client/client.ts'
 import { exceedsInventoryCapacity } from '../src/repositories/inventory.repository.js'
 
 const itemId = '10000000-0000-4000-8000-000000000001'

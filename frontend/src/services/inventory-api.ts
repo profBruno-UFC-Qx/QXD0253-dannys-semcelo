@@ -47,6 +47,13 @@ export async function listInventory(token: string, options: { search?: string; c
   return parsePage(await response.json())
 }
 
+export async function listAllInventoryItems(token: string): Promise<InventoryItem[]> {
+  const first = await listInventory(token, { page: 1, limit: 100 })
+  const pages = await Promise.all(Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, index) =>
+    listInventory(token, { page: index + 2, limit: 100 })))
+  return [...first.items, ...pages.flatMap((result) => result.items)]
+}
+
 async function mutateInventory(path: string, token: string, method: string, body?: Record<string, unknown>): Promise<void> {
   const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
   if (response.ok) return

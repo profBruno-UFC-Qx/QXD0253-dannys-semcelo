@@ -1,4 +1,4 @@
-import { Prisma } from '../generated/prisma/client.ts'
+import { Prisma } from '../generated/prisma-client/client.ts'
 import { prisma } from '../database/prisma.js'
 
 export type InventoryListFilters = { categoryId?: string; campaignId?: string; search?: string; page: number; limit: number }

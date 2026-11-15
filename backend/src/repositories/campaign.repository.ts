@@ -1,5 +1,5 @@
 import { prisma } from '../database/prisma.js'
-import { Prisma } from '../generated/prisma/client.ts'
+import { Prisma } from '../generated/prisma-client/client.ts'
 import type { Campaign, CampaignInput, CampaignReplacementInput } from '../types/campaign.js'
 import { CampaignConflictError, CampaignGoalItemError } from '../errors/campaign.errors.js'
 

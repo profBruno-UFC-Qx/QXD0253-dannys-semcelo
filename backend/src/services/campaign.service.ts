@@ -13,7 +13,7 @@ import type { Campaign, CampaignInput, CampaignReplacementInput } from '../types
 import { isCampaignStatus } from '../types/campaign.js'
 import { CampaignConflictError, CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
 import { getBusinessDate } from '../utils/business-date.js'
-import { Prisma } from '../generated/prisma/client.ts'
+import { Prisma } from '../generated/prisma-client/client.ts'
 import type { CampaignDetailRecord, PublicCampaignDetail } from '../types/campaign.js'
 export { CampaignConflictError, CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
 

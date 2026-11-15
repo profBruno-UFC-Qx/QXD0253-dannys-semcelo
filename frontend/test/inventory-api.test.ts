@@ -1,0 +1,44 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { deactivateInventoryItem, InventoryApiError, listAllInventoryItems, listInventory, registerMovement, updateInventoryItem } from '../src/services/inventory-api'
+
+const item = { id: 'item-1', nome: 'Arroz', unidadeMedida: 'kg', categoria: { id: 'cat-1', nome: 'Alimentos' }, quantidadeAtual: '12.500', quantidadeMinima: '5.000' }
+function response(status: number, body: unknown) {
+  return { ok: status >= 200 && status < 300, status, json: vi.fn().mockResolvedValue(body) }
+}
+
+describe('inventory API client', () => {
+  beforeEach(() => vi.unstubAllGlobals())
+
+  it('sends search, category, pagination and token, then maps the response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(200, { itens: [item], page: 1, limit: 20, total: 1, totalPaginas: 1 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(listInventory('jwt', { search: ' Arroz ', categoryId: 'cat-1' })).resolves.toMatchObject({ items: [{ name: 'Arroz', minimumQuantity: '5.000' }] })
+    expect(fetchMock).toHaveBeenCalledWith('/api/itens?page=1&limit=20&busca=Arroz&categoria=cat-1', { headers: { Authorization: 'Bearer jwt' } })
+  })
+
+  it('loads every page for the movement item selector', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(200, { itens: [item], page: 1, limit: 100, total: 2, totalPaginas: 2 }))
+      .mockResolvedValueOnce(response(200, { itens: [{ ...item, id: 'item-2', nome: 'Feijão' }], page: 2, limit: 100, total: 2, totalPaginas: 2 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(listAllInventoryItems('jwt')).resolves.toHaveLength(2)
+  })
+
+  it('sends movement, item update and deactivation with the expected contracts', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(204, null))
+    vi.stubGlobal('fetch', fetchMock)
+    await registerMovement('jwt', 'item-1', { type: 'SAIDA', quantity: ' 2 ', date: '2026-11-15', note: ' destino ' })
+    await updateInventoryItem('jwt', 'item-1', { name: 'Arroz', unit: 'kg', categoryId: 'cat-1', minimumQuantity: '3' })
+    await deactivateInventoryItem('jwt', 'item-1')
+    expect(fetchMock.mock.calls[0]).toEqual(['/api/itens/item-1/movimentacao', expect.objectContaining({ method: 'POST', body: JSON.stringify({ tipo: 'SAIDA', quantidade: '2', ocorridaEm: '2026-11-15', observacao: 'destino' }) })])
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ nome: 'Arroz', unidadeMedida: 'kg', categoriaId: 'cat-1', quantidadeMinima: '3' }) })
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'DELETE' })
+  })
+
+  it('preserves API errors and rejects malformed quantities in payloads', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(409, { erro: 'Estoque insuficiente.' })))
+    await expect(deactivateInventoryItem('jwt', 'item-1')).rejects.toMatchObject<Partial<InventoryApiError>>({ status: 409, message: 'Estoque insuficiente.' })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, { itens: [{ ...item, quantidadeAtual: 'NaN' }], page: 1, limit: 20, total: 1, totalPaginas: 1 })))
+    await expect(listInventory('jwt')).rejects.toThrow('Resposta inválida do inventário.')
+  })
+})

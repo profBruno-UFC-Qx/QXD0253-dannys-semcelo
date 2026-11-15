@@ -1,5 +1,5 @@
 import { prisma } from '../database/prisma.js'
-import { Prisma } from '../generated/prisma/client.ts'
+import { Prisma } from '../generated/prisma-client/client.ts'
 import { createInventoryMovement } from '../repositories/inventory.repository.js'
 
 const sampleStock = new Map([['Arroz', { minimum: '100', quantity: '450' }], ['Feijão', { minimum: '150', quantity: '120' }], ['Sabonete', { minimum: '50', quantity: '15' }]])

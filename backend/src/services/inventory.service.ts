@@ -1,5 +1,5 @@
 import { createInventoryMovement, type InventoryMovement } from '../repositories/inventory.repository.js'
-import { Prisma } from '../generated/prisma/client.ts'
+import { Prisma } from '../generated/prisma-client/client.ts'
 
 export class InventoryValidationError extends Error {}
 export class InventoryNotFoundError extends Error {}
