@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, nextTick, onMounted } from 'vue'
 import { useAppStore } from './stores/app'
 import { useAuthStore } from './stores/auth'
 import { useRoute, useRouter } from 'vue-router'
@@ -23,6 +23,7 @@ async function logout() {
 
 async function openCampaigns(action: 'create' | 'search') {
   if (route.path !== '/admin') await router.push('/admin')
+  await nextTick()
   if (action === 'create') app.requestCreateCampaign()
   else app.focusAdminSearch()
 }
