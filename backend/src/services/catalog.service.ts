@@ -68,22 +68,32 @@ export async function createCatalogCategory(name: unknown, repository: CatalogRe
 }
 
 export async function createCatalogItem(
-  input: { name: unknown; unit: unknown; categoryId: unknown },
+  input: { name: unknown; unit: unknown; categoryId: unknown; minimumQuantity?: unknown },
   repository: CatalogRepository = defaultRepository,
 ): Promise<CatalogItem> {
   const name = normalizedText(input.name, 'um nome de item', 150)
   const unit = normalizedText(input.unit, 'uma unidade de medida', 40)
+  const minimumQuantity = decimalQuantity(input.minimumQuantity)
   if (typeof input.categoryId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.categoryId)) {
     throw new CatalogValidationError('Selecione uma categoria válida.')
   }
   try {
-    return await repository.createItem({ name, unit, categoryId: input.categoryId.toLowerCase() })
+    return await repository.createItem({ name, unit, categoryId: input.categoryId.toLowerCase(), minimumQuantity })
   } catch (error) {
     if (['P2003', 'P2025'].includes(databaseCode(error) ?? '')) {
       throw new CatalogValidationError('A categoria selecionada não existe mais.')
     }
     throw error
   }
+}
+
+function decimalQuantity(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null
+  const raw = typeof value === 'number' ? String(value) : value
+  if (typeof raw !== 'string' || !/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(raw)) {
+    throw new CatalogValidationError('Quantidade mínima inválida; use um valor não negativo com até três casas decimais.')
+  }
+  return raw
 }
 
 export async function updateCatalogItem(

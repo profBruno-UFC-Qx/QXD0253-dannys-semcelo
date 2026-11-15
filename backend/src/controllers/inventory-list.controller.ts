@@ -4,7 +4,7 @@ import { InventoryCampaignNotFoundError, InventoryListValidationError, listInven
 export function createInventoryListHandler(): RequestHandler {
   return async (request, response) => {
     try {
-      if (Object.keys(request.query).some((key) => !['categoria', 'campanhaId', 'page', 'limit'].includes(key))) {
+      if (Object.keys(request.query).some((key) => !['categoria', 'campanhaId', 'busca', 'page', 'limit'].includes(key))) {
         response.status(400).json({ erro: 'Filtro de itens inválido.' }); return
       }
       const result = await listInventoryItems(request.query)
@@ -13,6 +13,7 @@ export function createInventoryListHandler(): RequestHandler {
           id: item.id, nome: item.name, unidadeMedida: item.unit,
           categoria: { id: item.categoryId, nome: item.categoryName },
           quantidadeAtual: item.currentQuantity,
+          quantidadeMinima: item.minimumQuantity,
           ...(item.targetQuantity !== undefined ? { quantidadeMeta: item.targetQuantity } : {}),
         })),
         page: result.page, limit: result.limit, total: result.total, totalPaginas: result.totalPages,

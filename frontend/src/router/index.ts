@@ -34,6 +34,12 @@ const router = createRouter({
       component: () => import('../views/ProfileView.vue'),
       meta: { requiresAuth: true },
     },
+    {
+      path: '/estoque',
+      name: 'inventory',
+      component: () => import('../views/InventoryView.vue'),
+      meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'VOLUNTARIO'] },
+    },
     { path: '/403', name: 'forbidden', component: () => import('../views/ForbiddenView.vue') },
     {
       path: '/admin',

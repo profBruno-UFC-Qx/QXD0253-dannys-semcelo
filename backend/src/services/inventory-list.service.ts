@@ -21,11 +21,12 @@ function paginationValue(value: unknown, fallback: number, maximum: number, name
 }
 
 export async function listInventoryItems(
-  query: { categoria?: unknown; campanhaId?: unknown; page?: unknown; limit?: unknown },
+  query: { categoria?: unknown; campanhaId?: unknown; busca?: unknown; page?: unknown; limit?: unknown },
   repository: InventoryListRepository = defaultRepository,
 ): Promise<{ items: InventoryListItem[]; page: number; limit: number; total: number; totalPages: number }> {
   const filters: InventoryListFilters = {
     categoryId: optionalUuid(query.categoria, 'categoria'), campaignId: optionalUuid(query.campanhaId, 'campanhaId'),
+    search: searchValue(query.busca),
     page: paginationValue(query.page, 1, Math.floor(Number.MAX_SAFE_INTEGER / 100), 'page'),
     limit: paginationValue(query.limit, 20, 100, 'limit'),
   }
@@ -36,4 +37,10 @@ export async function listInventoryItems(
     if (error instanceof Error && error.message === 'INVENTORY_CAMPAIGN_NOT_FOUND') throw new InventoryCampaignNotFoundError()
     throw error
   }
+}
+
+function searchValue(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.trim().length > 100) throw new InventoryListValidationError('busca inválida.')
+  return value.trim() || undefined
 }

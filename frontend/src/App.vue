@@ -31,6 +31,7 @@ async function logout() {
           <router-link to="/" class="public-link" :class="{ 'public-link-active': route.path === '/' }">Mural</router-link>
           <router-link to="/sobre" class="public-link" :class="{ 'public-link-active': route.path === '/sobre' }">Sobre</router-link>
           <router-link v-if="auth.user" to="/perfil" class="public-link" :class="{ 'public-link-active': route.path === '/perfil' }">Perfil</router-link>
+          <router-link v-if="['ADMINISTRADOR', 'VOLUNTARIO'].includes(auth.user?.role ?? '')" to="/estoque" class="public-link">Estoque</router-link>
           <router-link v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" class="public-link">Gestão</router-link>
         </nav>
         <div class="public-actions">
@@ -86,6 +87,7 @@ async function logout() {
         <q-tabs no-caps align="justify" active-color="primary" indicator-color="transparent">
           <q-route-tab to="/" exact icon="view_quilt" label="Mural" />
           <q-route-tab to="/sobre" icon="info" label="Sobre" />
+          <q-route-tab v-if="['ADMINISTRADOR', 'VOLUNTARIO'].includes(auth.user?.role ?? '')" to="/estoque" icon="inventory_2" label="Estoque" />
           <q-route-tab v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" icon="admin_panel_settings" label="Gestão" />
           <q-tab v-else-if="auth.user" icon="person" label="Conta" aria-label="Abrir menu da conta">
             <q-menu>

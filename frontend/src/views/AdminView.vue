@@ -50,7 +50,7 @@ const catalogError = ref('')
 const categoryName = ref('')
 const categoryError = ref('')
 const categorySaving = ref(false)
-const itemForm = reactive({ name: '', unit: '', categoryId: '' })
+const itemForm = reactive({ name: '', unit: '', categoryId: '', minimumQuantity: '' })
 const itemError = ref('')
 const itemSaving = ref(false)
 const saving = ref(false)
@@ -215,10 +215,11 @@ async function saveItem() {
       name: itemForm.name.trim(),
       unit: itemForm.unit.trim(),
       categoryId: itemForm.categoryId,
+      minimumQuantity: itemForm.minimumQuantity,
     })
     items.value = [...items.value, item].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
     if (formOpen.value) form.goals.push({ itemId: item.id, targetQuantity: '' })
-    Object.assign(itemForm, { name: '', unit: '', categoryId: item.categoryId })
+    Object.assign(itemForm, { name: '', unit: '', categoryId: item.categoryId, minimumQuantity: '' })
     catalogOpen.value = false
   } catch (error) {
     if (error instanceof CampaignApiError && [401, 403].includes(error.status)) {
@@ -632,6 +633,7 @@ onMounted(() => {
               <q-input v-model="itemForm.name" class="col-12" label="Nome do item *" maxlength="150" required :disable="itemSaving" />
               <q-input v-model="itemForm.unit" class="col-12 col-sm-6" label="Unidade de medida *" maxlength="40" hint="Ex.: kg, litro ou unidade" required :disable="itemSaving" />
               <q-select v-model="itemForm.categoryId" class="col-12 col-sm-6" :options="categoryOptions" emit-value map-options label="Categoria *" :disable="itemSaving || categories.length === 0" />
+              <q-input v-model="itemForm.minimumQuantity" class="col-12 col-sm-6" label="Quantidade mínima (opcional)" inputmode="decimal" hint="Usada para calcular o nível do estoque" :disable="itemSaving" />
               <div v-if="categories.length === 0" class="col-12 text-body2 text-grey-7">Cadastre uma categoria antes de adicionar itens.</div>
               <div class="col-12 text-caption text-grey-7">{{ items.length }} item(ns) ativo(s) disponível(is) para metas.</div>
               <div class="col-12 row justify-end"><q-btn color="primary" label="Cadastrar item" type="submit" :loading="itemSaving" :disable="itemSaving || !itemForm.categoryId" /></div>

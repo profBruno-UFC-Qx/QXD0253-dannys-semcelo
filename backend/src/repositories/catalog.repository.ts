@@ -8,6 +8,7 @@ export type CatalogItem = {
   unit: string
   categoryId: string
   categoryName: string
+  minimumQuantity?: string | null
 }
 
 export async function listCategories(): Promise<CatalogCategory[]> {
@@ -20,10 +21,16 @@ export async function createCategory(name: string): Promise<CatalogCategory> {
   return { id: category.id, name: category.nome }
 }
 
-export async function createItem(input: { name: string; unit: string; categoryId: string }): Promise<CatalogItem> {
-  const item = await prisma.item.create({
-    data: { nome: input.name, unidadeMedida: input.unit, categoriaId: input.categoryId },
-    select: { id: true, nome: true, unidadeMedida: true, categoriaId: true, categoria: { select: { nome: true } } },
+export async function createItem(input: { name: string; unit: string; categoryId: string; minimumQuantity?: string | null }): Promise<CatalogItem> {
+  const item = await prisma.$transaction(async (transaction) => {
+    const created = await transaction.item.create({
+      data: { nome: input.name, unidadeMedida: input.unit, categoriaId: input.categoryId },
+      select: { id: true, nome: true, unidadeMedida: true, categoriaId: true, categoria: { select: { nome: true } } },
+    })
+    if (input.minimumQuantity !== undefined && input.minimumQuantity !== null) {
+      await transaction.$executeRaw(Prisma.sql`UPDATE item SET quantidade_minima = ${new Prisma.Decimal(input.minimumQuantity)} WHERE id = ${created.id}::uuid`)
+    }
+    return created
   })
   return {
     id: item.id,

@@ -285,12 +285,12 @@ export async function createAdminCategory(token: string, name: string): Promise<
 
 export async function createAdminItem(
   token: string,
-  input: { name: string; unit: string; categoryId: string },
+  input: { name: string; unit: string; categoryId: string; minimumQuantity?: string },
 ): Promise<AdminCampaignItem> {
   const response = await sendRequest('/api/admin/itens', token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nome: input.name, unidadeMedida: input.unit, categoriaId: input.categoryId }),
+    body: JSON.stringify({ nome: input.name, unidadeMedida: input.unit, categoriaId: input.categoryId, ...(input.minimumQuantity ? { quantidadeMinima: input.minimumQuantity } : {}) }),
   })
   if (!isRecord(response) || !isRecord(response.item)) throw new Error('Resposta inválida do catálogo de itens.')
   return parseAdminItems({ itens: [response.item] })[0]!
