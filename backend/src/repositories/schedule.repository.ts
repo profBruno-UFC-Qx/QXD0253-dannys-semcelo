@@ -37,15 +37,6 @@ export async function createSchedule(donorId: string, input: CreateScheduleInput
       return { kind: 'date-after-campaign' as const }
     }
 
-    if (input.itens !== undefined) {
-      const itemIds = input.itens.map((item) => item.itemId)
-      const acceptedItems = await transaction.item.findMany({
-        where: { id: { in: itemIds }, ativo: true, aceito: true },
-        select: { id: true },
-      })
-      if (acceptedItems.length !== itemIds.length) return { kind: 'bad-items' as const }
-    }
-
     let address: ScheduleAddress | null = input.endereco ?? null
     if (input.usarEnderecoPerfil) {
       const user = await transaction.usuario.findFirst({
@@ -356,6 +347,15 @@ export async function updateDonorSchedule(
       && new Date(`${input.dataColeta}T00:00:00.000Z`) > locked.appointment.doacao.campanha.encerraEm
     ) {
       return { kind: 'date-after-campaign' as const }
+    }
+
+    if (input.itens !== undefined) {
+      const itemIds = input.itens.map((item) => item.itemId)
+      const acceptedItems = await transaction.item.findMany({
+        where: { id: { in: itemIds }, ativo: true, aceito: true },
+        select: { id: true },
+      })
+      if (acceptedItems.length !== itemIds.length) return { kind: 'bad-items' as const }
     }
 
     let addressId: string | undefined

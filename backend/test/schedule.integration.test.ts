@@ -97,6 +97,15 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     })
     assert.equal(otherDonorCancel.status, 403)
 
+    await prisma.item.update({ where: { id: itemId }, data: { aceito: false } })
+    const rejectedItemUpdate = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${secondDonorToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itens: [{ itemId, quantidadePrevista: '5' }] }),
+    })
+    assert.equal(rejectedItemUpdate.status, 400)
+    await prisma.item.update({ where: { id: itemId }, data: { aceito: true } })
+
     const ownDonorUpdate = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${secondDonorToken}`, 'Content-Type': 'application/json' },
