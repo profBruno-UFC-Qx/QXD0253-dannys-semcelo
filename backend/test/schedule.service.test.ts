@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { getBusinessDate } from '../src/utils/business-date.js'
+import type { CreateScheduleInput } from '../src/types/schedule.js'
+process.env.JWT_SECRET ??= 'test-secret-at-least-32-bytes-long!!'
+process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
+const {
+  createSchedule,
+  ScheduleCampaignNotFoundError,
+  ScheduleConflictError,
+  ScheduleUnacceptedItemError,
+  ScheduleValidationError,
+} = await import('../src/services/schedule.service.js')
+const donorId = '550e8400-e29b-41d4-a716-446655440000'
+const campaignId = '550e8400-e29b-41d4-a716-446655440001'
+const itemId = '550e8400-e29b-41d4-a716-446655440002'
+const validAddress = { rua: ' Rua Central ', bairro: ' Centro ', cidade: ' Quixadá ', uf: 'ce', cep: '63900-000' }
+const fakeRepository = (kind: string, capture?: (input: CreateScheduleInput) => void) => ({
+  createSchedule: async (_donorId: string, input: CreateScheduleInput) => {
+    capture?.(input)
+    return { kind } as never
+  },
+})
+
+test('rejects malformed campaign UUID and malformed item shapes', async () => {
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: 'bad' }), ScheduleValidationError)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, itens: [null] } as never), ScheduleValidationError)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, itens: [{ itemId: 12, quantidadePrevista: 2 }] } as never), ScheduleValidationError)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, itens: [{ itemId, quantidadePrevista: '1', extra: true }] } as never), ScheduleValidationError)
+})
+
+test('rejects empty, duplicate, zero and invalid item quantities', async () => {
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, itens: [] }), /ao menos um item/)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, itens: [{ itemId, quantidadePrevista: '1' }, { itemId, quantidadePrevista: 2 }] }), /repetir/)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, itens: [{ itemId, quantidadePrevista: 0 }] }), /positiva/)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, itens: [{ itemId, quantidadePrevista: '1.2345' }] }), /positiva/)
+})
+
+test('validates dates, shift and primitive address field types', async () => {
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, dataColeta: '2026-02-30' }), /data de coleta válida/)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, turno: 'NOITE' as never }), /turno válido/)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, endereco: { ...validAddress, cep: 63900000 } } as never), ScheduleValidationError)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, endereco: { ...validAddress, numero: 123 } } as never), ScheduleValidationError)
+})
+
+test('normalizes input and creates schedule for active campaign', async () => {
+  const date = new Date(getBusinessDate().getTime() + 86400000).toISOString().slice(0, 10)
+  let captured: CreateScheduleInput | undefined
+  const result = await createSchedule(donorId, {
+    campanhaId: campaignId, dataColeta: date, turno: 'MANHA', endereco: validAddress,
+    itens: [{ itemId: itemId.toUpperCase(), quantidadePrevista: '2.500' }], observacoes: ' cuidado ',
+  }, fakeRepository('created', (input) => { captured = input }))
+  assert.equal(result.kind, 'created')
+  assert.equal(captured?.endereco?.rua, 'Rua Central')
+  assert.equal(captured?.endereco?.uf, 'CE')
+  assert.equal(captured?.endereco?.cep, '63900000')
+  assert.equal(captured?.itens?.[0].itemId, itemId)
+  assert.equal(captured?.observacoes, 'cuidado')
+})
+
+test('maps campaign, conflict, item and missing profile address outcomes', async () => {
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId }, fakeRepository('missing')), ScheduleCampaignNotFoundError)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId }, fakeRepository('inactive')), ScheduleConflictError)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId }, fakeRepository('bad-items')), ScheduleUnacceptedItemError)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, usarEnderecoPerfil: true }, fakeRepository('no-address')), /Cadastre um endereço/)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, usarEnderecoPerfil: true, endereco: validAddress }), ScheduleValidationError)
+})
+
+test('rejects collection date after campaign closing date', async () => {
+  const date = new Date(getBusinessDate().getTime() + 86400000).toISOString().slice(0, 10)
+  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, dataColeta: date }, fakeRepository('date-after-campaign')), /ultrapassar o encerramento/)
+})

@@ -1,0 +1,144 @@
+import { createSchedule as persistSchedule } from '../repositories/schedule.repository.js'
+import {
+  ScheduleCampaignNotFoundError,
+  ScheduleConflictError,
+  ScheduleUnacceptedItemError,
+  ScheduleValidationError,
+} from '../errors/schedule.errors.js'
+import { getBusinessDate } from '../utils/business-date.js'
+import type { CreateScheduleInput, ScheduleAddress, ScheduleItemInput } from '../types/schedule.js'
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const QUANTITY_PATTERN = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/
+const ADDRESS_FIELDS = ['rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'cep', 'pontoReferencia']
+
+export type ScheduleRepository = { createSchedule: typeof persistSchedule }
+const defaultRepository: ScheduleRepository = { createSchedule: persistSchedule }
+
+function validateItems(items: unknown): ScheduleItemInput[] | undefined {
+  if (items === undefined) return undefined
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new ScheduleValidationError('Informe ao menos um item da doação.')
+  }
+
+  const seenIds = new Set<string>()
+  return items.map((item: unknown) => {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      throw new ScheduleValidationError('Informe itens válidos sem repetição.')
+    }
+    const record = item as Record<string, unknown>
+    if (Object.keys(record).some((key) => !['itemId', 'quantidadePrevista'].includes(key))) {
+      throw new ScheduleValidationError('Informe somente itemId e quantidadePrevista para cada item.')
+    }
+    if (typeof record.itemId !== 'string' || !UUID_PATTERN.test(record.itemId)) {
+      throw new ScheduleValidationError('Informe um identificador de item válido.')
+    }
+    const normalizedId = record.itemId.toLowerCase()
+    if (seenIds.has(normalizedId)) throw new ScheduleValidationError('Não é permitido repetir o mesmo item.')
+    seenIds.add(normalizedId)
+    if (typeof record.quantidadePrevista !== 'string' && typeof record.quantidadePrevista !== 'number') {
+      throw new ScheduleValidationError('Informe uma quantidade válida.')
+    }
+    const quantityValue = String(record.quantidadePrevista)
+    if (!QUANTITY_PATTERN.test(quantityValue) || Number(quantityValue) <= 0) {
+      throw new ScheduleValidationError('A quantidade deve ser positiva, com até 9 dígitos inteiros e 3 decimais.')
+    }
+    return { itemId: normalizedId, quantidadePrevista: quantityValue }
+  })
+}
+
+function parseCollectionDate(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new ScheduleValidationError('Informe uma data de coleta válida, a partir de hoje.')
+  }
+  const date = new Date(`${value}T00:00:00.000Z`)
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value || date < getBusinessDate()) {
+    throw new ScheduleValidationError('Informe uma data de coleta válida, a partir de hoje.')
+  }
+  return value
+}
+
+function optionalString(value: unknown, field: string, maximum: number): string | null {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'string' || value.trim().length > maximum) {
+    throw new ScheduleValidationError(`Informe ${field} com até ${maximum} caracteres.`)
+  }
+  return value.trim() || null
+}
+
+function parseScheduleAddress(value: unknown, useProfileAddress: boolean | undefined): ScheduleAddress | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ScheduleValidationError('Informe um endereço de coleta válido.')
+  }
+  const raw = value as Record<string, unknown>
+  if (Object.keys(raw).some((key) => !ADDRESS_FIELDS.includes(key)) || useProfileAddress) {
+    throw new ScheduleValidationError('Informe um endereço de coleta válido.')
+  }
+
+  const street = optionalString(raw.rua, 'a rua', 255)
+  const district = optionalString(raw.bairro, 'o bairro', 100)
+  const city = optionalString(raw.cidade, 'a cidade', 100)
+  if (!street || !district || !city || typeof raw.uf !== 'string' || typeof raw.cep !== 'string') {
+    throw new ScheduleValidationError('Revise os campos obrigatórios do endereço.')
+  }
+  const state = raw.uf.trim().toUpperCase()
+  const zipCode = raw.cep.replace(/\D/g, '')
+  const number = optionalString(raw.numero, 'o número', 20)
+  const complement = optionalString(raw.complemento, 'o complemento', 255)
+  const reference = optionalString(raw.pontoReferencia, 'o ponto de referência', 255)
+  if (!/^[A-Z]{2}$/.test(state) || !/^\d{8}$/.test(zipCode)) {
+    throw new ScheduleValidationError('Informe UF e CEP válidos.')
+  }
+  return {
+    rua: street,
+    numero: number,
+    complemento: complement,
+    bairro: district,
+    cidade: city,
+    uf: state,
+    cep: zipCode,
+    pontoReferencia: reference,
+  }
+}
+
+export async function createSchedule(
+  donorId: string,
+  input: CreateScheduleInput,
+  repository: ScheduleRepository = defaultRepository,
+) {
+  if (!UUID_PATTERN.test(donorId) || !input || typeof input.campanhaId !== 'string' || !UUID_PATTERN.test(input.campanhaId)) {
+    throw new ScheduleValidationError('Informe uma campanha válida.')
+  }
+  if (input.usarEnderecoPerfil !== undefined && typeof input.usarEnderecoPerfil !== 'boolean') {
+    throw new ScheduleValidationError('Informe uma opção válida para o endereço do perfil.')
+  }
+  if (input.turno !== undefined && input.turno !== 'MANHA' && input.turno !== 'TARDE') {
+    throw new ScheduleValidationError('Informe um turno válido.')
+  }
+
+  const items = validateItems(input.itens)
+  const collectionDate = parseCollectionDate(input.dataColeta)
+  const address = parseScheduleAddress(input.endereco, input.usarEnderecoPerfil)
+  const notes = optionalString(input.observacoes, 'as observações', 1000)
+  const normalizedInput: CreateScheduleInput = {
+    ...input,
+    dataColeta: collectionDate,
+    itens: items,
+    endereco: address,
+    observacoes: notes,
+  }
+
+  const result = await repository.createSchedule(donorId, normalizedInput)
+  if (result.kind === 'missing') throw new ScheduleCampaignNotFoundError()
+  if (result.kind === 'inactive') throw new ScheduleConflictError()
+  if (result.kind === 'date-after-campaign') {
+    throw new ScheduleValidationError('A data da coleta não pode ultrapassar o encerramento da campanha.')
+  }
+  if (result.kind === 'bad-items') throw new ScheduleUnacceptedItemError()
+  if (result.kind === 'no-address') {
+    throw new ScheduleValidationError('Cadastre um endereço no perfil ou informe um endereço de coleta.')
+  }
+  return result
+}
