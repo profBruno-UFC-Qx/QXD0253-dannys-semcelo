@@ -118,9 +118,7 @@ export async function createSchedule(donorId: string, input: CreateScheduleInput
         turno: input.turno,
         observacoes: input.observacoes ?? null,
       },
-      include: {
-        doacao: { include: { itens: { include: { item: true } } } },
-      },
+      include: donorScheduleInclude(),
     })
 
     return {
@@ -215,10 +213,7 @@ export async function updateScheduleStatus(
         status: input.status,
         ...(input.observacoes !== undefined ? { observacoes: input.observacoes } : {}),
       },
-      include: {
-        doacao: { include: { itens: { include: { item: true } } } },
-        endereco: true,
-      },
+      include: donorScheduleInclude(),
     })
     return { kind: 'updated' as const, agendamento: appointment }
   })

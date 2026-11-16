@@ -43,9 +43,14 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     for (const path of ['/agendamentos', '/api/agendamentos']) {
       const response = await fetch(`http://127.0.0.1:${address.port}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ campanhaId, itens: [{ itemId, quantidadePrevista: '2' }] }) })
       assert.equal(response.status, 201)
-      const body = await response.json() as { agendamento: { doacaoId: string; doadorId: string; status: string } }
+      const body = await response.json() as { agendamento: {
+        doacaoId: string; doadorId: string; status: string
+        doador: { nome: string }; campanha: { titulo: string }
+      } }
       assert.equal(body.agendamento.doadorId, donorId)
       assert.equal(body.agendamento.status, 'PENDENTE')
+      assert.equal(body.agendamento.doador.nome, 'Doador schedule test')
+      assert.equal(body.agendamento.campanha.titulo, 'Campanha de teste')
       const donation = await prisma.doacao.findUnique({ where: { id: body.agendamento.doacaoId }, include: { agendamento: true } })
       assert.equal(donation?.doadorId, donorId)
       assert.equal(donation?.efetivadaEm, null)
@@ -61,6 +66,11 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
           body: JSON.stringify({ status: 'CONFIRMADO' }),
         })
         assert.equal(confirmed.status, 200)
+        const confirmedBody = await confirmed.json() as { agendamento: {
+          doador: { id: string }; campanha: { id: string }
+        } }
+        assert.equal(confirmedBody.agendamento.doador.id, donorId)
+        assert.equal(confirmedBody.agendamento.campanha.id, campaignId)
         await prisma.item.update({ where: { id: itemId }, data: { ativo: false } })
         const collected = await fetch(`http://127.0.0.1:${address.port}/agendamentos/${donation?.agendamento?.id}`, {
           method: 'PATCH', headers: { Authorization: `Bearer ${volunteerToken}`, 'Content-Type': 'application/json' },

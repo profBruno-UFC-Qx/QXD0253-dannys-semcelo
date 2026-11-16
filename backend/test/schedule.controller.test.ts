@@ -42,13 +42,20 @@ test('status update controller maps domain errors and returns updated DTO', asyn
   const appointment = {
     id: 'schedule-id', doacaoId: 'donation-id', status: 'CONFIRMADO', dataColeta: null,
     turno: null, observacoes: null, criadoEm: new Date(), endereco: null,
-    doacao: { campanhaId: 'campaign-id', doadorId: 'donor-id', itens: [] },
+    doacao: {
+      campanhaId: 'campaign-id', doadorId: 'donor-id', itens: [],
+      doador: { id: 'donor-id', nome: 'Doador', email: 'donor@example.test', telefone: null },
+      campanha: { id: 'campaign-id', titulo: 'Campanha' },
+    },
   }
   const success = await invoke(createScheduleStatusUpdateHandler(async () => ({
     kind: 'updated', agendamento: appointment,
   } as never)), { status: 'CONFIRMADO' }, admin)
   assert.equal(success.status, 200)
   assert.equal((success.body as { agendamento: { status: string } }).agendamento.status, 'CONFIRMADO')
+  const updatedSchedule = (success.body as { agendamento: { doador: { nome: string }; campanha: { titulo: string } } }).agendamento
+  assert.equal(updatedSchedule.doador.nome, 'Doador')
+  assert.equal(updatedSchedule.campanha.titulo, 'Campanha')
 })
 test('schedule controller rejects unknown fields before calling operation', async () => {
   let called = false
@@ -68,7 +75,11 @@ test('schedule controller returns 201 with public schedule fields', async () => 
     id: 'appointment-id', doacaoId: 'donation-id', status: 'PENDENTE',
     dataColeta: new Date('2026-11-20T00:00:00.000Z'), turno: 'MANHA',
     observacoes: 'Portão azul', criadoEm: new Date('2026-11-15T12:00:00.000Z'),
-    doacao: { itens: [{ itemId: 'item-id', quantidadePrevista: '3', item: { nome: 'Arroz', unidadeMedida: 'kg' } }] },
+    doacao: {
+      itens: [{ itemId: 'item-id', quantidadePrevista: '3', item: { nome: 'Arroz', unidadeMedida: 'kg' } }],
+      doador: { id: 'donor-id', nome: 'Doador', email: 'donor@example.test', telefone: null },
+      campanha: { id: 'campaign-id', titulo: 'Campanha' },
+    },
   }
   const handler = createScheduleCreateHandler(async () => ({
     kind: 'created', agendamento: appointment, doadorId: 'donor-id', campanhaId: 'campaign-id',
@@ -80,6 +91,8 @@ test('schedule controller returns 201 with public schedule fields', async () => 
   assert.equal(body.agendamento.dataColeta, '2026-11-20')
   assert.equal(body.agendamento.doadorId, 'donor-id')
   assert.equal(body.agendamento.itens[0].nome, 'Arroz')
+  assert.equal((result.body as { agendamento: { doador: { nome: string } } }).agendamento.doador.nome, 'Doador')
+  assert.equal((result.body as { agendamento: { campanha: { titulo: string } } }).agendamento.campanha.titulo, 'Campanha')
 })
 
 test('schedule controller maps unavailable campaign and unaccepted item errors', async () => {
