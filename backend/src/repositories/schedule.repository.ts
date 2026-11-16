@@ -138,7 +138,13 @@ export async function updateScheduleStatus(
 
     const appointmentWithDonation = await transaction.agendamento.findUnique({
       where: { id: scheduleId },
-      include: { doacao: { include: { itens: true } } },
+      include: {
+        doacao: {
+          include: {
+            itens: { orderBy: { itemId: 'asc' } },
+          },
+        },
+      },
     })
     if (!appointmentWithDonation) return { kind: 'not-found' as const }
     const donation = appointmentWithDonation.doacao
