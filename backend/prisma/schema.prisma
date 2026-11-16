@@ -22,6 +22,7 @@ model Endereco {
   latitude        Decimal?  @db.Decimal(9, 6)
   longitude       Decimal?  @db.Decimal(9, 6)
   usuarios        Usuario[]
+  agendamentos    Agendamento[]
 
   @@map("endereco")
 }
@@ -174,13 +175,19 @@ model DoacaoItem {
 }
 
 model Agendamento {
-  id        String   @id @default(uuid()) @db.Uuid
-  doacaoId  String   @unique @map("doacao_id") @db.Uuid
-  doacao    Doacao   @relation(fields: [doacaoId], references: [id], onDelete: Restrict)
-  status    String   @default("PENDENTE") @db.VarChar(20)
-  criadoEm  DateTime @default(now()) @map("criado_em") @db.Timestamp(3)
+  id          String    @id @default(uuid()) @db.Uuid
+  doacaoId    String    @unique @map("doacao_id") @db.Uuid
+  doacao      Doacao    @relation(fields: [doacaoId], references: [id], onDelete: Restrict)
+  enderecoId  String?   @map("endereco_id") @db.Uuid
+  endereco    Endereco? @relation(fields: [enderecoId], references: [id], onDelete: SetNull)
+  dataColeta  DateTime? @map("data_coleta") @db.Date
+  turno       String?   @db.VarChar(20)
+  observacoes String?   @db.VarChar(1000)
+  status      String    @default("PENDENTE") @db.VarChar(20)
+  criadoEm    DateTime  @default(now()) @map("criado_em") @db.Timestamp(3)
 
   @@map("agendamento")
+  @@index([enderecoId])
 }
 
 model AuditoriaCampanha {
