@@ -175,7 +175,8 @@ function parseAdminItems(value: unknown): AdminCampaignItem[] {
   if (!isRecord(value) || !Array.isArray(value.itens)) throw new Error('Resposta inválida do catálogo de itens.')
   const items = value.itens.map((item): AdminCampaignItem | null => {
     if (!isRecord(item) || ['id', 'nome', 'unidadeMedida', 'categoriaId', 'categoriaNome'].some((field) => typeof item[field] !== 'string')) return null
-    return { id: item.id as string, name: item.nome as string, unit: item.unidadeMedida as string, categoryId: item.categoriaId as string, categoryName: item.categoriaNome as string }
+    if (item.quantidadeMinima !== undefined && item.quantidadeMinima !== null && typeof item.quantidadeMinima !== 'string') return null
+    return { id: item.id as string, name: item.nome as string, unit: item.unidadeMedida as string, categoryId: item.categoriaId as string, categoryName: item.categoriaNome as string, ...(item.quantidadeMinima !== undefined ? { minimumQuantity: item.quantidadeMinima as string | null } : {}) }
   })
   if (items.some((item) => item === null)) throw new Error('Resposta inválida do catálogo de itens.')
   return items as AdminCampaignItem[]

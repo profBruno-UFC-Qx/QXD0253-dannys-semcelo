@@ -133,13 +133,17 @@ async function saveNewItem(): Promise<void> {
   createItemError.value = ''
   try {
     const created = await createAdminItem(auth.token, { ...newItem.value, name: newItem.value.name.trim(), unit: newItem.value.unit.trim(), minimumQuantity: newItem.value.minimumQuantity.trim() })
-    const stock = await listAllInventoryItems(auth.token)
-    movementItems.value = stock
+    movementItems.value = [...movementItems.value.filter((item) => item.id !== created.id), {
+      id: created.id, name: created.name, unit: created.unit,
+      category: { id: created.categoryId, name: created.categoryName },
+      currentQuantity: '0.000', minimumQuantity: created.minimumQuantity ?? null,
+    }].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
     movement.value.itemId = created.id
     await router.replace({ name: 'inventory', query: { ...route.query, acao: 'movimentar', itemId: created.id } })
     createItemOpen.value = false
     newItem.value = { name: '', unit: '', categoryId: '', minimumQuantity: '' }
     await load()
+    void listAllInventoryItems(auth.token).then((stock) => { movementItems.value = stock }).catch(() => undefined)
   } catch (cause) { await handleActionError(cause); createItemError.value = actionError.value; actionError.value = '' }
   finally { actionBusy.value = false }
 }

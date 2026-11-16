@@ -26,8 +26,16 @@ const insufficient = computed(() => {
 })
 const selectedLevel = computed(() => selectedItem.value ? inventoryLevel(selectedItem.value.currentQuantity, selectedItem.value.minimumQuantity) : null)
 
-watch(() => props.initialItemId, (id) => { if (id) selectItem(props.items.find((item) => item.id === id)) }, { immediate: true })
-watch(() => props.items, (items) => { if (props.initialItemId) selectItem(items.find((item) => item.id === props.initialItemId)) })
+watch(() => props.initialItemId, (id) => {
+  if (!id) { clearSelectedItem(); return }
+  selectItem(props.items.find((item) => item.id === id))
+}, { immediate: true })
+watch(() => props.items, (items) => {
+  if (props.initialItemId) selectItem(items.find((item) => item.id === props.initialItemId))
+})
+function clearSelectedItem(): void {
+  itemId.value = ''; search.value = ''; categoryId.value = ''; opened.value = false
+}
 function selectItem(item?: InventoryItem): void {
   if (!item) return
   itemId.value = item.id; search.value = item.name; categoryId.value = item.category.id; opened.value = false; activeIndex.value = -1; localError.value = ''
