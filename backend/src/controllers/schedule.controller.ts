@@ -1,5 +1,11 @@
 import type { RequestHandler } from 'express'
-import { createSchedule, listSchedules, updateScheduleStatus } from '../services/schedule.service.js'
+import {
+  cancelDonorSchedule,
+  createSchedule,
+  listSchedules,
+  updateDonorSchedule,
+  updateScheduleStatus,
+} from '../services/schedule.service.js'
 import {
   ScheduleCampaignNotFoundError,
   ScheduleConflictError,
@@ -7,8 +13,14 @@ import {
   ScheduleValidationError,
   ScheduleNotFoundError,
   ScheduleTransitionConflictError,
+  ScheduleOwnershipError,
 } from '../errors/schedule.errors.js'
-import type { CreateScheduleInput, ScheduleListQuery, UpdateScheduleStatusInput } from '../types/schedule.js'
+import type {
+  CreateScheduleInput,
+  ScheduleListQuery,
+  UpdateDonorScheduleInput,
+  UpdateScheduleStatusInput,
+} from '../types/schedule.js'
 
 const ALLOWED_FIELDS = [
   'campanhaId',
@@ -20,6 +32,9 @@ const ALLOWED_FIELDS = [
   'observacoes',
 ]
 const ALLOWED_LIST_QUERY_FIELDS = ['status', 'campanhaId', 'busca', 'page', 'limit']
+const ALLOWED_DONOR_UPDATE_FIELDS = [
+  'dataColeta', 'turno', 'usarEnderecoPerfil', 'endereco', 'itens', 'observacoes', 'status',
+]
 
 type PublicScheduleSource = {
   agendamento: {
@@ -220,6 +235,72 @@ export function createScheduleCreateHandler(operation = createSchedule): Request
       } else {
         response.status(500).json({ erro: 'Não foi possível criar o agendamento.' })
       }
+    }
+  }
+}
+
+function sendDonorScheduleError(error: unknown, response: Parameters<RequestHandler>[1]): void {
+  if (error instanceof ScheduleValidationError || error instanceof ScheduleUnacceptedItemError) {
+    response.status(400).json({ erro: error.message })
+  } else if (error instanceof ScheduleNotFoundError) {
+    response.status(404).json({ erro: error.message })
+  } else if (error instanceof ScheduleOwnershipError) {
+    response.status(403).json({ erro: error.message })
+  } else if (error instanceof ScheduleTransitionConflictError) {
+    response.status(409).json({ erro: error.message, codigo: error.code })
+  } else if (['P2034', '40P01'].includes(getPrismaErrorCode(error) ?? '')) {
+    response.status(409).json({ erro: 'Conflito ao atualizar o agendamento. Tente novamente.', codigo: 'AGENDAMENTO_CONCORRENTE' })
+  } else if (['P2002', 'P2003', 'P2025'].includes(getPrismaErrorCode(error) ?? '')) {
+    response.status(400).json({ erro: 'Os dados do agendamento não atendem às regras de integridade.' })
+  } else {
+    response.status(500).json({ erro: 'Não foi possível atualizar o agendamento.' })
+  }
+}
+
+export function createDonorScheduleUpdateHandler(operation = updateDonorSchedule): RequestHandler {
+  return async (request, response) => {
+    try {
+      if (!request.user) {
+        response.status(401).json({ erro: 'Autenticação obrigatória.' })
+        return
+      }
+      const body = request.body
+      if (
+        typeof body !== 'object'
+        || body === null
+        || Array.isArray(body)
+        || Object.keys(body).length === 0
+        || Object.keys(body).some((field) => !ALLOWED_DONOR_UPDATE_FIELDS.includes(field))
+      ) {
+        response.status(400).json({ erro: 'Informe os campos permitidos para atualizar o agendamento.' })
+        return
+      }
+      const updated = await operation(
+        typeof request.params.id === 'string' ? request.params.id : '',
+        request.user.id,
+        body as UpdateDonorScheduleInput,
+      )
+      response.status(200).json({ agendamento: toPublicSchedule(updated as unknown as PublicScheduleSource) })
+    } catch (error) {
+      sendDonorScheduleError(error, response)
+    }
+  }
+}
+
+export function createDonorScheduleCancelHandler(operation = cancelDonorSchedule): RequestHandler {
+  return async (request, response) => {
+    try {
+      if (!request.user) {
+        response.status(401).json({ erro: 'Autenticação obrigatória.' })
+        return
+      }
+      const cancelled = await operation(
+        typeof request.params.id === 'string' ? request.params.id : '',
+        request.user.id,
+      )
+      response.status(200).json({ agendamento: toPublicSchedule(cancelled as unknown as PublicScheduleSource) })
+    } catch (error) {
+      sendDonorScheduleError(error, response)
     }
   }
 }

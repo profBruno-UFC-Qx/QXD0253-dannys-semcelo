@@ -79,3 +79,27 @@ test('GET listing routes authenticate and apply the required role policies', asy
     }
   }
 })
+
+test('donor update and cancel routes authenticate and restrict access to donors', async () => {
+  const layers = (scheduleRouter as unknown as { stack: Layer[] }).stack
+  for (const { path, method } of [
+    { path: '/agendamentos/:id', method: 'put' },
+    { path: '/agendamentos/:id', method: 'delete' },
+  ]) {
+    const route = layers.find((layer) => layer.route?.path === path && layer.route.methods[method])?.route
+    assert.ok(route)
+    assert.equal(route.stack.length, 3)
+    assert.equal(route.stack[0].handle, authenticateToken)
+    for (const role of ['ADMINISTRADOR', 'VOLUNTARIO', 'DOADOR']) {
+      const outcome: { status?: number; continued: boolean } = { continued: false }
+      const response = { status(value: number) { outcome.status = value; return this }, json() { return this } }
+      await route.stack[1].handle(
+        { user: { id: 'user-id', role } } as unknown as Request,
+        response as unknown as Response,
+        () => { outcome.continued = true },
+      )
+      assert.equal(outcome.status, role === 'DOADOR' ? undefined : 403)
+      assert.equal(outcome.continued, role === 'DOADOR')
+    }
+  }
+})

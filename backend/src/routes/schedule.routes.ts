@@ -1,6 +1,8 @@
 import { Router } from 'express'
 import {
   createScheduleCreateHandler,
+  createDonorScheduleCancelHandler,
+  createDonorScheduleUpdateHandler,
   createScheduleListHandler,
   createScheduleStatusUpdateHandler,
 } from '../controllers/schedule.controller.js'
@@ -20,6 +22,18 @@ scheduleRouter.get(
   createScheduleListHandler(),
 )
 scheduleRouter.post('/agendamentos', authenticateToken, authorizeRoles('DOADOR'), createScheduleCreateHandler())
+scheduleRouter.put(
+  '/agendamentos/:id',
+  authenticateToken,
+  authorizeRoles('DOADOR'),
+  createDonorScheduleUpdateHandler(),
+)
+scheduleRouter.delete(
+  '/agendamentos/:id',
+  authenticateToken,
+  authorizeRoles('DOADOR'),
+  createDonorScheduleCancelHandler(),
+)
 
 const updateStatus = [
   authenticateToken,

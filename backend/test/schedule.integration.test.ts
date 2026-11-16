@@ -85,6 +85,37 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
       body: JSON.stringify({ campanhaId }),
     })
     assert.equal(secondDonorSchedule.status, 201)
+    const secondDonorAppointmentId = (await secondDonorSchedule.json() as { agendamento: { id: string } }).agendamento.id
+    const otherDonorUpdate = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ turno: 'TARDE' }),
+    })
+    assert.equal(otherDonorUpdate.status, 403)
+    const otherDonorCancel = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
+      method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.equal(otherDonorCancel.status, 403)
+
+    const ownDonorUpdate = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${secondDonorToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ turno: 'TARDE', observacoes: '  Reagendado  ' }),
+    })
+    assert.equal(ownDonorUpdate.status, 200)
+    const updatedDto = await ownDonorUpdate.json() as { agendamento: { turno: string; observacoes: string } }
+    assert.equal(updatedDto.agendamento.turno, 'TARDE')
+    assert.equal(updatedDto.agendamento.observacoes, 'Reagendado')
+
+    const ownDonorCancel = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
+      method: 'DELETE', headers: { Authorization: `Bearer ${secondDonorToken}` },
+    })
+    assert.equal(ownDonorCancel.status, 200)
+    assert.equal((await ownDonorCancel.json() as { agendamento: { status: string } }).agendamento.status, 'CANCELADO')
+    const repeatedCancel = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
+      method: 'DELETE', headers: { Authorization: `Bearer ${secondDonorToken}` },
+    })
+    assert.equal(repeatedCancel.status, 409)
 
     for (const [roleToken, path] of [
       [adminToken, '/agendamentos'],
@@ -107,7 +138,7 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     assert.equal(donorList.total, 2)
     assert.ok(donorList.agendamentos.every((appointment) => appointment.doadorId === donorId))
 
-    for (const [filter, expectedTotal] of [['status=COLETADO', 1], ['status=PENDENTE', 2], [`campanhaId=${campaignId}`, 3]]) {
+    for (const [filter, expectedTotal] of [['status=COLETADO', 1], ['status=PENDENTE', 1], [`campanhaId=${campaignId}`, 3]]) {
       const filteredResponse = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos?${filter}`, {
         headers: { Authorization: `Bearer ${adminToken}` },
       })

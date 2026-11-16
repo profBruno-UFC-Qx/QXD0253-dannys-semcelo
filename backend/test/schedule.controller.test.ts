@@ -4,7 +4,13 @@ import type { Request, Response } from 'express'
 import type { RequestHandler } from 'express'
 process.env.JWT_SECRET ??= 'test-secret-at-least-32-bytes-long!!'
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
-const { createScheduleCreateHandler, createScheduleStatusUpdateHandler, createScheduleListHandler } = await import('../src/controllers/schedule.controller.js')
+const {
+  createScheduleCreateHandler,
+  createScheduleStatusUpdateHandler,
+  createScheduleListHandler,
+  createDonorScheduleUpdateHandler,
+  createDonorScheduleCancelHandler,
+} = await import('../src/controllers/schedule.controller.js')
 async function invoke(handler: RequestHandler, body: unknown, user?: { id: string; role: 'DOADOR' | 'ADMINISTRADOR' | 'VOLUNTARIO' }, id = '550e8400-e29b-41d4-a716-446655440001', query = {}) {
   const result: { status?: number; body?: unknown } = {}
   const response = { status(value: number) { result.status = value; return this }, json(value: unknown) { result.body = value; return this } }
@@ -116,4 +122,35 @@ test('schedule list controller validates query and returns DTOs with pagination 
   assert.equal(body.limite, 20)
   assert.equal(body.total, 21)
   assert.equal(body.totalPaginas, 2)
+})
+
+test('donor update and cancel handlers validate requests and map ownership/domain errors', async () => {
+  const donor = { id: '550e8400-e29b-41d4-a716-446655440002', role: 'DOADOR' as const }
+  const invalidHandler = createDonorScheduleUpdateHandler()
+  assert.equal((await invoke(invalidHandler, { turno: 'MANHA' })).status, 401)
+  assert.equal((await invoke(invalidHandler, {}, donor)).status, 400)
+  assert.equal((await invoke(invalidHandler, { turno: 'MANHA', doadorId: 'spoof' }, donor)).status, 400)
+  assert.equal((await invoke(invalidHandler, { turno: 'MANHA' }, donor, 'invalid')).status, 400)
+
+  const { ScheduleOwnershipError, ScheduleNotFoundError, ScheduleTransitionConflictError } = await import('../src/errors/schedule.errors.js')
+  const ownership = await invoke(createDonorScheduleUpdateHandler(async () => { throw new ScheduleOwnershipError() }), { turno: 'MANHA' }, donor)
+  const notFound = await invoke(createDonorScheduleCancelHandler(async () => { throw new ScheduleNotFoundError() }), {}, donor)
+  const conflict = await invoke(createDonorScheduleCancelHandler(async () => { throw new ScheduleTransitionConflictError() }), {}, donor)
+  assert.equal(ownership.status, 403)
+  assert.equal(notFound.status, 404)
+  assert.equal(conflict.status, 409)
+
+  const scheduleDto = {
+    kind: 'updated',
+    agendamento: {
+      id: 'schedule-id', doacaoId: 'donation-id', status: 'CANCELADO', dataColeta: null,
+      turno: 'MANHA', observacoes: 'Alterado', criadoEm: new Date(), endereco: null,
+      doacao: { campanhaId: 'campaign-id', doadorId: donor.id, doador: { id: donor.id, nome: 'Doador', email: 'd@example.test', telefone: null }, campanha: null, itens: [] },
+    },
+  }
+  const updated = await invoke(createDonorScheduleUpdateHandler(async () => scheduleDto as never), { status: 'CANCELADO' }, donor)
+  const cancelled = await invoke(createDonorScheduleCancelHandler(async () => scheduleDto as never), {}, donor)
+  assert.equal(updated.status, 200)
+  assert.equal(cancelled.status, 200)
+  assert.equal((updated.body as { agendamento: { status: string } }).agendamento.status, 'CANCELADO')
 })
