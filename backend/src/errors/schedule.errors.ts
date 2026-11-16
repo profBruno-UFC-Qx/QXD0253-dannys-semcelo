@@ -43,3 +43,10 @@ export class ScheduleTransitionConflictError extends Error {
     this.name = 'ScheduleTransitionConflictError'
   }
 }
+
+export class ScheduleOwnershipError extends Error {
+  constructor() {
+    super('Você só pode alterar ou cancelar os seus próprios agendamentos.')
+    this.name = 'ScheduleOwnershipError'
+  }
+}

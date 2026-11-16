@@ -14,6 +14,9 @@ const {
   updateScheduleStatus,
   ScheduleNotFoundError,
   ScheduleTransitionConflictError,
+  updateDonorSchedule,
+  cancelDonorSchedule,
+  ScheduleOwnershipError,
 } = await import('../src/services/schedule.service.js')
 const donorId = '550e8400-e29b-41d4-a716-446655440000'
 const campaignId = '550e8400-e29b-41d4-a716-446655440001'
@@ -26,6 +29,8 @@ const fakeRepository = (kind: string, capture?: (input: CreateScheduleInput) => 
   },
   updateScheduleStatus: async () => ({ kind: 'not-found' }) as never,
   listSchedules: async () => ({ agendamentos: [], total: 0 }),
+  updateDonorSchedule: async () => ({ kind: 'not-found' }) as never,
+  cancelDonorSchedule: async () => ({ kind: 'not-found' }) as never,
 })
 
 const fakeStatusRepository = (kind: string, capture?: (status: string, notes?: string | null) => void) => ({
@@ -35,6 +40,8 @@ const fakeStatusRepository = (kind: string, capture?: (status: string, notes?: s
     return { kind, agendamento: {} } as never
   },
   listSchedules: async () => ({ agendamentos: [], total: 0 }),
+  updateDonorSchedule: async () => ({ kind: 'not-found' }) as never,
+  cancelDonorSchedule: async () => ({ kind: 'not-found' }) as never,
 })
 
 const listingRepository = (capture: (filters: Record<string, unknown>) => void) => ({
@@ -43,6 +50,25 @@ const listingRepository = (capture: (filters: Record<string, unknown>) => void) 
   listSchedules: async (filters: Record<string, unknown>) => {
     capture(filters)
     return { agendamentos: [], total: 43 }
+  },
+  updateDonorSchedule: async () => ({ kind: 'not-found' }) as never,
+  cancelDonorSchedule: async () => ({ kind: 'not-found' }) as never,
+})
+
+const donorRepository = (
+  resultKind: string,
+  capture: (input?: Record<string, unknown>, cancellation?: boolean) => void = () => {},
+) => ({
+  createSchedule: async () => ({ kind: 'missing' }) as never,
+  updateScheduleStatus: async () => ({ kind: 'not-found' }) as never,
+  listSchedules: async () => ({ agendamentos: [], total: 0 }),
+  updateDonorSchedule: async (_scheduleId: string, _donorId: string, input: Record<string, unknown>) => {
+    capture(input)
+    return { kind: resultKind, agendamento: {} } as never
+  },
+  cancelDonorSchedule: async () => {
+    capture(undefined, true)
+    return { kind: resultKind, agendamento: {} } as never
   },
 })
 
@@ -174,4 +200,52 @@ test('rejects invalid listing filters and pagination values', async () => {
       ScheduleValidationError,
     )
   }
+})
+
+test('donor schedule update validates ownership identifiers, payload and donor-cancel status', async () => {
+  await assert.rejects(() => updateDonorSchedule('invalid', donorId, { turno: 'MANHA' }), ScheduleValidationError)
+  await assert.rejects(() => updateDonorSchedule(campaignId, 'invalid', { turno: 'MANHA' }), ScheduleValidationError)
+  await assert.rejects(() => updateDonorSchedule(campaignId, donorId, {}), ScheduleValidationError)
+  await assert.rejects(() => updateDonorSchedule(campaignId, donorId, { status: 'COLETADO' } as never), ScheduleValidationError)
+  await assert.rejects(() => updateDonorSchedule(campaignId, donorId, { turno: null } as never), ScheduleValidationError)
+})
+
+test('donor update normalizes provided schedule fields and cancellation status', async () => {
+  const collectionDate = new Date(getBusinessDate().getTime() + 86400000).toISOString().slice(0, 10)
+  let captured: Record<string, unknown> | undefined
+  await updateDonorSchedule(campaignId, donorId, {
+    dataColeta: collectionDate,
+    turno: 'TARDE',
+    endereco: { ...validAddress, numero: ' 12 ', complemento: ' casa ', pontoReferencia: ' portão ' },
+    itens: [{ itemId: itemId.toUpperCase(), quantidadePrevista: '3.000' }],
+    observacoes: ' atualizar ',
+    status: 'CANCELADO',
+  }, donorRepository('updated', (input) => { captured = input }))
+  assert.equal(captured?.dataColeta, collectionDate)
+  assert.equal(captured?.turno, 'TARDE')
+  assert.equal((captured?.endereco as { rua: string }).rua, 'Rua Central')
+  assert.equal((captured?.endereco as { cep: string }).cep, '63900000')
+  assert.equal((captured?.endereco as { numero: string }).numero, '12')
+  assert.equal((captured?.itens as Array<{ itemId: string }>)[0].itemId, itemId)
+  assert.equal(captured?.observacoes, 'atualizar')
+  assert.equal(captured?.status, 'CANCELADO')
+})
+
+test('maps donor schedule ownership, missing and transition failures', async () => {
+  for (const action of [
+    () => updateDonorSchedule(campaignId, donorId, { turno: 'MANHA' }, donorRepository('forbidden')),
+    () => cancelDonorSchedule(campaignId, donorId, donorRepository('forbidden')),
+  ]) await assert.rejects(action, ScheduleOwnershipError)
+  for (const action of [
+    () => updateDonorSchedule(campaignId, donorId, { turno: 'MANHA' }, donorRepository('not-found')),
+    () => cancelDonorSchedule(campaignId, donorId, donorRepository('not-found')),
+  ]) await assert.rejects(action, ScheduleNotFoundError)
+  for (const action of [
+    () => updateDonorSchedule(campaignId, donorId, { turno: 'MANHA' }, donorRepository('invalid-transition')),
+    () => cancelDonorSchedule(campaignId, donorId, donorRepository('invalid-transition')),
+  ]) await assert.rejects(action, ScheduleTransitionConflictError)
+  await assert.rejects(
+    () => updateDonorSchedule(campaignId, donorId, { itens: [{ itemId, quantidadePrevista: '1' }] }, donorRepository('bad-items')),
+    ScheduleUnacceptedItemError,
+  )
 })

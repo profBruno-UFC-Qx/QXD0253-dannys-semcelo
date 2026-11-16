@@ -3,8 +3,7 @@ import type { CreateScheduleInput, ScheduleAddress } from '../types/schedule.js'
 import { getBusinessDate } from '../utils/business-date.js'
 import { randomUUID } from 'node:crypto'
 import { Prisma } from '../generated/prisma-client/client.ts'
-import type { UpdateScheduleStatusInput } from '../types/schedule.js'
-import type { ScheduleListFilters } from '../types/schedule.js'
+import type { UpdateDonorScheduleInput, UpdateScheduleStatusInput, ScheduleListFilters } from '../types/schedule.js'
 
 const allowedNextStatuses: Record<string, string[]> = {
   PENDENTE: ['CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'],
@@ -36,6 +35,15 @@ export async function createSchedule(donorId: string, input: CreateScheduleInput
       && new Date(`${input.dataColeta}T00:00:00.000Z`) > campaign.encerraEm
     ) {
       return { kind: 'date-after-campaign' as const }
+    }
+
+    if (input.itens !== undefined) {
+      const itemIds = input.itens.map((item) => item.itemId)
+      const acceptedItems = await transaction.item.findMany({
+        where: { id: { in: itemIds }, ativo: true, aceito: true },
+        select: { id: true },
+      })
+      if (acceptedItems.length !== itemIds.length) return { kind: 'bad-items' as const }
     }
 
     let address: ScheduleAddress | null = input.endereco ?? null
@@ -287,5 +295,153 @@ export async function listSchedules(filters: ScheduleListFilters) {
       transaction.agendamento.count({ where }),
     ])
     return { agendamentos: schedules, total }
+  })
+}
+
+const donorEditableStatuses = ['PENDENTE', 'CONFIRMADO']
+
+async function lockDonorSchedule(
+  transaction: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  scheduleId: string,
+  donorId: string,
+) {
+  const lockedRows = await transaction.$queryRaw<Array<{ id: string; status: string }>>(Prisma.sql`
+    SELECT id, status FROM agendamento WHERE id = ${scheduleId}::uuid FOR UPDATE
+  `)
+  if (!lockedRows.length) return { kind: 'not-found' as const }
+
+  const appointment = await transaction.agendamento.findUnique({
+    where: { id: scheduleId },
+    include: {
+      doacao: {
+        include: {
+          campanha: true,
+          doador: { select: { id: true, nome: true, email: true, telefone: true } },
+          itens: { include: { item: true }, orderBy: { itemId: 'asc' } },
+        },
+      },
+    },
+  })
+  if (!appointment) return { kind: 'not-found' as const }
+  if (appointment.doacao.doadorId !== donorId) return { kind: 'forbidden' as const }
+  if (!donorEditableStatuses.includes(lockedRows[0].status)) return { kind: 'invalid-transition' as const }
+  return { kind: 'locked' as const, appointment }
+}
+
+function donorScheduleInclude() {
+  return {
+    endereco: true,
+    doacao: {
+      include: {
+        doador: { select: { id: true, nome: true, email: true, telefone: true } },
+        campanha: { select: { id: true, titulo: true } },
+        itens: { include: { item: true }, orderBy: { itemId: 'asc' as const } },
+      },
+    },
+  }
+}
+
+export async function updateDonorSchedule(
+  scheduleId: string,
+  donorId: string,
+  input: UpdateDonorScheduleInput,
+) {
+  return prisma.$transaction(async (transaction) => {
+    const locked = await lockDonorSchedule(transaction, scheduleId, donorId)
+    if (locked.kind !== 'locked') return locked
+
+    if (
+      input.dataColeta
+      && locked.appointment.doacao.campanha?.encerraEm
+      && new Date(`${input.dataColeta}T00:00:00.000Z`) > locked.appointment.doacao.campanha.encerraEm
+    ) {
+      return { kind: 'date-after-campaign' as const }
+    }
+
+    let addressId: string | undefined
+    if (input.usarEnderecoPerfil) {
+      const donor = await transaction.usuario.findFirst({
+        where: { id: donorId, desativadoEm: null },
+        include: { endereco: true },
+      })
+      if (!donor?.endereco) return { kind: 'no-address' as const }
+      const profileAddress = donor.endereco
+      const snapshot = await transaction.endereco.create({
+        data: {
+          logradouro: profileAddress.logradouro,
+          numero: profileAddress.numero,
+          complemento: profileAddress.complemento,
+          bairro: profileAddress.bairro,
+          cidade: profileAddress.cidade,
+          uf: profileAddress.uf,
+          cep: profileAddress.cep,
+          pontoReferencia: profileAddress.pontoReferencia,
+        },
+      })
+      addressId = snapshot.id
+    } else if (input.endereco) {
+      const snapshot = await transaction.endereco.create({
+        data: {
+          logradouro: input.endereco.rua,
+          numero: input.endereco.numero ?? null,
+          complemento: input.endereco.complemento ?? null,
+          bairro: input.endereco.bairro,
+          cidade: input.endereco.cidade,
+          uf: input.endereco.uf,
+          cep: input.endereco.cep,
+          pontoReferencia: input.endereco.pontoReferencia ?? null,
+        },
+      })
+      addressId = snapshot.id
+    }
+
+    if (input.itens !== undefined) {
+      await transaction.doacaoItem.deleteMany({ where: { doacaoId: locked.appointment.doacaoId } })
+      await transaction.doacaoItem.createMany({
+        data: input.itens.map((item) => ({
+          doacaoId: locked.appointment.doacaoId,
+          itemId: item.itemId,
+          quantidadePrevista: String(item.quantidadePrevista),
+          quantidadeRecebida: 0,
+        })),
+      })
+    }
+
+    if (input.status === 'CANCELADO') {
+      await transaction.doacao.update({
+        where: { id: locked.appointment.doacaoId },
+        data: { status: 'CANCELADA' },
+      })
+    }
+
+    const updatedAppointment = await transaction.agendamento.update({
+      where: { id: scheduleId },
+      data: {
+        ...(input.dataColeta !== undefined ? { dataColeta: new Date(`${input.dataColeta}T00:00:00.000Z`) } : {}),
+        ...(input.turno !== undefined ? { turno: input.turno } : {}),
+        ...(input.observacoes !== undefined ? { observacoes: input.observacoes } : {}),
+        ...(addressId ? { enderecoId: addressId } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+      },
+      include: donorScheduleInclude(),
+    })
+    return { kind: 'updated' as const, agendamento: updatedAppointment }
+  })
+}
+
+export async function cancelDonorSchedule(scheduleId: string, donorId: string) {
+  return prisma.$transaction(async (transaction) => {
+    const locked = await lockDonorSchedule(transaction, scheduleId, donorId)
+    if (locked.kind !== 'locked') return locked
+    await transaction.doacao.update({
+      where: { id: locked.appointment.doacaoId },
+      data: { status: 'CANCELADA' },
+    })
+    const updatedAppointment = await transaction.agendamento.update({
+      where: { id: scheduleId },
+      data: { status: 'CANCELADO' },
+      include: donorScheduleInclude(),
+    })
+    return { kind: 'cancelled' as const, agendamento: updatedAppointment }
   })
 }

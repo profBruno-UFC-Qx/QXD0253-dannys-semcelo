@@ -2,6 +2,8 @@ import {
   createSchedule as persistSchedule,
   updateScheduleStatus as persistScheduleStatus,
   listSchedules as persistScheduleListing,
+  updateDonorSchedule as persistDonorScheduleUpdate,
+  cancelDonorSchedule as persistDonorScheduleCancellation,
 } from '../repositories/schedule.repository.js'
 import {
   ScheduleCampaignNotFoundError,
@@ -10,6 +12,7 @@ import {
   ScheduleValidationError,
   ScheduleNotFoundError,
   ScheduleTransitionConflictError,
+  ScheduleOwnershipError,
 } from '../errors/schedule.errors.js'
 import { getBusinessDate } from '../utils/business-date.js'
 import type {
@@ -19,6 +22,7 @@ import type {
   UpdateScheduleStatusInput,
   ScheduleListFilters,
   ScheduleListQuery,
+  UpdateDonorScheduleInput,
 } from '../types/schedule.js'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -29,11 +33,15 @@ export type ScheduleRepository = {
   createSchedule: typeof persistSchedule
   updateScheduleStatus: typeof persistScheduleStatus
   listSchedules: typeof persistScheduleListing
+  updateDonorSchedule: typeof persistDonorScheduleUpdate
+  cancelDonorSchedule: typeof persistDonorScheduleCancellation
 }
 const defaultRepository: ScheduleRepository = {
   createSchedule: persistSchedule,
   updateScheduleStatus: persistScheduleStatus,
   listSchedules: persistScheduleListing,
+  updateDonorSchedule: persistDonorScheduleUpdate,
+  cancelDonorSchedule: persistDonorScheduleCancellation,
 }
 
 function validateItems(items: unknown): ScheduleItemInput[] | undefined {
@@ -276,4 +284,82 @@ export async function listSchedules(
   }
   const result = await repository.listSchedules(filters)
   return { ...result, page, limit, totalPaginas: Math.ceil(result.total / limit) }
+}
+
+function mapDonorScheduleResult(result: { kind: string }): void {
+  if (result.kind === 'not-found') throw new ScheduleNotFoundError()
+  if (result.kind === 'forbidden') throw new ScheduleOwnershipError()
+  if (result.kind === 'invalid-transition') throw new ScheduleTransitionConflictError()
+  if (result.kind === 'bad-items') throw new ScheduleUnacceptedItemError()
+  if (result.kind === 'no-address') {
+    throw new ScheduleValidationError('Cadastre um endereço no perfil ou informe um endereço de coleta.')
+  }
+  if (result.kind === 'date-after-campaign') {
+    throw new ScheduleValidationError('A data da coleta não pode ultrapassar o encerramento da campanha.')
+  }
+}
+
+export async function updateDonorSchedule(
+  scheduleId: string,
+  donorId: string,
+  input: UpdateDonorScheduleInput,
+  repository: ScheduleRepository = defaultRepository,
+) {
+  if (!UUID_PATTERN.test(scheduleId) || !UUID_PATTERN.test(donorId)) {
+    throw new ScheduleValidationError('Informe identificadores válidos para o agendamento e doador.')
+  }
+  if (
+    !input
+    || typeof input !== 'object'
+    || Array.isArray(input)
+    || Object.keys(input).length === 0
+  ) {
+    throw new ScheduleValidationError('Informe ao menos um campo para atualizar o agendamento.')
+  }
+  if (input.status !== undefined && input.status !== 'CANCELADO') {
+    throw new ScheduleValidationError('O doador só pode cancelar o agendamento.')
+  }
+  if (input.turno !== undefined && input.turno !== 'MANHA' && input.turno !== 'TARDE') {
+    throw new ScheduleValidationError('Informe um turno válido.')
+  }
+  if (input.usarEnderecoPerfil !== undefined && typeof input.usarEnderecoPerfil !== 'boolean') {
+    throw new ScheduleValidationError('Informe uma opção válida para o endereço do perfil.')
+  }
+
+  const updateInput: UpdateDonorScheduleInput = { ...input }
+  if (input.dataColeta !== undefined) updateInput.dataColeta = parseCollectionDate(input.dataColeta)
+  if (input.itens !== undefined) updateInput.itens = validateItems(input.itens)
+  if (input.endereco !== undefined) {
+    updateInput.endereco = parseScheduleAddress(input.endereco, input.usarEnderecoPerfil)
+  } else if (input.usarEnderecoPerfil === true) {
+    updateInput.endereco = undefined
+  }
+  if (input.observacoes !== undefined) {
+    if (input.observacoes !== null && typeof input.observacoes !== 'string') {
+      throw new ScheduleValidationError('As observações devem ser um texto de até 1000 caracteres.')
+    }
+    if (typeof input.observacoes === 'string' && input.observacoes.trim().length > 1000) {
+      throw new ScheduleValidationError('As observações devem ser um texto de até 1000 caracteres.')
+    }
+    updateInput.observacoes = typeof input.observacoes === 'string'
+      ? input.observacoes.trim()
+      : null
+  }
+
+  const result = await repository.updateDonorSchedule(scheduleId, donorId, updateInput)
+  mapDonorScheduleResult(result)
+  return result
+}
+
+export async function cancelDonorSchedule(
+  scheduleId: string,
+  donorId: string,
+  repository: ScheduleRepository = defaultRepository,
+) {
+  if (!UUID_PATTERN.test(scheduleId) || !UUID_PATTERN.test(donorId)) {
+    throw new ScheduleValidationError('Informe identificadores válidos para o agendamento e doador.')
+  }
+  const result = await repository.cancelDonorSchedule(scheduleId, donorId)
+  mapDonorScheduleResult(result)
+  return result
 }

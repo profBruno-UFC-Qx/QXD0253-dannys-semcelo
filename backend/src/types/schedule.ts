@@ -24,6 +24,16 @@ export type ScheduleListFilters = {
   limit: number
 }
 
+export type UpdateDonorScheduleInput = {
+  dataColeta?: string
+  turno?: ScheduleShift
+  usarEnderecoPerfil?: boolean
+  endereco?: ScheduleAddress
+  itens?: ScheduleItemInput[]
+  observacoes?: string | null
+  status?: 'CANCELADO'
+}
+
 export type ScheduleAddress = {
   rua: string
   numero?: string | null
