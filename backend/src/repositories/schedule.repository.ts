@@ -1,6 +1,19 @@
 import { prisma } from '../database/prisma.js'
 import type { CreateScheduleInput, ScheduleAddress } from '../types/schedule.js'
 import { getBusinessDate } from '../utils/business-date.js'
+import { randomUUID } from 'node:crypto'
+import { Prisma } from '../generated/prisma-client/client.ts'
+import type { UpdateScheduleStatusInput } from '../types/schedule.js'
+
+const allowedNextStatuses: Record<string, string[]> = {
+  PENDENTE: ['CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'],
+  CONFIRMADO: ['EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'],
+  EM_ROTA: ['COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'],
+  COLETADO: [],
+  CONCLUIDO: [],
+  CANCELADO: [],
+  RECUSADO: [],
+}
 
 export async function createSchedule(donorId: string, input: CreateScheduleInput) {
   return prisma.$transaction(async (transaction) => {
@@ -105,5 +118,90 @@ export async function createSchedule(donorId: string, input: CreateScheduleInput
       doadorId: donorId,
       campanhaId: input.campanhaId,
     }
+  })
+}
+
+export async function updateScheduleStatus(
+  scheduleId: string,
+  actorId: string,
+  input: UpdateScheduleStatusInput,
+) {
+  return prisma.$transaction(async (transaction) => {
+    const lockedSchedules = await transaction.$queryRaw<Array<{ id: string; status: string }>>(Prisma.sql`
+      SELECT id, status FROM agendamento WHERE id = ${scheduleId}::uuid FOR UPDATE
+    `)
+    const lockedSchedule = lockedSchedules[0]
+    if (!lockedSchedule) return { kind: 'not-found' as const }
+    if (!allowedNextStatuses[lockedSchedule.status]?.includes(input.status)) {
+      return { kind: 'invalid-transition' as const }
+    }
+
+    const appointmentWithDonation = await transaction.agendamento.findUnique({
+      where: { id: scheduleId },
+      include: { doacao: { include: { itens: true } } },
+    })
+    if (!appointmentWithDonation) return { kind: 'not-found' as const }
+    const donation = appointmentWithDonation.doacao
+
+    if (input.status === 'CANCELADO' || input.status === 'RECUSADO') {
+      await transaction.doacao.update({
+        where: { id: donation.id },
+        data: { status: 'CANCELADA' },
+      })
+    }
+
+    if (input.status === 'COLETADO' || input.status === 'CONCLUIDO') {
+      const occurredAt = new Date()
+      await transaction.doacao.update({
+        where: { id: donation.id },
+        data: { status: 'EFETIVADA', efetivadaEm: occurredAt },
+      })
+      for (const donationItem of donation.itens) {
+        const inventoryRows = await transaction.$queryRaw<Array<{ quantidade_atual: Prisma.Decimal; ativo: boolean }>>(Prisma.sql`
+          SELECT quantidade_atual, ativo FROM item WHERE id = ${donationItem.itemId}::uuid FOR UPDATE
+        `)
+        const inventory = inventoryRows[0]
+        if (!inventory?.ativo) throw new Error('SCHEDULE_ITEM_UNAVAILABLE')
+        const expectedQuantity = new Prisma.Decimal(donationItem.quantidadePrevista)
+        if (inventory.quantidade_atual.plus(expectedQuantity).greaterThan('999999999.999')) {
+          throw new Error('SCHEDULE_INVENTORY_CAPACITY_EXCEEDED')
+        }
+        await transaction.$queryRaw(Prisma.sql`
+          UPDATE item
+          SET quantidade_atual = quantidade_atual + ${expectedQuantity}
+          WHERE id = ${donationItem.itemId}::uuid
+        `)
+        await transaction.$queryRaw(Prisma.sql`
+          INSERT INTO movimentacao_estoque
+            (id, item_id, responsavel_id, tipo, quantidade, ocorrida_em, observacao)
+          VALUES (
+            ${randomUUID()}::uuid,
+            ${donationItem.itemId}::uuid,
+            ${actorId}::uuid,
+            'ENTRADA',
+            ${expectedQuantity},
+            ${occurredAt},
+            'Entrada via conclusão de agendamento de coleta'
+          )
+        `)
+        await transaction.doacaoItem.update({
+          where: { id: donationItem.id },
+          data: { quantidadeRecebida: donationItem.quantidadePrevista },
+        })
+      }
+    }
+
+    const appointment = await transaction.agendamento.update({
+      where: { id: scheduleId },
+      data: {
+        status: input.status,
+        ...(input.observacoes !== undefined ? { observacoes: input.observacoes } : {}),
+      },
+      include: {
+        doacao: { include: { itens: { include: { item: true } } } },
+        endereco: true,
+      },
+    })
+    return { kind: 'updated' as const, agendamento: appointment }
   })
 }

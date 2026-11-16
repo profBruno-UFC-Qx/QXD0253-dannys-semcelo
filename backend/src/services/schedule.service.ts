@@ -1,19 +1,35 @@
-import { createSchedule as persistSchedule } from '../repositories/schedule.repository.js'
+import {
+  createSchedule as persistSchedule,
+  updateScheduleStatus as persistScheduleStatus,
+} from '../repositories/schedule.repository.js'
 import {
   ScheduleCampaignNotFoundError,
   ScheduleConflictError,
   ScheduleUnacceptedItemError,
   ScheduleValidationError,
+  ScheduleNotFoundError,
+  ScheduleTransitionConflictError,
 } from '../errors/schedule.errors.js'
 import { getBusinessDate } from '../utils/business-date.js'
-import type { CreateScheduleInput, ScheduleAddress, ScheduleItemInput } from '../types/schedule.js'
+import type {
+  CreateScheduleInput,
+  ScheduleAddress,
+  ScheduleItemInput,
+  UpdateScheduleStatusInput,
+} from '../types/schedule.js'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const QUANTITY_PATTERN = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/
 const ADDRESS_FIELDS = ['rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'cep', 'pontoReferencia']
 
-export type ScheduleRepository = { createSchedule: typeof persistSchedule }
-const defaultRepository: ScheduleRepository = { createSchedule: persistSchedule }
+export type ScheduleRepository = {
+  createSchedule: typeof persistSchedule
+  updateScheduleStatus: typeof persistScheduleStatus
+}
+const defaultRepository: ScheduleRepository = {
+  createSchedule: persistSchedule,
+  updateScheduleStatus: persistScheduleStatus,
+}
 
 function validateItems(items: unknown): ScheduleItemInput[] | undefined {
   if (items === undefined) return undefined
@@ -140,5 +156,53 @@ export async function createSchedule(
   if (result.kind === 'no-address') {
     throw new ScheduleValidationError('Cadastre um endereço no perfil ou informe um endereço de coleta.')
   }
+  return result
+}
+
+const OPERATIONAL_STATUSES = [
+  'CONFIRMADO',
+  'EM_ROTA',
+  'COLETADO',
+  'CONCLUIDO',
+  'CANCELADO',
+  'RECUSADO',
+]
+
+export async function updateScheduleStatus(
+  scheduleId: string,
+  actorId: string,
+  input: UpdateScheduleStatusInput,
+  repository: ScheduleRepository = defaultRepository,
+) {
+  if (!UUID_PATTERN.test(scheduleId) || !UUID_PATTERN.test(actorId)) {
+    throw new ScheduleValidationError('Informe identificadores válidos para o agendamento e responsável.')
+  }
+  if (
+    !input
+    || typeof input !== 'object'
+    || typeof input.status !== 'string'
+    || !OPERATIONAL_STATUSES.includes(input.status)
+  ) {
+    throw new ScheduleValidationError('Informe um status operacional válido.')
+  }
+
+  const updateInput: UpdateScheduleStatusInput = {
+    status: input.status as UpdateScheduleStatusInput['status'],
+  }
+  if (input.observacoes !== undefined) {
+    if (input.observacoes !== null && typeof input.observacoes !== 'string') {
+      throw new ScheduleValidationError('As observações devem ser um texto de até 1000 caracteres.')
+    }
+    if (typeof input.observacoes === 'string' && input.observacoes.trim().length > 1000) {
+      throw new ScheduleValidationError('As observações devem ser um texto de até 1000 caracteres.')
+    }
+    updateInput.observacoes = typeof input.observacoes === 'string'
+      ? input.observacoes.trim()
+      : null
+  }
+
+  const result = await repository.updateScheduleStatus(scheduleId, actorId, updateInput)
+  if (result.kind === 'not-found') throw new ScheduleNotFoundError()
+  if (result.kind === 'invalid-transition') throw new ScheduleTransitionConflictError()
   return result
 }

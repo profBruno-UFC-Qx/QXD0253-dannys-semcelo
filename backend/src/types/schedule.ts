@@ -1,4 +1,11 @@
 export type ScheduleShift = 'MANHA' | 'TARDE'
+export type ScheduleStatus = 'PENDENTE' | 'CONFIRMADO' | 'EM_ROTA' | 'COLETADO' | 'CONCLUIDO' | 'CANCELADO' | 'RECUSADO'
+export type OperationalScheduleStatus = Exclude<ScheduleStatus, 'PENDENTE'>
+
+export type UpdateScheduleStatusInput = {
+  status: OperationalScheduleStatus
+  observacoes?: string | null
+}
 
 export type ScheduleAddress = {
   rua: string

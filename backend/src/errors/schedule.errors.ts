@@ -27,3 +27,19 @@ export class ScheduleUnacceptedItemError extends Error {
     this.name = 'ScheduleUnacceptedItemError'
   }
 }
+
+export class ScheduleNotFoundError extends Error {
+  constructor() {
+    super('Agendamento não encontrado.')
+    this.name = 'ScheduleNotFoundError'
+  }
+}
+
+export class ScheduleTransitionConflictError extends Error {
+  readonly code = 'TRANSICAO_STATUS_INVALIDA'
+
+  constructor() {
+    super('A transição de status do agendamento não é permitida.')
+    this.name = 'ScheduleTransitionConflictError'
+  }
+}

@@ -10,6 +10,9 @@ const {
   ScheduleConflictError,
   ScheduleUnacceptedItemError,
   ScheduleValidationError,
+  updateScheduleStatus,
+  ScheduleNotFoundError,
+  ScheduleTransitionConflictError,
 } = await import('../src/services/schedule.service.js')
 const donorId = '550e8400-e29b-41d4-a716-446655440000'
 const campaignId = '550e8400-e29b-41d4-a716-446655440001'
@@ -19,6 +22,15 @@ const fakeRepository = (kind: string, capture?: (input: CreateScheduleInput) => 
   createSchedule: async (_donorId: string, input: CreateScheduleInput) => {
     capture?.(input)
     return { kind } as never
+  },
+  updateScheduleStatus: async () => ({ kind: 'not-found' }) as never,
+})
+
+const fakeStatusRepository = (kind: string, capture?: (status: string, notes?: string | null) => void) => ({
+  createSchedule: async () => ({ kind: 'missing' }) as never,
+  updateScheduleStatus: async (_scheduleId: string, _actorId: string, input: { status: string; observacoes?: string | null }) => {
+    capture?.(input.status, input.observacoes)
+    return { kind, agendamento: {} } as never
   },
 })
 
@@ -69,4 +81,40 @@ test('maps campaign, conflict, item and missing profile address outcomes', async
 test('rejects collection date after campaign closing date', async () => {
   const date = new Date(getBusinessDate().getTime() + 86400000).toISOString().slice(0, 10)
   await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, dataColeta: date }, fakeRepository('date-after-campaign')), /ultrapassar o encerramento/)
+})
+
+test('validates schedule status identifiers and operational values', async () => {
+  await assert.rejects(() => updateScheduleStatus('invalid', donorId, { status: 'CONFIRMADO' }), ScheduleValidationError)
+  await assert.rejects(() => updateScheduleStatus(campaignId, 'invalid', { status: 'CONFIRMADO' }), ScheduleValidationError)
+  for (const status of ['PENDENTE', 'INVALIDO', '', 12, null]) {
+    await assert.rejects(() => updateScheduleStatus(campaignId, donorId, { status } as never), ScheduleValidationError)
+  }
+})
+
+test('maps missing schedules and invalid transitions to domain errors', async () => {
+  await assert.rejects(
+    () => updateScheduleStatus(campaignId, donorId, { status: 'CONFIRMADO' }, fakeStatusRepository('not-found')),
+    ScheduleNotFoundError,
+  )
+  await assert.rejects(
+    () => updateScheduleStatus(campaignId, donorId, { status: 'CONFIRMADO' }, fakeStatusRepository('invalid-transition')),
+    ScheduleTransitionConflictError,
+  )
+})
+
+test('updates operational status and trims provided observations', async () => {
+  for (const status of ['CONFIRMADO', 'EM_ROTA', 'COLETADO'] as const) {
+    let capturedStatus = ''
+    let capturedNotes: string | null | undefined
+    await updateScheduleStatus(campaignId, donorId, { status, observacoes: ' recebido ' }, fakeStatusRepository('updated', (nextStatus, notes) => {
+      capturedStatus = nextStatus
+      capturedNotes = notes
+    }))
+    assert.equal(capturedStatus, status)
+    assert.equal(capturedNotes, 'recebido')
+  }
+  await assert.rejects(
+    () => updateScheduleStatus(campaignId, donorId, { status: 'CONFIRMADO', observacoes: 42 } as never, fakeStatusRepository('updated')),
+    ScheduleValidationError,
+  )
 })
