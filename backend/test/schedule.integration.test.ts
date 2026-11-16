@@ -9,13 +9,17 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
   process.env.DATABASE_URL = testDatabaseUrl
   process.env.JWT_SECRET ??= 'schedule-integration-secret-at-least-32-bytes'
   const [{ app }, { prisma }, { createAuthToken }, { getBusinessDate }] = await Promise.all([import('../src/app.js'), import('../src/database/prisma.js'), import('../src/services/auth.service.js'), import('../src/utils/business-date.js')])
-  const adminId = randomUUID(), donorId = randomUUID(), campaignId = randomUUID(), suffix = randomUUID()
+  const adminId = randomUUID(), donorId = randomUUID(), volunteerId = randomUUID()
+  const campaignId = randomUUID(), categoryId = randomUUID(), itemId = randomUUID(), suffix = randomUUID()
   let server: ReturnType<typeof app.listen> | undefined
   try {
     await prisma.usuario.createMany({ data: [
       { id: adminId, nome: 'Admin schedule test', email: `admin-${suffix}@example.test`, senhaHash: 'unused', papel: 'ADMINISTRADOR' },
       { id: donorId, nome: 'Doador schedule test', email: `donor-${suffix}@example.test`, senhaHash: 'unused', papel: 'DOADOR' },
+      { id: volunteerId, nome: 'Voluntário schedule test', email: `volunteer-${suffix}@example.test`, senhaHash: 'unused', papel: 'VOLUNTARIO' },
     ] })
+    await prisma.categoria.create({ data: { id: categoryId, nome: `Categoria ${suffix}` } })
+    await prisma.item.create({ data: { id: itemId, categoriaId, nome: `Item ${suffix}`, unidadeMedida: 'unidade' } })
     const today = getBusinessDate()
     await prisma.campanha.create({ data: { id: campaignId, administradorId: adminId, titulo: 'Campanha de teste', descricao: 'Descrição', inicioEm: today, status: 'ATIVA' } })
     server = app.listen(0, '127.0.0.1')
@@ -23,6 +27,8 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     const address = server.address()
     assert.ok(address && typeof address !== 'string')
     const token = createAuthToken(donorId, 'DOADOR')
+    const adminToken = createAuthToken(adminId, 'ADMINISTRADOR')
+    const volunteerToken = createAuthToken(volunteerId, 'VOLUNTARIO')
     const donationCountBefore = await prisma.doacao.count({ where: { doadorId } })
     const missingCampaignResponse = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos`, {
       method: 'POST',
@@ -33,7 +39,7 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     assert.deepEqual(await prisma.doacao.count({ where: { doadorId } }), donationCountBefore)
     assert.equal(await prisma.agendamento.count({ where: { doacao: { doadorId } } }), 0)
     for (const path of ['/agendamentos', '/api/agendamentos']) {
-      const response = await fetch(`http://127.0.0.1:${address.port}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ campanhaId }) })
+      const response = await fetch(`http://127.0.0.1:${address.port}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ campanhaId, itens: [{ itemId, quantidadePrevista: '2' }] }) })
       assert.equal(response.status, 201)
       const body = await response.json() as { agendamento: { doacaoId: string; doadorId: string; status: string } }
       assert.equal(body.agendamento.doadorId, donorId)
@@ -42,12 +48,44 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
       assert.equal(donation?.doadorId, donorId)
       assert.equal(donation?.efetivadaEm, null)
       assert.equal(donation?.agendamento?.status, 'PENDENTE')
+      if (path === '/agendamentos') {
+        const forbidden = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${donation?.agendamento?.id}/status`, {
+          method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'CONFIRMADO' }),
+        })
+        assert.equal(forbidden.status, 403)
+        const confirmed = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${donation?.agendamento?.id}/status`, {
+          method: 'PATCH', headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'CONFIRMADO' }),
+        })
+        assert.equal(confirmed.status, 200)
+        const collected = await fetch(`http://127.0.0.1:${address.port}/agendamentos/${donation?.agendamento?.id}`, {
+          method: 'PATCH', headers: { Authorization: `Bearer ${volunteerToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'COLETADO' }),
+        })
+        assert.equal(collected.status, 200)
+        const finalizedDonation = await prisma.doacao.findUnique({ where: { id: body.agendamento.doacaoId }, include: { itens: true } })
+        assert.equal(finalizedDonation?.status, 'EFETIVADA')
+        assert.ok(finalizedDonation?.efetivadaEm)
+        assert.equal(String(finalizedDonation?.itens[0].quantidadeRecebida), '2')
+        assert.equal(String((await prisma.item.findUnique({ where: { id: itemId } }))?.quantidadeAtual), '2')
+        assert.equal(await prisma.movimentacaoEstoque.count({ where: { itemId, responsavelId: volunteerId } }), 1)
+        const repeated = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${donation?.agendamento?.id}/status`, {
+          method: 'PUT', headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'CONCLUIDO' }),
+        })
+        assert.equal(repeated.status, 409)
+      }
     }
   } finally {
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()))
     await prisma.agendamento.deleteMany({ where: { doacao: { doadorId } } })
+    await prisma.movimentacaoEstoque.deleteMany({ where: { itemId } })
+    await prisma.doacaoItem.deleteMany({ where: { doacao: { doadorId } } })
     await prisma.doacao.deleteMany({ where: { doadorId } })
     await prisma.campanha.deleteMany({ where: { id: campaignId } })
-    await prisma.usuario.deleteMany({ where: { id: { in: [adminId, donorId] } } })
+    await prisma.item.deleteMany({ where: { id: itemId } })
+    await prisma.categoria.deleteMany({ where: { id: categoryId } })
+    await prisma.usuario.deleteMany({ where: { id: { in: [adminId, donorId, volunteerId] } } })
   }
 })

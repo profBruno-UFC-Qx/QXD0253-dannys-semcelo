@@ -28,3 +28,29 @@ test('POST /agendamentos authenticates and permits only DOADOR', async () => {
   assert.equal(donorOutcome.status, undefined)
   assert.equal(donorOutcome.next, true)
 })
+
+test('status update aliases authenticate and authorize administrators and volunteers', async () => {
+  const layers = (scheduleRouter as unknown as { stack: Layer[] }).stack
+  const expected = [
+    { path: '/agendamentos/:id/status', method: 'patch' },
+    { path: '/agendamentos/:id/status', method: 'put' },
+    { path: '/agendamentos/:id', method: 'patch' },
+  ]
+  for (const { path, method } of expected) {
+    const route = layers.find((layer) => layer.route?.path === path && layer.route.methods[method])?.route
+    assert.ok(route)
+    assert.equal(route.stack.length, 3)
+    assert.equal(route.stack[0].handle, authenticateToken)
+    for (const role of ['DOADOR', 'ADMINISTRADOR', 'VOLUNTARIO']) {
+      const result: { status?: number; continued: boolean } = { continued: false }
+      const response = { status(value: number) { result.status = value; return this }, json() { return this } }
+      await route.stack[1].handle(
+        { user: { id: 'user-id', role } } as unknown as Request,
+        response as unknown as Response,
+        () => { result.continued = true },
+      )
+      assert.equal(result.status, role === 'DOADOR' ? 403 : undefined)
+      assert.equal(result.continued, role !== 'DOADOR')
+    }
+  }
+})

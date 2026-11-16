@@ -1,17 +1,48 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Request, Response } from 'express'
+import type { RequestHandler } from 'express'
 process.env.JWT_SECRET ??= 'test-secret-at-least-32-bytes-long!!'
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
-const { createScheduleCreateHandler } = await import('../src/controllers/schedule.controller.js')
-async function invoke(handler: ReturnType<typeof createScheduleCreateHandler>, body: unknown, user?: { id: string; role: 'DOADOR' }) {
+const { createScheduleCreateHandler, createScheduleStatusUpdateHandler } = await import('../src/controllers/schedule.controller.js')
+async function invoke(handler: RequestHandler, body: unknown, user?: { id: string; role: 'DOADOR' | 'ADMINISTRADOR' | 'VOLUNTARIO' }, id = '550e8400-e29b-41d4-a716-446655440001') {
   const result: { status?: number; body?: unknown } = {}
   const response = { status(value: number) { result.status = value; return this }, json(value: unknown) { result.body = value; return this } }
-  await handler({ body, user } as Request, response as unknown as Response, (() => {}) as never)
+  await handler({ body, user, params: { id } } as unknown as Request, response as unknown as Response, (() => {}) as never)
   return result
 }
 test('schedule controller returns 401 without authenticated user', async () => {
   assert.equal((await invoke(createScheduleCreateHandler(), {})).status, 401)
+})
+
+test('status update controller returns 401 without authenticated user and rejects invalid request data', async () => {
+  const handler = createScheduleStatusUpdateHandler()
+  assert.equal((await invoke(handler, { status: 'CONFIRMADO' })).status, 401)
+  const validUser = { id: '550e8400-e29b-41d4-a716-446655440002', role: 'ADMINISTRADOR' as const }
+  assert.equal((await invoke(handler, { status: 'CONFIRMADO' }, validUser, 'invalid')).status, 400)
+  assert.equal((await invoke(handler, { status: 'PENDENTE' }, validUser)).status, 400)
+  assert.equal((await invoke(handler, { status: 'CONFIRMADO', unknown: true }, validUser)).status, 400)
+})
+
+test('status update controller maps domain errors and returns updated DTO', async () => {
+  const { ScheduleNotFoundError, ScheduleTransitionConflictError } = await import('../src/errors/schedule.errors.js')
+  const admin = { id: '550e8400-e29b-41d4-a716-446655440002', role: 'ADMINISTRADOR' as const }
+  const notFound = await invoke(createScheduleStatusUpdateHandler(async () => { throw new ScheduleNotFoundError() }), { status: 'CONFIRMADO' }, admin)
+  const conflict = await invoke(createScheduleStatusUpdateHandler(async () => { throw new ScheduleTransitionConflictError() }), { status: 'CONFIRMADO' }, admin)
+  assert.equal(notFound.status, 404)
+  assert.equal(conflict.status, 409)
+  assert.equal((conflict.body as { codigo: string }).codigo, 'TRANSICAO_STATUS_INVALIDA')
+
+  const appointment = {
+    id: 'schedule-id', doacaoId: 'donation-id', status: 'CONFIRMADO', dataColeta: null,
+    turno: null, observacoes: null, criadoEm: new Date(), endereco: null,
+    doacao: { campanhaId: 'campaign-id', doadorId: 'donor-id', itens: [] },
+  }
+  const success = await invoke(createScheduleStatusUpdateHandler(async () => ({
+    kind: 'updated', agendamento: appointment,
+  } as never)), { status: 'CONFIRMADO' }, admin)
+  assert.equal(success.status, 200)
+  assert.equal((success.body as { agendamento: { status: string } }).agendamento.status, 'CONFIRMADO')
 })
 test('schedule controller rejects unknown fields before calling operation', async () => {
   let called = false

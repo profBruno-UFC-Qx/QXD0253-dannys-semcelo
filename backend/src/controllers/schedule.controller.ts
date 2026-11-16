@@ -1,12 +1,14 @@
 import type { RequestHandler } from 'express'
-import { createSchedule } from '../services/schedule.service.js'
+import { createSchedule, updateScheduleStatus } from '../services/schedule.service.js'
 import {
   ScheduleCampaignNotFoundError,
   ScheduleConflictError,
   ScheduleUnacceptedItemError,
   ScheduleValidationError,
+  ScheduleNotFoundError,
+  ScheduleTransitionConflictError,
 } from '../errors/schedule.errors.js'
-import type { CreateScheduleInput } from '../types/schedule.js'
+import type { CreateScheduleInput, UpdateScheduleStatusInput } from '../types/schedule.js'
 
 const ALLOWED_FIELDS = [
   'campanhaId',
@@ -18,14 +20,48 @@ const ALLOWED_FIELDS = [
   'observacoes',
 ]
 
-function toPublicSchedule(result: Awaited<ReturnType<typeof createSchedule>>) {
-  const appointment = result.agendamento
-  const address = result.endereco
+type PublicScheduleSource = {
+  agendamento: {
+    id: string
+    doacaoId: string
+    status: string
+    dataColeta: Date | null
+    turno: string | null
+    observacoes: string | null
+    criadoEm: Date
+    doacao: {
+      campanhaId: string | null
+      doadorId: string
+      itens: Array<{
+        itemId: string
+        quantidadePrevista: unknown
+        item: { nome: string; unidadeMedida: string }
+      }>
+    }
+    endereco?: {
+      logradouro: string
+      numero: string | null
+      complemento: string | null
+      bairro: string
+      cidade: string
+      uf: string
+      cep: string
+      pontoReferencia: string | null
+    } | null
+  }
+  endereco?: PublicScheduleSource['agendamento']['endereco']
+  campanhaId?: string
+  doadorId?: string
+}
+
+function toPublicSchedule(scheduleResult: PublicScheduleSource) {
+  const appointment = scheduleResult.agendamento
+  const address = scheduleResult.endereco ?? appointment.endereco
   return {
     id: appointment.id,
     doacaoId: appointment.doacaoId,
-    campanhaId: result.campanhaId,
-    doadorId: result.doadorId,
+    campanhaId: scheduleResult.campanhaId ?? appointment.doacao.campanhaId,
+    doadorId: scheduleResult.doadorId ?? appointment.doacao.doadorId,
     status: appointment.status,
     dataColeta: appointment.dataColeta?.toISOString().slice(0, 10) ?? null,
     turno: appointment.turno,
@@ -49,6 +85,55 @@ function toPublicSchedule(result: Awaited<ReturnType<typeof createSchedule>>) {
       quantidadePrevista: String(donationItem.quantidadePrevista),
     })),
     criadoEm: appointment.criadoEm,
+  }
+}
+
+export function createScheduleStatusUpdateHandler(operation = updateScheduleStatus): RequestHandler {
+  return async (request, response) => {
+    try {
+      if (!request.user) {
+        response.status(401).json({ erro: 'Autenticação obrigatória.' })
+        return
+      }
+      const body = request.body
+      if (
+        typeof body !== 'object'
+        || body === null
+        || Array.isArray(body)
+        || Object.keys(body).some((field) => !['status', 'observacoes'].includes(field))
+        || !Object.hasOwn(body, 'status')
+      ) {
+        response.status(400).json({ erro: 'Informe somente status e observações para atualizar o agendamento.' })
+        return
+      }
+      const updated = await operation(
+        typeof request.params.id === 'string' ? request.params.id : '',
+        request.user.id,
+        body as UpdateScheduleStatusInput,
+      )
+      const result = {
+        ...updated,
+        campanhaId: updated.agendamento.doacao.campanhaId,
+        doadorId: updated.agendamento.doacao.doadorId,
+      } as unknown as PublicScheduleSource
+      response.status(200).json({ agendamento: toPublicSchedule(result) })
+    } catch (error) {
+      if (error instanceof ScheduleValidationError) {
+        response.status(400).json({ erro: error.message })
+      } else if (error instanceof ScheduleNotFoundError) {
+        response.status(404).json({ erro: error.message })
+      } else if (error instanceof ScheduleTransitionConflictError) {
+        response.status(409).json({ erro: error.message, codigo: error.code })
+      } else if (['P2034', '40P01'].includes(getPrismaErrorCode(error) ?? '')) {
+        response.status(409).json({ erro: 'Conflito ao atualizar o agendamento. Tente novamente.', codigo: 'AGENDAMENTO_CONCORRENTE' })
+      } else if (error instanceof Error && error.message === 'SCHEDULE_INVENTORY_CAPACITY_EXCEEDED') {
+        response.status(409).json({ erro: 'Limite do saldo de estoque excedido.', codigo: 'LIMITE_ESTOQUE_EXCEDIDO' })
+      } else if (error instanceof Error && error.message === 'SCHEDULE_ITEM_UNAVAILABLE') {
+        response.status(409).json({ erro: 'Um item da doação não está mais ativo.', codigo: 'ITEM_INDISPONIVEL' })
+      } else {
+        response.status(500).json({ erro: 'Não foi possível atualizar o agendamento.' })
+      }
+    }
   }
 }
 
