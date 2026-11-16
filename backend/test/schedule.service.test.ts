@@ -10,6 +10,7 @@ const {
   ScheduleConflictError,
   ScheduleUnacceptedItemError,
   ScheduleValidationError,
+  listSchedules,
   updateScheduleStatus,
   ScheduleNotFoundError,
   ScheduleTransitionConflictError,
@@ -24,6 +25,7 @@ const fakeRepository = (kind: string, capture?: (input: CreateScheduleInput) => 
     return { kind } as never
   },
   updateScheduleStatus: async () => ({ kind: 'not-found' }) as never,
+  listSchedules: async () => ({ agendamentos: [], total: 0 }),
 })
 
 const fakeStatusRepository = (kind: string, capture?: (status: string, notes?: string | null) => void) => ({
@@ -31,6 +33,16 @@ const fakeStatusRepository = (kind: string, capture?: (status: string, notes?: s
   updateScheduleStatus: async (_scheduleId: string, _actorId: string, input: { status: string; observacoes?: string | null }) => {
     capture?.(input.status, input.observacoes)
     return { kind, agendamento: {} } as never
+  },
+  listSchedules: async () => ({ agendamentos: [], total: 0 }),
+})
+
+const listingRepository = (capture: (filters: Record<string, unknown>) => void) => ({
+  createSchedule: async () => ({ kind: 'missing' }) as never,
+  updateScheduleStatus: async () => ({ kind: 'not-found' }) as never,
+  listSchedules: async (filters: Record<string, unknown>) => {
+    capture(filters)
+    return { agendamentos: [], total: 43 }
   },
 })
 
@@ -117,4 +129,49 @@ test('updates operational status and trims provided observations', async () => {
     () => updateScheduleStatus(campaignId, donorId, { status: 'CONFIRMADO', observacoes: 42 } as never, fakeStatusRepository('updated')),
     ScheduleValidationError,
   )
+})
+
+test('normalizes listing filters and leaves staff listings unrestricted by donor', async () => {
+  const campaignIdUppercase = '550E8400-E29B-41D4-A716-446655440001'
+  for (const role of ['ADMINISTRADOR', 'VOLUNTARIO']) {
+    let filters: Record<string, unknown> = {}
+    const result = await listSchedules(
+      { id: donorId, role },
+      { status: 'COLETADO', campanhaId: campaignIdUppercase, busca: '  Centro  ', page: '2', limit: '10' },
+      listingRepository((captured) => { filters = captured }),
+    )
+    assert.equal(filters.donorId, undefined)
+    assert.equal(filters.campaignId, campaignId)
+    assert.equal(filters.search, 'Centro')
+    assert.equal(filters.page, 2)
+    assert.equal(filters.limit, 10)
+    assert.equal(result.totalPaginas, 5)
+  }
+})
+
+test('forces donor listing scope to authenticated actor', async () => {
+  let filters: Record<string, unknown> = {}
+  await listSchedules(
+    { id: donorId, role: 'DOADOR' },
+    {},
+    listingRepository((captured) => { filters = captured }),
+  )
+  assert.equal(filters.donorId, donorId)
+})
+
+test('rejects invalid listing filters and pagination values', async () => {
+  const actor = { id: donorId, role: 'ADMINISTRADOR' }
+  const invalidQueries = [
+    { status: 'DESCONHECIDO' },
+    { campanhaId: 'bad-uuid' },
+    { page: '0' }, { page: '-1' }, { page: ['1'] }, { page: '9007199254740991' },
+    { limit: '0' }, { limit: '-1' }, { limit: '101' }, { limit: ['20'] },
+    { busca: 'x'.repeat(101) }, { busca: ['texto'] },
+  ]
+  for (const query of invalidQueries) {
+    await assert.rejects(
+      () => listSchedules(actor, query, listingRepository(() => {})),
+      ScheduleValidationError,
+    )
+  }
 })

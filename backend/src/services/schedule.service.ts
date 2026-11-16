@@ -1,6 +1,7 @@
 import {
   createSchedule as persistSchedule,
   updateScheduleStatus as persistScheduleStatus,
+  listSchedules as persistScheduleListing,
 } from '../repositories/schedule.repository.js'
 import {
   ScheduleCampaignNotFoundError,
@@ -16,6 +17,8 @@ import type {
   ScheduleAddress,
   ScheduleItemInput,
   UpdateScheduleStatusInput,
+  ScheduleListFilters,
+  ScheduleListQuery,
 } from '../types/schedule.js'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -25,10 +28,12 @@ const ADDRESS_FIELDS = ['rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'
 export type ScheduleRepository = {
   createSchedule: typeof persistSchedule
   updateScheduleStatus: typeof persistScheduleStatus
+  listSchedules: typeof persistScheduleListing
 }
 const defaultRepository: ScheduleRepository = {
   createSchedule: persistSchedule,
   updateScheduleStatus: persistScheduleStatus,
+  listSchedules: persistScheduleListing,
 }
 
 function validateItems(items: unknown): ScheduleItemInput[] | undefined {
@@ -205,4 +210,70 @@ export async function updateScheduleStatus(
   if (result.kind === 'not-found') throw new ScheduleNotFoundError()
   if (result.kind === 'invalid-transition') throw new ScheduleTransitionConflictError()
   return result
+}
+
+function parsePositiveInteger(value: unknown, field: string, fallback: number): number {
+  if (value === undefined) return fallback
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    throw new ScheduleValidationError(`Informe ${field} como um inteiro positivo válido.`)
+  }
+  if (typeof value === 'string' && !/^[1-9]\d*$/.test(value)) {
+    throw new ScheduleValidationError(`Informe ${field} como um inteiro positivo válido.`)
+  }
+  const parsedValue = typeof value === 'number' ? value : Number(value)
+  if (!Number.isSafeInteger(parsedValue) || parsedValue <= 0) {
+    throw new ScheduleValidationError(`Informe ${field} como um inteiro positivo válido.`)
+  }
+  return parsedValue
+}
+
+export async function listSchedules(
+  actor: { id: string; role: string },
+  query: ScheduleListQuery,
+  repository: ScheduleRepository = defaultRepository,
+) {
+  if (!UUID_PATTERN.test(actor.id)) throw new ScheduleValidationError('Informe um usuário válido.')
+  const validStatuses = [
+    'PENDENTE', 'CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO',
+  ]
+  let status: ScheduleListFilters['status']
+  if (query.status !== undefined) {
+    if (typeof query.status !== 'string' || !validStatuses.includes(query.status)) {
+      throw new ScheduleValidationError('Informe um status de agendamento válido.')
+    }
+    status = query.status as ScheduleListFilters['status']
+  }
+
+  let campaignId: string | undefined
+  if (query.campanhaId !== undefined) {
+    if (typeof query.campanhaId !== 'string' || !UUID_PATTERN.test(query.campanhaId)) {
+      throw new ScheduleValidationError('Informe um identificador de campanha válido.')
+    }
+    campaignId = query.campanhaId.toLowerCase()
+  }
+
+  let search: string | undefined
+  if (query.busca !== undefined) {
+    if (typeof query.busca !== 'string' || query.busca.trim().length > 100) {
+      throw new ScheduleValidationError('A busca deve conter até 100 caracteres.')
+    }
+    search = query.busca.trim() || undefined
+  }
+
+  const page = parsePositiveInteger(query.page, 'page', 1)
+  const limit = parsePositiveInteger(query.limit, 'limit', 20)
+  if (limit > 100 || !Number.isSafeInteger((page - 1) * limit)) {
+    throw new ScheduleValidationError('Informe uma paginação válida (limit máximo: 100).')
+  }
+
+  const filters: ScheduleListFilters = {
+    donorId: actor.role === 'DOADOR' ? actor.id : undefined,
+    status,
+    campaignId,
+    search,
+    page,
+    limit,
+  }
+  const result = await repository.listSchedules(filters)
+  return { ...result, page, limit, totalPaginas: Math.ceil(result.total / limit) }
 }

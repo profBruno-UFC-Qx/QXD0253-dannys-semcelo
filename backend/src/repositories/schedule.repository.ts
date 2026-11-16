@@ -4,6 +4,7 @@ import { getBusinessDate } from '../utils/business-date.js'
 import { randomUUID } from 'node:crypto'
 import { Prisma } from '../generated/prisma-client/client.ts'
 import type { UpdateScheduleStatusInput } from '../types/schedule.js'
+import type { ScheduleListFilters } from '../types/schedule.js'
 
 const allowedNextStatuses: Record<string, string[]> = {
   PENDENTE: ['CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'],
@@ -209,5 +210,82 @@ export async function updateScheduleStatus(
       },
     })
     return { kind: 'updated' as const, agendamento: appointment }
+  })
+}
+
+export async function listSchedules(filters: ScheduleListFilters) {
+  const where: Prisma.AgendamentoWhereInput = {
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.donorId || filters.campaignId
+      ? {
+          doacao: {
+            is: {
+              ...(filters.donorId ? { doadorId: filters.donorId } : {}),
+              ...(filters.campaignId ? { campanhaId: filters.campaignId } : {}),
+            },
+          },
+        }
+      : {}),
+    ...(filters.search
+      ? {
+          OR: [
+            {
+              doacao: {
+                is: {
+                  doador: {
+                    is: { nome: { contains: filters.search, mode: 'insensitive' } },
+                  },
+                },
+              },
+            },
+            {
+              doacao: {
+                is: {
+                  doador: {
+                    is: { telefone: { contains: filters.search, mode: 'insensitive' } },
+                  },
+                },
+              },
+            },
+            { endereco: { is: { logradouro: { contains: filters.search, mode: 'insensitive' } } } },
+            { endereco: { is: { bairro: { contains: filters.search, mode: 'insensitive' } } } },
+            {
+              doacao: {
+                is: {
+                  campanha: {
+                    is: { titulo: { contains: filters.search, mode: 'insensitive' } },
+                  },
+                },
+              },
+            },
+          ],
+        }
+      : {}),
+  }
+
+  return prisma.$transaction(async (transaction) => {
+    const [schedules, total] = await Promise.all([
+      transaction.agendamento.findMany({
+        where,
+        orderBy: [{ criadoEm: 'desc' }, { id: 'desc' }],
+        skip: (filters.page - 1) * filters.limit,
+        take: filters.limit,
+        include: {
+          endereco: true,
+          doacao: {
+            include: {
+              doador: { select: { id: true, nome: true, email: true, telefone: true } },
+              campanha: { select: { id: true, titulo: true } },
+              itens: {
+                include: { item: true },
+                orderBy: { itemId: 'asc' },
+              },
+            },
+          },
+        },
+      }),
+      transaction.agendamento.count({ where }),
+    ])
+    return { agendamentos: schedules, total }
   })
 }

@@ -7,6 +7,23 @@ export type UpdateScheduleStatusInput = {
   observacoes?: string | null
 }
 
+export type ScheduleListQuery = {
+  status?: unknown
+  campanhaId?: unknown
+  busca?: unknown
+  page?: unknown
+  limit?: unknown
+}
+
+export type ScheduleListFilters = {
+  donorId?: string
+  status?: ScheduleStatus
+  campaignId?: string
+  search?: string
+  page: number
+  limit: number
+}
+
 export type ScheduleAddress = {
   rua: string
   numero?: string | null
