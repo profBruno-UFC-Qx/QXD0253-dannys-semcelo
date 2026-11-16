@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useCampaignMural } from './campaign-mural'
 import { useAuthStore } from '../stores/auth'
 import { campaignDaysUntil, isCampaignUrgent } from '../utils/campaign-deadline'
+import { renderCampaignDescription } from '../utils/campaign-description'
 
 const route = useRoute()
 const router = useRouter()
@@ -140,7 +141,7 @@ onMounted(() => {
             </div>
             <q-card-section class="campaign-card-body">
               <h3>{{ campaign.title }}</h3>
-              <p class="campaign-description">{{ campaign.description }}</p>
+              <p class="campaign-description" v-html="renderCampaignDescription(campaign.description)" />
               <div class="campaign-card-meta">
                 <div v-if="mural.progressById.value[campaign.id] !== undefined && mural.progressById.value[campaign.id] !== null" class="campaign-progress-track" role="progressbar" :aria-label="`Progresso médio das metas de ${campaign.title}`" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="mural.progressById.value[campaign.id] ?? 0">
                   <div :style="{ width: `${mural.progressById.value[campaign.id]}%` }" />

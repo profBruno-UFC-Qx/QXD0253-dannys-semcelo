@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { formatCampaignDate } from '../utils/campaign-format'
 import { campaignDaysUntil, isCampaignUrgent } from '../utils/campaign-deadline'
+import { renderCampaignDescription } from '../utils/campaign-description'
 import {
   averageCampaignProgress,
   clampProgress,
@@ -127,7 +128,7 @@ onMounted(() => window.scrollTo({ top: 0 }))
 
           <section class="detail-panel campaign-surface" aria-labelledby="campaign-about-title">
             <h2 id="campaign-about-title">Sobre a Campanha</h2>
-            <p class="campaign-description">{{ detail.campaign.value.description }}</p>
+            <p class="campaign-description" v-html="renderCampaignDescription(detail.campaign.value.description)" />
           </section>
 
           <section id="campaign-items-title" class="detail-panel campaign-surface" aria-labelledby="items-heading">
