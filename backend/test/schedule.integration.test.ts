@@ -9,13 +9,14 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
   process.env.DATABASE_URL = testDatabaseUrl
   process.env.JWT_SECRET ??= 'schedule-integration-secret-at-least-32-bytes'
   const [{ app }, { prisma }, { createAuthToken }, { getBusinessDate }] = await Promise.all([import('../src/app.js'), import('../src/database/prisma.js'), import('../src/services/auth.service.js'), import('../src/utils/business-date.js')])
-  const adminId = randomUUID(), donorId = randomUUID(), volunteerId = randomUUID()
+  const adminId = randomUUID(), donorId = randomUUID(), secondDonorId = randomUUID(), volunteerId = randomUUID()
   const campaignId = randomUUID(), categoryId = randomUUID(), itemId = randomUUID(), suffix = randomUUID()
   let server: ReturnType<typeof app.listen> | undefined
   try {
     await prisma.usuario.createMany({ data: [
       { id: adminId, nome: 'Admin schedule test', email: `admin-${suffix}@example.test`, senhaHash: 'unused', papel: 'ADMINISTRADOR' },
       { id: donorId, nome: 'Doador schedule test', email: `donor-${suffix}@example.test`, senhaHash: 'unused', papel: 'DOADOR' },
+      { id: secondDonorId, nome: 'Segundo doador schedule test', email: `donor-2-${suffix}@example.test`, senhaHash: 'unused', papel: 'DOADOR' },
       { id: volunteerId, nome: 'Voluntário schedule test', email: `volunteer-${suffix}@example.test`, senhaHash: 'unused', papel: 'VOLUNTARIO' },
     ] })
     await prisma.categoria.create({ data: { id: categoryId, nome: `Categoria ${suffix}` } })
@@ -29,6 +30,7 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     const token = createAuthToken(donorId, 'DOADOR')
     const adminToken = createAuthToken(adminId, 'ADMINISTRADOR')
     const volunteerToken = createAuthToken(volunteerId, 'VOLUNTARIO')
+    const secondDonorToken = createAuthToken(secondDonorId, 'DOADOR')
     const donationCountBefore = await prisma.doacao.count({ where: { doadorId } })
     const missingCampaignResponse = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos`, {
       method: 'POST',
@@ -77,15 +79,51 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
         assert.equal(repeated.status, 409)
       }
     }
+    const secondDonorSchedule = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${secondDonorToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ campanhaId }),
+    })
+    assert.equal(secondDonorSchedule.status, 201)
+
+    for (const [roleToken, path] of [
+      [adminToken, '/agendamentos'],
+      [adminToken, '/api/agendamentos'],
+      [volunteerToken, '/api/agendamentos'],
+    ]) {
+      const response = await fetch(`http://127.0.0.1:${address.port}${path}`, {
+        headers: { Authorization: `Bearer ${roleToken}` },
+      })
+      assert.equal(response.status, 200)
+      const body = await response.json() as { total: number; agendamentos: Array<{ doadorId: string }> }
+      assert.equal(body.total, 3)
+      assert.ok(body.agendamentos.some((appointment) => appointment.doadorId === secondDonorId))
+    }
+
+    const donorListResponse = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const donorList = await donorListResponse.json() as { total: number; agendamentos: Array<{ doadorId: string }> }
+    assert.equal(donorList.total, 2)
+    assert.ok(donorList.agendamentos.every((appointment) => appointment.doadorId === donorId))
+
+    for (const [filter, expectedTotal] of [['status=COLETADO', 1], ['status=PENDENTE', 2], [`campanhaId=${campaignId}`, 3]]) {
+      const filteredResponse = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos?${filter}`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      })
+      assert.equal(filteredResponse.status, 200)
+      assert.equal((await filteredResponse.json() as { total: number }).total, expectedTotal)
+    }
   } finally {
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()))
-    await prisma.agendamento.deleteMany({ where: { doacao: { doadorId } } })
+    const donorIds = [donorId, secondDonorId]
+    await prisma.agendamento.deleteMany({ where: { doacao: { doadorId: { in: donorIds } } } })
     await prisma.movimentacaoEstoque.deleteMany({ where: { itemId } })
-    await prisma.doacaoItem.deleteMany({ where: { doacao: { doadorId } } })
-    await prisma.doacao.deleteMany({ where: { doadorId } })
+    await prisma.doacaoItem.deleteMany({ where: { doacao: { doadorId: { in: donorIds } } } })
+    await prisma.doacao.deleteMany({ where: { doadorId: { in: donorIds } } })
     await prisma.campanha.deleteMany({ where: { id: campaignId } })
     await prisma.item.deleteMany({ where: { id: itemId } })
     await prisma.categoria.deleteMany({ where: { id: categoryId } })
-    await prisma.usuario.deleteMany({ where: { id: { in: [adminId, donorId, volunteerId] } } })
+    await prisma.usuario.deleteMany({ where: { id: { in: [adminId, donorId, secondDonorId, volunteerId] } } })
   }
 })

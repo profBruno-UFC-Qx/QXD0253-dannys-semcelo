@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express'
-import { createSchedule, updateScheduleStatus } from '../services/schedule.service.js'
+import { createSchedule, listSchedules, updateScheduleStatus } from '../services/schedule.service.js'
 import {
   ScheduleCampaignNotFoundError,
   ScheduleConflictError,
@@ -8,7 +8,7 @@ import {
   ScheduleNotFoundError,
   ScheduleTransitionConflictError,
 } from '../errors/schedule.errors.js'
-import type { CreateScheduleInput, UpdateScheduleStatusInput } from '../types/schedule.js'
+import type { CreateScheduleInput, ScheduleListQuery, UpdateScheduleStatusInput } from '../types/schedule.js'
 
 const ALLOWED_FIELDS = [
   'campanhaId',
@@ -19,6 +19,7 @@ const ALLOWED_FIELDS = [
   'itens',
   'observacoes',
 ]
+const ALLOWED_LIST_QUERY_FIELDS = ['status', 'campanhaId', 'busca', 'page', 'limit']
 
 type PublicScheduleSource = {
   agendamento: {
@@ -32,9 +33,12 @@ type PublicScheduleSource = {
     doacao: {
       campanhaId: string | null
       doadorId: string
+      doador?: { id: string; nome: string; email: string; telefone: string | null }
+      campanha?: { id: string; titulo: string } | null
       itens: Array<{
         itemId: string
         quantidadePrevista: unknown
+        quantidadeRecebida?: unknown
         item: { nome: string; unidadeMedida: string }
       }>
     }
@@ -62,6 +66,8 @@ function toPublicSchedule(scheduleResult: PublicScheduleSource) {
     doacaoId: appointment.doacaoId,
     campanhaId: scheduleResult.campanhaId ?? appointment.doacao.campanhaId,
     doadorId: scheduleResult.doadorId ?? appointment.doacao.doadorId,
+    ...(appointment.doacao.doador ? { doador: appointment.doacao.doador } : {}),
+    campanha: appointment.doacao.campanha ?? null,
     status: appointment.status,
     dataColeta: appointment.dataColeta?.toISOString().slice(0, 10) ?? null,
     turno: appointment.turno,
@@ -83,8 +89,43 @@ function toPublicSchedule(scheduleResult: PublicScheduleSource) {
       nome: donationItem.item.nome,
       unidadeMedida: donationItem.item.unidadeMedida,
       quantidadePrevista: String(donationItem.quantidadePrevista),
+      quantidadeRecebida: String(donationItem.quantidadeRecebida ?? 0),
     })),
     criadoEm: appointment.criadoEm,
+  }
+}
+
+export function createScheduleListHandler(operation = listSchedules): RequestHandler {
+  return async (request, response) => {
+    try {
+      if (!request.user) {
+        response.status(401).json({ erro: 'Autenticação obrigatória.' })
+        return
+      }
+      const query = request.query
+      if (Object.keys(query).some((field) => !ALLOWED_LIST_QUERY_FIELDS.includes(field))) {
+        response.status(400).json({ erro: 'Informe somente status, campanhaId, busca, page e limit.' })
+        return
+      }
+      const result = await operation(request.user, query as ScheduleListQuery)
+      response.status(200).json({
+        agendamentos: result.agendamentos.map((schedule) => toPublicSchedule({
+          agendamento: schedule,
+        } as unknown as PublicScheduleSource)),
+        pagina: result.page,
+        limite: result.limit,
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPaginas: result.totalPaginas,
+      })
+    } catch (error) {
+      if (error instanceof ScheduleValidationError) {
+        response.status(400).json({ erro: error.message })
+      } else {
+        response.status(500).json({ erro: 'Não foi possível listar os agendamentos.' })
+      }
+    }
   }
 }
 

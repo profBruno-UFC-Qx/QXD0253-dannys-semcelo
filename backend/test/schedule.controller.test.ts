@@ -4,11 +4,11 @@ import type { Request, Response } from 'express'
 import type { RequestHandler } from 'express'
 process.env.JWT_SECRET ??= 'test-secret-at-least-32-bytes-long!!'
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
-const { createScheduleCreateHandler, createScheduleStatusUpdateHandler } = await import('../src/controllers/schedule.controller.js')
-async function invoke(handler: RequestHandler, body: unknown, user?: { id: string; role: 'DOADOR' | 'ADMINISTRADOR' | 'VOLUNTARIO' }, id = '550e8400-e29b-41d4-a716-446655440001') {
+const { createScheduleCreateHandler, createScheduleStatusUpdateHandler, createScheduleListHandler } = await import('../src/controllers/schedule.controller.js')
+async function invoke(handler: RequestHandler, body: unknown, user?: { id: string; role: 'DOADOR' | 'ADMINISTRADOR' | 'VOLUNTARIO' }, id = '550e8400-e29b-41d4-a716-446655440001', query = {}) {
   const result: { status?: number; body?: unknown } = {}
   const response = { status(value: number) { result.status = value; return this }, json(value: unknown) { result.body = value; return this } }
-  await handler({ body, user, params: { id } } as unknown as Request, response as unknown as Response, (() => {}) as never)
+  await handler({ body, user, params: { id }, query } as unknown as Request, response as unknown as Response, (() => {}) as never)
   return result
 }
 test('schedule controller returns 401 without authenticated user', async () => {
@@ -84,4 +84,36 @@ test('schedule controller maps unavailable campaign and unaccepted item errors',
   assert.equal(conflict.status, 409)
   assert.equal((conflict.body as { codigo: string }).codigo, 'CAMPANHA_INDISPONIVEL')
   assert.equal(rejectedItem.status, 400)
+})
+
+test('schedule list controller validates query and returns DTOs with pagination metadata', async () => {
+  const handler = createScheduleListHandler(async () => { throw new Error('must not run') })
+  assert.equal((await invoke(handler, {}, undefined)).status, 401)
+  const staff = { id: '550e8400-e29b-41d4-a716-446655440002', role: 'ADMINISTRADOR' as const }
+  assert.equal((await invoke(handler, {}, staff, undefined, { extra: 'x' })).status, 400)
+
+  const schedule = {
+    id: 'schedule-id', doacaoId: 'donation-id', status: 'PENDENTE', dataColeta: null,
+    turno: null, observacoes: null, criadoEm: new Date(),
+    endereco: { logradouro: 'Rua Central', numero: null, complemento: null, bairro: 'Centro', cidade: 'Quixadá', uf: 'CE', cep: '63900000', pontoReferencia: null },
+    doacao: {
+      campanhaId: 'campaign-id', doadorId: 'donor-id',
+      doador: { id: 'donor-id', nome: 'Doador', email: 'doador@example.test', telefone: null },
+      campanha: { id: 'campaign-id', titulo: 'Campanha' },
+      itens: [{ itemId: 'item-id', quantidadePrevista: '2', quantidadeRecebida: '1', item: { nome: 'Arroz', unidadeMedida: 'kg' } }],
+    },
+  }
+  const listHandler = createScheduleListHandler(async () => ({
+    agendamentos: [schedule], total: 21, page: 1, limit: 20, totalPaginas: 2,
+  } as never))
+  const result = await invoke(listHandler, {}, staff, undefined, {})
+  assert.equal(result.status, 200)
+  const body = result.body as { agendamentos: Array<{ doador: { nome: string }; campanha: { titulo: string }; itens: Array<{ quantidadeRecebida: string }> }>; pagina: number; limite: number; total: number; totalPaginas: number }
+  assert.equal(body.agendamentos[0].doador.nome, 'Doador')
+  assert.equal(body.agendamentos[0].campanha.titulo, 'Campanha')
+  assert.equal(body.agendamentos[0].itens[0].quantidadeRecebida, '1')
+  assert.equal(body.pagina, 1)
+  assert.equal(body.limite, 20)
+  assert.equal(body.total, 21)
+  assert.equal(body.totalPaginas, 2)
 })

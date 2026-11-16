@@ -6,7 +6,7 @@ process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
 const [{ scheduleRouter }, { authenticateToken }] = await Promise.all([import('../src/routes/schedule.routes.js'), import('../src/middleware/authentication.middleware.js')])
 type Layer = { route?: { path: string; methods: Record<string, boolean>; stack: Array<{ handle: (request: Request, response: Response, next: () => void) => unknown }> } }
 test('POST /agendamentos authenticates and permits only DOADOR', async () => {
-  const route = (scheduleRouter as unknown as { stack: Layer[] }).stack.find((l) => l.route?.path === '/agendamentos')?.route
+  const route = (scheduleRouter as unknown as { stack: Layer[] }).stack.find((layer) => layer.route?.path === '/agendamentos' && layer.route.methods.post)?.route
   assert.ok(route)
   assert.equal(route.methods.post, true)
   assert.equal(route.stack.length, 3)
@@ -51,6 +51,31 @@ test('status update aliases authenticate and authorize administrators and volunt
       )
       assert.equal(result.status, role === 'DOADOR' ? 403 : undefined)
       assert.equal(result.continued, role !== 'DOADOR')
+    }
+  }
+})
+
+test('GET listing routes authenticate and apply the required role policies', async () => {
+  const layers = (scheduleRouter as unknown as { stack: Layer[] }).stack
+  const routes = [
+    { path: '/agendamentos', allowed: ['DOADOR', 'ADMINISTRADOR', 'VOLUNTARIO'] },
+    { path: '/admin/agendamentos', allowed: ['ADMINISTRADOR', 'VOLUNTARIO'] },
+  ]
+  for (const { path, allowed } of routes) {
+    const route = layers.find((layer) => layer.route?.path === path && layer.route.methods.get)?.route
+    assert.ok(route)
+    assert.equal(route.stack.length, 3)
+    assert.equal(route.stack[0].handle, authenticateToken)
+    for (const role of ['DOADOR', 'ADMINISTRADOR', 'VOLUNTARIO']) {
+      const outcome: { status?: number; continued: boolean } = { continued: false }
+      const response = { status(value: number) { outcome.status = value; return this }, json() { return this } }
+      await route.stack[1].handle(
+        { user: { id: 'user-id', role } } as unknown as Request,
+        response as unknown as Response,
+        () => { outcome.continued = true },
+      )
+      assert.equal(outcome.continued, allowed.includes(role))
+      assert.equal(outcome.status, allowed.includes(role) ? undefined : 403)
     }
   }
 })
