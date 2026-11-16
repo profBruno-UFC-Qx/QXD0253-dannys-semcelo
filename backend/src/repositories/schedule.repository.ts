@@ -15,8 +15,25 @@ const allowedNextStatuses: Record<string, string[]> = {
   RECUSADO: [],
 }
 
+async function lockAcceptedItems(
+  transaction: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  itemIds: string[],
+): Promise<boolean> {
+  if (itemIds.length === 0) return true
+  const items = await transaction.$queryRaw<Array<{ id: string; ativo: boolean; aceito: boolean }>>(Prisma.sql`
+    SELECT id, ativo, aceito FROM item
+    WHERE id IN (${Prisma.join(itemIds.map((id) => Prisma.sql`${id}::uuid`))})
+    ORDER BY id ASC FOR SHARE
+  `)
+  return items.length === itemIds.length && items.every((item) => item.ativo && item.aceito)
+}
+
 export async function createSchedule(donorId: string, input: CreateScheduleInput) {
   return prisma.$transaction(async (transaction) => {
+    const lockedCampaign = await transaction.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT id FROM campanha WHERE id = ${input.campanhaId}::uuid FOR SHARE
+    `)
+    if (!lockedCampaign.length) return { kind: 'missing' as const }
     const campaign = await transaction.campanha.findUnique({ where: { id: input.campanhaId } })
     if (!campaign) return { kind: 'missing' as const }
 
@@ -59,12 +76,7 @@ export async function createSchedule(donorId: string, input: CreateScheduleInput
     }
 
     const itemIds = input.itens?.map((item) => item.itemId) ?? []
-    const acceptedItems = itemIds.length
-      ? await transaction.item.findMany({
-          where: { id: { in: itemIds }, ativo: true, aceito: true },
-        })
-      : []
-    if (acceptedItems.length !== itemIds.length) return { kind: 'bad-items' as const }
+    if (!await lockAcceptedItems(transaction, itemIds)) return { kind: 'bad-items' as const }
 
     const addressSnapshot = address
       ? await transaction.endereco.create({
@@ -163,11 +175,11 @@ export async function updateScheduleStatus(
         data: { status: 'EFETIVADA', efetivadaEm: occurredAt },
       })
       for (const donationItem of donation.itens) {
-        const inventoryRows = await transaction.$queryRaw<Array<{ quantidade_atual: Prisma.Decimal; ativo: boolean }>>(Prisma.sql`
-          SELECT quantidade_atual, ativo FROM item WHERE id = ${donationItem.itemId}::uuid FOR UPDATE
+        const inventoryRows = await transaction.$queryRaw<Array<{ quantidade_atual: Prisma.Decimal }>>(Prisma.sql`
+          SELECT quantidade_atual FROM item WHERE id = ${donationItem.itemId}::uuid FOR UPDATE
         `)
         const inventory = inventoryRows[0]
-        if (!inventory?.ativo) throw new Error('SCHEDULE_ITEM_UNAVAILABLE')
+        if (!inventory) throw new Error('SCHEDULE_ITEM_UNAVAILABLE')
         const expectedQuantity = new Prisma.Decimal(donationItem.quantidadePrevista)
         if (inventory.quantidade_atual.plus(expectedQuantity).greaterThan('999999999.999')) {
           throw new Error('SCHEDULE_INVENTORY_CAPACITY_EXCEEDED')
@@ -351,11 +363,7 @@ export async function updateDonorSchedule(
 
     if (input.itens !== undefined) {
       const itemIds = input.itens.map((item) => item.itemId)
-      const acceptedItems = await transaction.item.findMany({
-        where: { id: { in: itemIds }, ativo: true, aceito: true },
-        select: { id: true },
-      })
-      if (acceptedItems.length !== itemIds.length) return { kind: 'bad-items' as const }
+      if (!await lockAcceptedItems(transaction, itemIds)) return { kind: 'bad-items' as const }
     }
 
     let addressId: string | undefined
