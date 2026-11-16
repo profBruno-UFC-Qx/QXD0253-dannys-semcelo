@@ -46,18 +46,14 @@ async function seedCampaigns(): Promise<void> {
           select: { id: true },
         })
         const item = existingItem
-          ? await transaction.item.update({
-            where: { id: existingItem.id },
-            data: { unidadeMedida: seedItem.unit, ativo: true, aceito: true },
-            select: { id: true },
-          })
+          ? existingItem
           : await transaction.item.create({
             data: { categoriaId: category.id, nome: seedItem.name, unidadeMedida: seedItem.unit },
             select: { id: true },
           })
         itemIds.set(seedItem.name, item.id)
         const sample = sampleStock.get(seedItem.name)
-        if (sample) await transaction.$executeRaw(Prisma.sql`UPDATE item SET quantidade_minima = COALESCE(quantidade_minima, ${new Prisma.Decimal(sample.minimum)}) WHERE id = ${item.id}::uuid`)
+        if (sample && !existingItem) await transaction.$executeRaw(Prisma.sql`UPDATE item SET quantidade_minima = ${new Prisma.Decimal(sample.minimum)} WHERE id = ${item.id}::uuid`)
       }
     }
     const itemIdFor = (name: string): string => {
@@ -90,24 +86,7 @@ async function seedCampaigns(): Promise<void> {
         select: { id: true },
       })
 
-      if (existing) {
-        await transaction.campanha.update({
-          where: { id: existing.id },
-          data: {
-            descricao: seedCampaign.description,
-            inicioEm: startsAt,
-            encerraEm: endsAt,
-            status: 'ATIVA',
-            metas: {
-              deleteMany: {},
-              create: seedCampaign.goals.map((goal) => ({
-                itemId: itemIdFor(goal.item),
-                quantidadeMeta: goal.quantity,
-              })),
-            },
-          },
-        })
-      } else {
+      if (!existing) {
         await transaction.campanha.create({
           data: {
             administradorId: administrator.id,
