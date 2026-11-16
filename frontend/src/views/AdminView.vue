@@ -6,7 +6,6 @@ import {
   CampaignApiError,
   createAdminCategory,
   createAdminItem,
-  createLinkedCampaignItem,
   createCampaign,
   deleteCampaign,
   getPublicCampaignDetail,
@@ -223,38 +222,20 @@ async function saveItem() {
   itemSaving.value = true
   itemError.value = ''
   try {
-    if (formOpen.value && editId.value && itemForm.targetQuantity.trim() && itemForm.minimumQuantity.trim()) {
-      itemError.value = 'A meta vinculada não altera o mínimo de estoque. Limpe o mínimo ou cadastre sem meta.'
-      return
-    }
     const targetQuantity = normalizeGoalQuantity(itemForm.targetQuantity)
     if (targetQuantity && (!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/.test(targetQuantity) || Number(targetQuantity) <= 0)) {
       itemError.value = 'Informe uma meta positiva com até três casas decimais.'
       return
     }
-    let item: AdminCampaignItem
-    let linkedTargetQuantity = ''
-    if (formOpen.value && editId.value && targetQuantity) {
-      const linked = await createLinkedCampaignItem(auth.token, editVersion.value, {
-        campaignId: editId.value, categoryId: itemForm.categoryId, name: itemForm.name.trim(), unit: itemForm.unit.trim(), targetQuantity,
-      })
-      editVersion.value = linked.campaignVersion
-      linkedTargetQuantity = linked.item.targetQuantity
-      item = { id: linked.item.id, name: linked.item.name, unit: linked.item.unit, categoryId: linked.item.categoryId, categoryName: categories.value.find((category) => category.id === linked.item.categoryId)?.name ?? '' }
-      campaigns.value = campaigns.value.map((campaign) => campaign.id === editId.value
-        ? { ...campaign, version: linked.campaignVersion, goals: [...campaign.goals, { itemId: item.id, itemName: item.name, unit: item.unit, targetQuantity: linked.item.targetQuantity }] }
-        : campaign)
-    } else {
-      item = await createAdminItem(auth.token, {
+    const item: AdminCampaignItem = await createAdminItem(auth.token, {
       name: itemForm.name.trim(),
       unit: itemForm.unit.trim(),
       categoryId: itemForm.categoryId,
       minimumQuantity: normalizeGoalQuantity(itemForm.minimumQuantity),
-      })
-    }
+    })
     items.value = [...items.value, item].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
     if (formOpen.value) {
-      const selectedTarget = linkedTargetQuantity || targetQuantity || form.goals.find((goal) => !goal.itemId)?.targetQuantity || ''
+      const selectedTarget = targetQuantity || form.goals.find((goal) => !goal.itemId)?.targetQuantity || ''
       form.goals = addCampaignGoalOnce(form.goals, item, selectedTarget)
     }
     Object.assign(itemForm, { name: '', unit: '', categoryId: item.categoryId, minimumQuantity: '', targetQuantity: '' })
