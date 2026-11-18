@@ -1,0 +1,23 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createSchedule } from '../src/services/schedule-api'
+import { ScheduleApiError } from '../src/types/schedule'
+const valid = { agendamento: { id: 'a', doacaoId: 'd', campanhaId: 'c', doadorId: 'u', status: 'PENDENTE', dataColeta: '2026-11-20', turno: 'MANHA', observacoes: null, endereco: { rua: 'Rua', numero: null, complemento: null, bairro: 'Centro', cidade: 'Quixadá', uf: 'CE', cep: '63900000', pontoReferencia: null }, itens: [], criadoEm: '2026-11-18T12:00:00Z' } }
+afterEach(() => vi.unstubAllGlobals())
+describe('schedule API', () => {
+  it('posts with bearer token and parses the created schedule', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(valid), { status: 201 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await createSchedule('token', { campanhaId: 'c', dataColeta: '2026-11-20', turno: 'MANHA', usarEnderecoPerfil: true, itens: [], observacoes: null })
+    expect(fetchMock).toHaveBeenCalledWith('/api/agendamentos', expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json' } }))
+    expect(result.campaignId).toBe('c')
+    expect(result.address.street).toBe('Rua')
+  })
+  it.each([400, 404, 409])('surfaces API errors for status %s', async (status) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ erro: 'Falhou', codigo: 'X' }), { status })))
+    await expect(createSchedule('token', {} as never)).rejects.toMatchObject<Partial<ScheduleApiError>>({ status, code: 'X', message: 'Falhou' })
+  })
+  it('rejects malformed successful response', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 201 })))
+    await expect(createSchedule('token', {} as never)).rejects.toThrow('Resposta inválida da API de agendamentos.')
+  })
+})
