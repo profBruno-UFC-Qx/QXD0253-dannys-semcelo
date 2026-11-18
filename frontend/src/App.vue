@@ -10,7 +10,7 @@ const route = useRoute()
 const router = useRouter()
 const isAuthenticationPage = computed(() => ['/login', '/esqueci-senha', '/redefinir-senha'].includes(route.path))
 const isAdminPage = computed(() => route.path.startsWith('/admin') || route.path === '/estoque')
-const isDetailPage = computed(() => route.name === 'campaign-detail')
+const isDetailPage = computed(() => route.name === 'campaign-detail' || route.name === 'campaign-schedule')
 
 onMounted(() => {
   void auth.restoreSession().catch(() => undefined)

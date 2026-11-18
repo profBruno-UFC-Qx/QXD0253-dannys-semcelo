@@ -19,6 +19,12 @@ const router = createRouter({
       name: 'campaign-detail',
       component: () => import('../views/CampaignDetailView.vue'),
     },
+    {
+      path: '/campanhas/:id/agendar',
+      name: 'campaign-schedule',
+      component: () => import('../views/ScheduleCollectionView.vue'),
+      meta: { requiresAuth: true, roles: ['DOADOR'] },
+    },
     { path: '/sobre', component: () => import('../views/AboutView.vue') },
     { path: '/login', name: 'login', component: () => import('../views/LoginView.vue') },
     { path: '/esqueci-senha', name: 'forgot-password', component: () => import('../views/ForgotPasswordView.vue') },

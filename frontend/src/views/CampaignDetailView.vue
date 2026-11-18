@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 import { formatCampaignDate } from '../utils/campaign-format'
 import { campaignDaysUntil, isCampaignUrgent } from '../utils/campaign-deadline'
 import { renderCampaignDescription } from '../utils/campaign-description'
@@ -14,6 +15,8 @@ import {
 } from './campaign-detail'
 
 const route = useRoute()
+const auth = useAuthStore()
+const canSchedule = computed(() => !['ADMINISTRADOR', 'VOLUNTARIO'].includes(auth.user?.role ?? ''))
 const campaignId = computed(() => String(route.params.id ?? ''))
 const detail = useCampaignDetail(campaignId)
 const returnLocation = computed(() => getMuralReturnLocation(route.query))
@@ -167,6 +170,7 @@ onMounted(() => window.scrollTo({ top: 0 }))
           <section class="detail-panel campaign-surface sidebar-action">
             <h2>Faça a Diferença Hoje</h2>
             <p>Conheça os itens necessários e acompanhe o que ainda falta arrecadar.</p>
+            <q-btn v-if="canSchedule && detail.campaign.value" unelevated color="primary" class="full-width q-mb-md" label="Quero Doar / Agendar Coleta" :to="{ name: 'campaign-schedule', params: { id: detail.campaign.value.id } }" />
             <a href="#campaign-items-title" class="donate-link"><q-icon name="volunteer_activism" aria-hidden="true" /> Ver itens necessários</a>
           </section>
           <section class="detail-panel campaign-surface organization-panel">
@@ -177,7 +181,7 @@ onMounted(() => window.scrollTo({ top: 0 }))
         </aside>
       </div>
       <div v-if="shareMessage" class="share-feedback" role="status" aria-live="polite">{{ shareMessage }}</div>
-      <div class="mobile-action"><a href="#campaign-items-title" class="donate-link"><q-icon name="volunteer_activism" aria-hidden="true" /> Ver itens necessários</a></div>
+      <div class="mobile-action"><q-btn v-if="canSchedule && detail.campaign.value" unelevated color="primary" class="full-width q-mb-sm" label="Quero Doar / Agendar Coleta" :to="{ name: 'campaign-schedule', params: { id: detail.campaign.value.id } }" /><a href="#campaign-items-title" class="donate-link"><q-icon name="volunteer_activism" aria-hidden="true" /> Ver itens necessários</a></div>
     </article>
   </q-page>
 </template>
