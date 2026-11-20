@@ -48,3 +48,19 @@ describe('schedule API', () => {
   expect(fetchMock.mock.calls[1][0]).toBe('/api/agendamentos/a%2Fb')
   })
 })
+
+it('sends staff filters and patches schedule status', async () => {
+  const { listSchedules, updateScheduleStatus } = await import('../src/services/schedule-api')
+  const record = { ...valid.agendamento, doador: { id: 'u', nome: 'Doador', email: 'd@example.test', telefone: null } }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ agendamentos: [record], pagina: 1, limite: 20, total: 1, totalPaginas: 1 }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ agendamento: { ...record, status: 'CONFIRMADO' } }), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+  const result = await listSchedules('token', { status: 'PENDENTE', campaignId: 'c', search: '  Nome  ' })
+  expect(result.schedules[0].donor?.name).toBe('Doador')
+  expect(fetchMock.mock.calls[0][0]).toContain('campanhaId=c')
+  expect(fetchMock.mock.calls[0][0]).toContain('busca=Nome')
+  expect((await updateScheduleStatus('token', 'a/b', { status: 'CONFIRMADO', observacoes: 'ok' })).status).toBe('CONFIRMADO')
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/agendamentos/a%2Fb/status')
+  expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PATCH', body: JSON.stringify({ status: 'CONFIRMADO', observacoes: 'ok' }) })
+})

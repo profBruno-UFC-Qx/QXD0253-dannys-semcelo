@@ -1,4 +1,4 @@
-import type { CreateSchedulePayload, CreatedSchedule, ScheduleAddress, ScheduleShift, ScheduleStatus, SchedulePage } from '../types/schedule'
+import type { CreateSchedulePayload, CreatedSchedule, ScheduleAddress, ScheduleShift, ScheduleStatus, SchedulePage, OperationalScheduleStatus } from '../types/schedule'
 import { ScheduleApiError } from '../types/schedule'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -29,6 +29,7 @@ function parseSchedule(value: unknown): CreatedSchedule | null {
   if (value.observacoes !== null && typeof value.observacoes !== 'string') return null
   if (!scheduleStatuses.includes(value.status as string) || (value.dataColeta !== null && !isCivilDate(value.dataColeta)) || (value.campanhaId !== null && typeof value.campanhaId !== 'string')) return null
   if (value.campanha !== null && value.campanha !== undefined && (!isRecord(value.campanha) || typeof value.campanha.id !== 'string' || typeof value.campanha.titulo !== 'string')) return null
+  if (value.doador != null && (!isRecord(value.doador) || typeof value.doador.id !== 'string' || typeof value.doador.nome !== 'string' || typeof value.doador.email !== 'string' || (value.doador.telefone !== null && typeof value.doador.telefone !== 'string'))) return null
   const address = parseAddress(value.endereco)
   if ((value.endereco !== null && !address) || !Array.isArray(value.itens)) return null
   const items = value.itens.map((item) => {
@@ -37,7 +38,7 @@ function parseSchedule(value: unknown): CreatedSchedule | null {
     return { itemId: item.itemId as string, name: item.nome as string, unit: item.unidadeMedida as string, expectedQuantity: item.quantidadePrevista as string, receivedQuantity: item.quantidadeRecebida as string }
   })
   if (items.some((item) => item === null)) return null
-  return { id: value.id as string, donationId: value.doacaoId as string, campaignId: value.campanhaId as string | null, campaign: isRecord(value.campanha) ? { id: value.campanha.id as string, title: value.campanha.titulo as string } : null, donorId: value.doadorId as string, status: value.status as ScheduleStatus, collectionDate: value.dataColeta as string | null, shift: value.turno as ScheduleShift | null, notes: value.observacoes as string | null, address, items: items as NonNullable<(typeof items)[number]>[], createdAt: value.criadoEm as string }
+  return { ...(isRecord(value.doador) ? { donor: { id: value.doador.id as string, name: value.doador.nome as string, email: value.doador.email as string, phone: value.doador.telefone as string | null } } : {}), id: value.id as string, donationId: value.doacaoId as string, campaignId: value.campanhaId as string | null, campaign: isRecord(value.campanha) ? { id: value.campanha.id as string, title: value.campanha.titulo as string } : null, donorId: value.doadorId as string, status: value.status as ScheduleStatus, collectionDate: value.dataColeta as string | null, shift: value.turno as ScheduleShift | null, notes: value.observacoes as string | null, address, items: items as NonNullable<(typeof items)[number]>[], createdAt: value.criadoEm as string }
 }
 export async function createSchedule(token: string, input: CreateSchedulePayload): Promise<CreatedSchedule> {
   const response = await fetch('/api/agendamentos', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
@@ -52,8 +53,8 @@ export async function createSchedule(token: string, input: CreateSchedulePayload
   return schedule
 }
 
-async function scheduleRequest(token: string, path: string, method: string): Promise<unknown> {
-  const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}` } })
+async function scheduleRequest(token: string, path: string, method: string, input?: unknown): Promise<unknown> {
+  const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, ...(input !== undefined ? { 'Content-Type': 'application/json' } : {}) }, ...(input !== undefined ? { body: JSON.stringify(input) } : {}) })
   let body: unknown
   try { body = await response.json() } catch { throw new ScheduleApiError('Resposta inválida da API de agendamentos.', response.status) }
   if (!response.ok) {
@@ -62,9 +63,11 @@ async function scheduleRequest(token: string, path: string, method: string): Pro
   }
   return body
 }
-export async function listSchedules(token: string, options: { status?: ScheduleStatus; page?: number; limit?: number } = {}): Promise<SchedulePage> {
+export async function listSchedules(token: string, options: { status?: ScheduleStatus; campaignId?: string; search?: string; page?: number; limit?: number } = {}): Promise<SchedulePage> {
   const params = new URLSearchParams({ page: String(options.page ?? 1), limit: String(options.limit ?? 20) })
   if (options.status) params.set('status', options.status)
+  if (options.campaignId) params.set('campanhaId', options.campaignId)
+  if (options.search?.trim()) params.set('busca', options.search.trim())
   const body = await scheduleRequest(token, `/api/agendamentos?${params}`, 'GET')
   if (!isRecord(body) || !Array.isArray(body.agendamentos) || !Number.isSafeInteger(body.pagina) || !Number.isSafeInteger(body.limite) || !Number.isSafeInteger(body.total) || !Number.isSafeInteger(body.totalPaginas)) throw new Error('Resposta inválida da API de agendamentos.')
   const schedules = body.agendamentos.map(parseSchedule)
@@ -75,5 +78,12 @@ export async function cancelSchedule(token: string, scheduleId: string): Promise
   const body = await scheduleRequest(token, `/api/agendamentos/${encodeURIComponent(scheduleId)}`, 'DELETE')
   const schedule = isRecord(body) ? parseSchedule(body.agendamento) : null
   if (!schedule || schedule.status !== 'CANCELADO') throw new Error('Resposta inválida da API de agendamentos.')
+  return schedule
+}
+
+export async function updateScheduleStatus(token: string, scheduleId: string, input: { status: OperationalScheduleStatus; observacoes?: string | null }): Promise<CreatedSchedule> {
+  const body = await scheduleRequest(token, `/api/agendamentos/${encodeURIComponent(scheduleId)}/status`, 'PATCH', input)
+  const schedule = isRecord(body) ? parseSchedule(body.agendamento) : null
+  if (!schedule) throw new Error('Resposta inválida da API de agendamentos.')
   return schedule
 }
