@@ -20,4 +20,17 @@ describe('schedule API', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 201 })))
     await expect(createSchedule('token', {} as never)).rejects.toThrow('Resposta inválida da API de agendamentos.')
   })
+  it.each([
+    { status: 'INVALIDO' },
+    { dataColeta: '2026-02-30' },
+    { dataColeta: 'not-a-date' },
+    { itens: [{ itemId: 'i', nome: 'Arroz', unidadeMedida: 'kg', quantidadePrevista: '-1', quantidadeRecebida: '0' }] },
+    { itens: [{ itemId: 'i', nome: 'Arroz', unidadeMedida: 'kg', quantidadePrevista: '1', quantidadeRecebida: '-1' }] },
+    { itens: [{ itemId: 'i', nome: 'Arroz', unidadeMedida: 'kg', quantidadePrevista: '1.0001', quantidadeRecebida: '0' }] },
+  ])('rejects invalid response values: %j', async (invalidFields) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      agendamento: { ...valid.agendamento, ...invalidFields },
+    }), { status: 201 })))
+    await expect(createSchedule('token', {} as never)).rejects.toThrow('Resposta inválida da API de agendamentos.')
+  })
 })

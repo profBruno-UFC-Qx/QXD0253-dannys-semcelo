@@ -62,6 +62,7 @@ export function useScheduleCollection(campaignId: Ref<string>, token: Ref<string
     campaign.value = null
     profile.value = null
     createdSchedule.value = null
+    submitting.value = false
     try {
       if (!token.value) throw new Error('Sua sessão expirou. Entre novamente.')
       const [loadedCampaign, loadedProfile] = await Promise.all([dependencies.getCampaign(id), dependencies.getProfile(token.value)])
@@ -78,6 +79,7 @@ export function useScheduleCollection(campaignId: Ref<string>, token: Ref<string
   function addItem() { draft.value.items.push({ itemId: '', quantity: '1' }) }
   function removeItem(index: number) { draft.value.items.splice(index, 1) }
   async function submit(): Promise<boolean> {
+    if (submitting.value) return false
     errorMessage.value = ''
     const error = validateScheduleDraft(draft.value, profileAddress.value, campaign.value)
     if (error) { errorMessage.value = error; return false }
@@ -90,10 +92,23 @@ export function useScheduleCollection(campaignId: Ref<string>, token: Ref<string
       itens: draft.value.items.map((item) => ({ itemId: item.itemId, quantidadePrevista: normalizeScheduleQuantity(item.quantity) })),
       observacoes: draft.value.notes.trim() || null,
     }
+    const currentRequest = request
+    const submittedCampaignId = campaignId.value
+    const isCurrentRequest = () => request === currentRequest && campaignId.value === submittedCampaignId
     submitting.value = true
-    try { createdSchedule.value = await dependencies.create(token.value, payload); return true }
-    catch (error) { errorMessage.value = error instanceof Error ? error.message : 'Não foi possível criar o agendamento.'; return false }
-    finally { submitting.value = false }
+    try {
+      const created = await dependencies.create(token.value, payload)
+      if (!isCurrentRequest()) return false
+      createdSchedule.value = created
+      return true
+    } catch (error) {
+      if (isCurrentRequest()) {
+        errorMessage.value = error instanceof Error ? error.message : 'Não foi possível criar o agendamento.'
+      }
+      return false
+    } finally {
+      if (isCurrentRequest()) submitting.value = false
+    }
   }
   return { campaign, profile, profileAddress, draft, loading, submitting, notFound, errorMessage, createdSchedule, addItem, removeItem, submit }
 }

@@ -1,5 +1,5 @@
 import { nextTick, ref } from 'vue'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CampaignDetail } from '../src/types/campaign'
 import type { UserProfile } from '../src/api/profile'
 import { CampaignApiError } from '../src/services/campaign-api'
@@ -22,6 +22,11 @@ const baseDraft: ScheduleDraft = {
 async function settle() { await Promise.resolve(); await nextTick(); await Promise.resolve() }
 
 describe('schedule collection', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-18T12:00:00Z'))
+  })
+  afterEach(() => vi.useRealTimers())
   it('validates quantities, duplicate items and campaign dates', () => {
     expect(validateScheduleDraft(baseDraft, profile.address, campaign, '2026-11-18')).toBeNull()
     expect(validateScheduleDraft({ ...baseDraft, items: [{ itemId: 'i', quantity: '0' }] }, profile.address, campaign, '2026-11-18')).toContain('quantidades positivas')
@@ -102,5 +107,37 @@ describe('schedule collection', () => {
     id.value = 'another'
     await settle()
     expect(state.createdSchedule.value).toBeNull()
+  })
+
+  it.each(['success', 'failure'])('ignores a stale POST %s after navigation without clearing a newer submission', async (outcome) => {
+    let resolveOld!: (value: never) => void
+    let rejectOld!: (error: Error) => void
+    let resolveNew!: (value: never) => void
+    const oldRequest = new Promise((resolve, reject) => { resolveOld = resolve; rejectOld = reject })
+    const newRequest = new Promise((resolve) => { resolveNew = resolve })
+    const create = vi.fn().mockReturnValueOnce(oldRequest).mockReturnValueOnce(newRequest)
+    const id = ref('c')
+    const state = useScheduleCollection(id, ref('token'), {
+      getCampaign: vi.fn().mockImplementation(async (campaignId: string) => ({ ...campaign, id: campaignId })),
+      getProfile: vi.fn().mockResolvedValue(profile), create,
+    } as never)
+    await settle()
+    state.draft.value.collectionDate = '2026-11-20'
+    state.draft.value.shift = 'MANHA'
+    const oldSubmission = state.submit()
+    id.value = 'another'
+    await settle()
+    const newSubmission = state.submit()
+    expect(state.submitting.value).toBe(true)
+    if (outcome === 'success') resolveOld({ id: 'old' } as never)
+    else rejectOld(new Error('Old request failed'))
+    expect(await oldSubmission).toBe(false)
+    expect(state.createdSchedule.value).toBeNull()
+    expect(state.errorMessage.value).toBe('')
+    expect(state.submitting.value).toBe(true)
+    resolveNew({ id: 'new' } as never)
+    expect(await newSubmission).toBe(true)
+    expect(state.createdSchedule.value?.id).toBe('new')
+    expect(state.submitting.value).toBe(false)
   })
 })

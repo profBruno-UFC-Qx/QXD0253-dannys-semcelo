@@ -4,6 +4,21 @@ import { ScheduleApiError } from '../types/schedule'
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+
+const scheduleStatuses = ['PENDENTE', 'CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO']
+const quantityPattern = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/
+
+function isCivilDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+function isQuantity(value: unknown, allowZero: boolean): value is string {
+  return typeof value === 'string'
+    && quantityPattern.test(value)
+    && (allowZero ? Number(value) >= 0 : Number(value) > 0)
+}
 function parseAddress(value: unknown): ScheduleAddress | null {
   if (!isRecord(value) || ['rua', 'bairro', 'cidade', 'uf', 'cep'].some((key) => typeof value[key] !== 'string')) return null
   if (['numero', 'complemento', 'pontoReferencia'].some((key) => value[key] !== null && typeof value[key] !== 'string')) return null
@@ -12,10 +27,12 @@ function parseAddress(value: unknown): ScheduleAddress | null {
 function parseSchedule(value: unknown): CreatedSchedule | null {
   if (!isRecord(value) || !['id', 'doacaoId', 'campanhaId', 'doadorId', 'status', 'dataColeta', 'criadoEm'].every((key) => typeof value[key] === 'string') || (value.turno !== 'MANHA' && value.turno !== 'TARDE')) return null
   if (value.observacoes !== null && typeof value.observacoes !== 'string') return null
+  if (!scheduleStatuses.includes(value.status as string) || !isCivilDate(value.dataColeta)) return null
   const address = parseAddress(value.endereco)
   if (!address || !Array.isArray(value.itens)) return null
   const items = value.itens.map((item) => {
     if (!isRecord(item) || ['itemId', 'nome', 'unidadeMedida', 'quantidadePrevista', 'quantidadeRecebida'].some((key) => typeof item[key] !== 'string')) return null
+    if (!isQuantity(item.quantidadePrevista, false) || !isQuantity(item.quantidadeRecebida, true)) return null
     return { itemId: item.itemId as string, name: item.nome as string, unit: item.unidadeMedida as string, expectedQuantity: item.quantidadePrevista as string, receivedQuantity: item.quantidadeRecebida as string }
   })
   if (items.some((item) => item === null)) return null
