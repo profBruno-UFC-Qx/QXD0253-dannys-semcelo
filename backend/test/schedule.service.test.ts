@@ -2,21 +2,23 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getBusinessDate } from '../src/utils/business-date.js'
 import type { CreateScheduleInput } from '../src/types/schedule.js'
-process.env.JWT_SECRET ??= 'test-secret-at-least-32-bytes-long!!'
-process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
-const {
-  createSchedule,
+import {
   ScheduleCampaignNotFoundError,
   ScheduleConflictError,
   ScheduleUnacceptedItemError,
   ScheduleValidationError,
-  listSchedules,
-  updateScheduleStatus,
   ScheduleNotFoundError,
   ScheduleTransitionConflictError,
+  ScheduleOwnershipError,
+} from '../src/errors/schedule.errors.js'
+process.env.JWT_SECRET ??= 'test-secret-at-least-32-bytes-long!!'
+process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test'
+const {
+  createSchedule,
+  listSchedules,
+  updateScheduleStatus,
   updateDonorSchedule,
   cancelDonorSchedule,
-  ScheduleOwnershipError,
 } = await import('../src/services/schedule.service.js')
 const donorId = '550e8400-e29b-41d4-a716-446655440000'
 const campaignId = '550e8400-e29b-41d4-a716-446655440001'
