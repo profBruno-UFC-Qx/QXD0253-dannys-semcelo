@@ -23,4 +23,36 @@ describe('schedule management', () => {
     expect(state.schedules.value).toEqual([])
     expect(state.total.value).toBe(0)
   })
+
+  it.each(['success', 'failure'])('discards stale listing %s after a status update and reloads the current filters', async (outcome) => {
+    let resolveOld!: (value: unknown) => void
+    let rejectOld!: (error: Error) => void
+    let resolveUpdate!: (value: unknown) => void
+    let resolveFresh!: (value: unknown) => void
+    const list = vi.fn()
+      .mockResolvedValueOnce({ schedules: [schedule], total: 1, totalPages: 1 })
+      .mockImplementationOnce(() => new Promise((resolve, reject) => { resolveOld = resolve; rejectOld = reject }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFresh = resolve }))
+    const state = useScheduleManagement(ref('token'), {
+      list,
+      updateStatus: vi.fn().mockImplementation(() => new Promise((resolve) => { resolveUpdate = resolve })),
+    })
+    await settle()
+    const mutation = state.changeScheduleStatus('id', 'CONFIRMADO')
+    state.setCampaignFilter('c')
+    resolveUpdate({ ...schedule, status: 'CONFIRMADO' })
+    expect(await mutation).toBe(true)
+    expect(state.schedules.value[0].status).toBe('CONFIRMADO')
+    if (outcome === 'success') resolveOld({ schedules: [schedule], total: 1, totalPages: 1 })
+    else rejectOld(new Error('Stale listing failed'))
+    await settle()
+    expect(state.schedules.value[0].status).toBe('CONFIRMADO')
+    expect(state.errorMessage.value).toBe('')
+    expect(state.loading.value).toBe(true)
+    expect(list).toHaveBeenLastCalledWith('token', { page: 1, limit: 20, campaignId: 'c' })
+    resolveFresh({ schedules: [{ ...schedule, status: 'CONFIRMADO' }], total: 1, totalPages: 1 })
+    await settle()
+    expect(state.loading.value).toBe(false)
+    expect(state.schedules.value[0].status).toBe('CONFIRMADO')
+  })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { listPublicCampaigns } from '../services/campaign-api'
 import type { CreatedSchedule, ScheduleStatus } from '../types/schedule'
@@ -10,6 +10,7 @@ import { getAllowedNextStatuses, useScheduleManagement } from './schedule-manage
 const auth = useAuthStore()
 const management = useScheduleManagement(computed(() => auth.token))
 const details = ref<CreatedSchedule | null>(null)
+watch(() => auth.token, () => { details.value = null }, { flush: 'sync' })
 const campaigns = ref<Array<{ label: string; value: string }>>([])
 onMounted(async () => { try { campaigns.value = (await listPublicCampaigns(1, 100)).campaigns.map((campaign) => ({ label: campaign.title, value: campaign.id })) } catch { campaigns.value = [] } })
 const options = computed(() => [{ label: 'Todas as Campanhas', value: '' }, ...Array.from(new Map([...campaigns.value, ...management.schedules.value.filter((item) => item.campaign).map((item) => ({ label: item.campaign!.title, value: item.campaign!.id }))].map((item) => [item.value, item])).values())])

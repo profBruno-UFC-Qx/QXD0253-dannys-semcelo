@@ -37,9 +37,14 @@ export function useScheduleManagement(token: Ref<string | null>, dependencies = 
     try {
       const updated = await dependencies.updateStatus(session, id, { status, ...(notes !== undefined ? { observacoes: notes } : {}) })
       if (token.value !== session) return false
+      // A pending listing may have read the status before this mutation committed.
+      const hadPendingListing = loading.value
+      const mutationVersion = ++requestId
+      loading.value = false
       if (statusFilter.value && statusFilter.value !== updated.status) {
         if (schedules.value.some((item) => item.id === id)) { schedules.value = schedules.value.filter((item) => item.id !== id); total.value = Math.max(0, total.value - 1); totalPages.value = Math.ceil(total.value / 20); if (!schedules.value.length && page.value > 1) setPage(page.value - 1) }
       } else schedules.value = schedules.value.map((item) => item.id === id ? { ...item, ...updated, donor: updated.donor ?? item.donor, campaign: updated.campaign ?? item.campaign } : item)
+      if (hadPendingListing && requestId === mutationVersion) void load()
       return true
     } catch (error) { if (token.value === session) updateErrorMessage.value = error instanceof Error ? error.message : 'Não foi possível atualizar o agendamento.'; return false }
     finally { updatingId.value = null }
