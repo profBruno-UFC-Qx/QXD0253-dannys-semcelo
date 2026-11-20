@@ -56,7 +56,12 @@ export function useScheduleCollection(campaignId: Ref<string>, token: Ref<string
   let request = 0
   watch(campaignId, async (id) => {
     const current = ++request
-    loading.value = true; notFound.value = false; errorMessage.value = ''; campaign.value = null; profile.value = null
+    loading.value = true
+    notFound.value = false
+    errorMessage.value = ''
+    campaign.value = null
+    profile.value = null
+    createdSchedule.value = null
     try {
       if (!token.value) throw new Error('Sua sessão expirou. Entre novamente.')
       const [loadedCampaign, loadedProfile] = await Promise.all([dependencies.getCampaign(id), dependencies.getProfile(token.value)])

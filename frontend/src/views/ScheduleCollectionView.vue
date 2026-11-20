@@ -50,10 +50,14 @@ function profileAddressLabel() {
           <q-banner v-if="flow.draft.value.addressMode === 'profile' && flow.profileAddress.value" class="address-preview">{{ profileAddressLabel() }}</q-banner>
           <q-banner v-else-if="flow.draft.value.addressMode === 'profile'" class="bg-orange-1">Você não possui endereço cadastrado no perfil. Informe um novo endereço.</q-banner>
           <div v-else class="address-grid">
-            <q-input v-model="flow.draft.value.address.street" outlined label="Rua / Logradouro *" /><q-input v-model="flow.draft.value.address.number" outlined label="Número" />
-            <q-input v-model="flow.draft.value.address.complement" outlined label="Complemento" /><q-input v-model="flow.draft.value.address.district" outlined label="Bairro *" />
-            <q-input v-model="flow.draft.value.address.city" outlined label="Cidade *" /><q-input v-model="flow.draft.value.address.state" outlined label="UF *" maxlength="2" />
-            <q-input v-model="flow.draft.value.address.zipCode" outlined label="CEP *" /><q-input v-model="flow.draft.value.address.reference" outlined label="Ponto de referência" />
+            <q-input v-model="flow.draft.value.address.street" outlined label="Rua / Logradouro *" maxlength="255" />
+            <q-input v-model="flow.draft.value.address.number" outlined label="Número" maxlength="20" />
+            <q-input v-model="flow.draft.value.address.complement" outlined label="Complemento" maxlength="255" />
+            <q-input v-model="flow.draft.value.address.district" outlined label="Bairro *" maxlength="100" />
+            <q-input v-model="flow.draft.value.address.city" outlined label="Cidade *" maxlength="100" />
+            <q-input v-model="flow.draft.value.address.state" outlined label="UF *" maxlength="2" />
+            <q-input v-model="flow.draft.value.address.zipCode" outlined label="CEP *" mask="#####-###" />
+            <q-input v-model="flow.draft.value.address.reference" outlined label="Ponto de referência" maxlength="255" />
           </div>
         </section>
         <section class="form-section"><h2>3. Data e horário</h2><q-input v-model="flow.draft.value.collectionDate" outlined type="date" label="Data da Coleta *" :min="new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())" :max="flow.campaign.value.endsAt ?? undefined" />
