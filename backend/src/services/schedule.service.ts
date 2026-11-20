@@ -1,10 +1,12 @@
 import {
+  listScheduleCampaigns as findScheduleCampaigns,
   createSchedule as persistSchedule,
   updateScheduleStatus as persistScheduleStatus,
   listSchedules as persistScheduleListing,
   updateDonorSchedule as persistDonorScheduleUpdate,
   cancelDonorSchedule as persistDonorScheduleCancellation,
 } from '../repositories/schedule.repository.js'
+
 import {
   ScheduleCampaignNotFoundError,
   ScheduleConflictError,
@@ -362,4 +364,14 @@ export async function cancelDonorSchedule(
   const result = await repository.cancelDonorSchedule(scheduleId, donorId)
   mapDonorScheduleResult(result)
   return result
+}
+
+export async function listScheduleCampaigns(query: { page?: unknown; limit?: unknown }, repository = { listScheduleCampaigns: findScheduleCampaigns }) {
+  const page = parsePositiveInteger(query.page, 'page', 1)
+  const limit = parsePositiveInteger(query.limit, 'limit', 100)
+  if (limit > 100 || !Number.isSafeInteger((page - 1) * limit)) {
+    throw new ScheduleValidationError('Informe uma paginação válida (limit máximo: 100).')
+  }
+  const result = await repository.listScheduleCampaigns(page, limit)
+  return { ...result, page, limit, totalPages: Math.ceil(result.total / limit) }
 }

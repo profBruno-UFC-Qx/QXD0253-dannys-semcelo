@@ -1,11 +1,13 @@
 import type { RequestHandler } from 'express'
 import {
+  listScheduleCampaigns,
   cancelDonorSchedule,
   createSchedule,
   listSchedules,
   updateDonorSchedule,
   updateScheduleStatus,
 } from '../services/schedule.service.js'
+
 import {
   ScheduleCampaignNotFoundError,
   ScheduleConflictError,
@@ -301,6 +303,22 @@ export function createDonorScheduleCancelHandler(operation = cancelDonorSchedule
       response.status(200).json({ agendamento: toPublicSchedule(cancelled as unknown as PublicScheduleSource) })
     } catch (error) {
       sendDonorScheduleError(error, response)
+    }
+  }
+}
+
+export function createScheduleCampaignListHandler(operation = listScheduleCampaigns): RequestHandler {
+  return async (request, response) => {
+    try {
+      if (!request.user) { response.status(401).json({ erro: 'Autenticação obrigatória.' }); return }
+      if (Object.keys(request.query).some((field) => !['page', 'limit'].includes(field))) {
+        throw new ScheduleValidationError('Informe somente page e limit.')
+      }
+      const result = await operation(request.query)
+      response.status(200).json({ campanhas: result.campaigns, pagina: result.page, limite: result.limit, total: result.total, totalPaginas: result.totalPages })
+    } catch (error) {
+      if (error instanceof ScheduleValidationError) response.status(400).json({ erro: error.message })
+      else response.status(500).json({ erro: 'Não foi possível listar as campanhas dos agendamentos.' })
     }
   }
 }

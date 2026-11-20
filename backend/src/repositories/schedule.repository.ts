@@ -1,4 +1,5 @@
 import { prisma } from '../database/prisma.js'
+
 import type { CreateScheduleInput, ScheduleAddress } from '../types/schedule.js'
 import { getBusinessDate } from '../utils/business-date.js'
 import { randomUUID } from 'node:crypto'
@@ -447,4 +448,16 @@ export async function cancelDonorSchedule(scheduleId: string, donorId: string) {
     })
     return { kind: 'cancelled' as const, agendamento: updatedAppointment }
   })
+}
+
+export async function listScheduleCampaigns(page: number, limit: number) {
+  const where = { doacoes: { some: { agendamento: { isNot: null } } } }
+  return prisma.$transaction(async (transaction) => {
+    const campaigns = await transaction.campanha.findMany({
+      where, select: { id: true, titulo: true },
+      orderBy: [{ titulo: 'asc' }, { id: 'asc' }], skip: (page - 1) * limit, take: limit,
+    })
+    const total = await transaction.campanha.count({ where })
+    return { campaigns, total }
+  }, { isolationLevel: 'RepeatableRead' })
 }

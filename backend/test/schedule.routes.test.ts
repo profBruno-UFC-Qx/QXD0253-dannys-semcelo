@@ -60,6 +60,7 @@ test('GET listing routes authenticate and apply the required role policies', asy
   const routes = [
     { path: '/agendamentos', allowed: ['DOADOR', 'ADMINISTRADOR', 'VOLUNTARIO'] },
     { path: '/admin/agendamentos', allowed: ['ADMINISTRADOR', 'VOLUNTARIO'] },
+    { path: '/agendamentos/campanhas', allowed: ['ADMINISTRADOR', 'VOLUNTARIO'] },
   ]
   for (const { path, allowed } of routes) {
     const route = layers.find((layer) => layer.route?.path === path && layer.route.methods.get)?.route

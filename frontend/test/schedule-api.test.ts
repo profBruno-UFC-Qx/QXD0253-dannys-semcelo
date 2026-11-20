@@ -4,6 +4,16 @@ import { ScheduleApiError } from '../src/types/schedule'
 const valid = { agendamento: { id: 'a', doacaoId: 'd', campanhaId: 'c', doadorId: 'u', status: 'PENDENTE', dataColeta: '2026-11-20', turno: 'MANHA', observacoes: null, endereco: { rua: 'Rua', numero: null, complemento: null, bairro: 'Centro', cidade: 'Quixadá', uf: 'CE', cep: '63900000', pontoReferencia: null }, itens: [], criadoEm: '2026-11-18T12:00:00Z' } }
 afterEach(() => vi.unstubAllGlobals())
 describe('schedule API', () => {
+  it('loads every page of historical campaign options through the authenticated endpoint', async () => {
+    const { listScheduleCampaignOptions } = await import('../src/services/schedule-api')
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ campanhas: [{ id: 'old', titulo: 'Encerrada' }], pagina: 1, totalPaginas: 2 })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ campanhas: [{ id: 'other', titulo: 'Outra' }], pagina: 2, totalPaginas: 2 })))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await listScheduleCampaignOptions('token')).toEqual([{ id: 'old', title: 'Encerrada' }, { id: 'other', title: 'Outra' }])
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/agendamentos/campanhas?page=2&limit=100')
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer token')
+  })
   it('posts with bearer token and parses the created schedule', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(valid), { status: 201 }))
     vi.stubGlobal('fetch', fetchMock)

@@ -143,7 +143,7 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
       [adminToken, '/api/agendamentos'],
       [volunteerToken, '/api/agendamentos'],
     ]) {
-      const response = await fetch(`http://127.0.0.1:${address.port}${path}`, {
+      const response = await fetch(`http://127.0.0.1:${address.port}${path}?campanhaId=${campaignId}`, {
         headers: { Authorization: `Bearer ${roleToken}` },
       })
       assert.equal(response.status, 200)
@@ -159,13 +159,28 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     assert.equal(donorList.total, 2)
     assert.ok(donorList.agendamentos.every((appointment) => appointment.doadorId === donorId))
 
-    for (const [filter, expectedTotal] of [['status=COLETADO', 1], ['status=PENDENTE', 1], [`campanhaId=${campaignId}`, 3]]) {
-      const filteredResponse = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos?${filter}`, {
+    for (const [filter, expectedTotal] of [['status=COLETADO', 1], ['status=PENDENTE', 1], ['', 3]]) {
+      const filteredResponse = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos?campanhaId=${campaignId}&${filter}`, {
         headers: { Authorization: `Bearer ${adminToken}` },
       })
       assert.equal(filteredResponse.status, 200)
       assert.equal((await filteredResponse.json() as { total: number }).total, expectedTotal)
     }
+    await prisma.campanha.update({ where: { id: campaignId }, data: { status: 'ENCERRADA' } })
+    const campaignOptionsResponse = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/campanhas?page=1&limit=100`, {
+      headers: { Authorization: `Bearer ${volunteerToken}` },
+    })
+    assert.equal(campaignOptionsResponse.status, 200)
+    const campaignOptions = await campaignOptionsResponse.json() as { campanhas: Array<{ id: string }>; totalPaginas: number }
+    const optionIds = campaignOptions.campanhas.map((campaign) => campaign.id)
+    for (let page = 2; page <= campaignOptions.totalPaginas && !optionIds.includes(campaignId); page += 1) {
+      const nextPage = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/campanhas?page=${page}&limit=100`, {
+        headers: { Authorization: `Bearer ${volunteerToken}` },
+      })
+      assert.equal(nextPage.status, 200)
+      optionIds.push(...(await nextPage.json() as { campanhas: Array<{ id: string }> }).campanhas.map((campaign) => campaign.id))
+    }
+    assert.ok(optionIds.includes(campaignId), 'Campanhas encerradas com agendamentos devem continuar disponíveis no filtro.')
   } finally {
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()))
     const donorIds = [donorId, secondDonorId]

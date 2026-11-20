@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
-import { listPublicCampaigns } from '../services/campaign-api'
+import { listScheduleCampaignOptions } from '../services/schedule-api'
 import type { CreatedSchedule, ScheduleStatus } from '../types/schedule'
 import { formatCampaignDate } from '../utils/campaign-format'
 import { formatScheduleShift, formatZipCode } from './schedule-collection'
@@ -12,12 +12,28 @@ const management = useScheduleManagement(computed(() => auth.token))
 const details = ref<CreatedSchedule | null>(null)
 watch(() => auth.token, () => { details.value = null }, { flush: 'sync' })
 const campaigns = ref<Array<{ label: string; value: string }>>([])
-onMounted(async () => { try { campaigns.value = (await listPublicCampaigns(1, 100)).campaigns.map((campaign) => ({ label: campaign.title, value: campaign.id })) } catch { campaigns.value = [] } })
+const campaignError = ref('')
+let campaignRequest = 0
+async function loadCampaigns() {
+  const current = ++campaignRequest
+  const sessionToken = auth.token
+  campaigns.value = []
+  campaignError.value = ''
+  if (!sessionToken) return
+  try {
+    const result = await listScheduleCampaignOptions(sessionToken)
+    if (current === campaignRequest && auth.token === sessionToken) campaigns.value = result.map((campaign) => ({ label: campaign.title, value: campaign.id }))
+  } catch {
+    if (current === campaignRequest) campaignError.value = 'Não foi possível carregar as campanhas.'
+  }
+}
+watch(() => auth.token, () => { void loadCampaigns() }, { immediate: true, flush: 'sync' })
 const options = computed(() => [{ label: 'Todas as Campanhas', value: '' }, ...Array.from(new Map([...campaigns.value, ...management.schedules.value.filter((item) => item.campaign).map((item) => ({ label: item.campaign!.title, value: item.campaign!.id }))].map((item) => [item.value, item])).values())])
 const statuses: Array<{ label: string; value: ScheduleStatus | '' }> = [{ label: 'Todos os Status', value: '' }, { label: 'Pendente', value: 'PENDENTE' }, { label: 'Confirmado', value: 'CONFIRMADO' }, { label: 'Em Rota', value: 'EM_ROTA' }, { label: 'Coletado', value: 'COLETADO' }, { label: 'Cancelado', value: 'CANCELADO' }, { label: 'Recusado', value: 'RECUSADO' }]
 </script>
 <template>
   <q-page class="management"><p>Logística Humanitária · Coletas Agendadas</p><h1>Agendamentos de Coleta</h1><p>Organize e acompanhe as coletas agendadas.</p>
+    <q-banner v-if="campaignError" role="alert">{{ campaignError }} <q-btn flat label="Tentar novamente" @click="loadCampaigns" /></q-banner>
     <div class="filters"><q-input :model-value="management.searchFilter.value" outlined debounce="400" label="Buscar doador, endereço, telefone ou campanha" @update:model-value="management.setSearchFilter(String($event ?? ''))" /><q-select :model-value="management.campaignFilter.value" outlined emit-value map-options :options="options" label="Campanha" @update:model-value="management.setCampaignFilter($event)" /><q-btn flat color="primary" label="Limpar Filtros" @click="management.resetFilters" /></div>
     <div class="statuses"><q-btn v-for="option in statuses" :key="option.value" :outline="management.statusFilter.value !== option.value" color="primary" no-caps :label="option.label" @click="management.setStatusFilter(option.value)" /></div>
     <q-banner v-if="management.updateErrorMessage.value" class="bg-red-1 text-negative" role="alert">{{ management.updateErrorMessage.value }}</q-banner>

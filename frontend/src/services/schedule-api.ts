@@ -81,6 +81,28 @@ export async function cancelSchedule(token: string, scheduleId: string): Promise
   return schedule
 }
 
+export async function listScheduleCampaignOptions(token: string): Promise<Array<{ id: string; title: string }>> {
+  const campaigns: Array<{ id: string; title: string }> = []
+  let page = 1
+  let totalPages = 1
+  do {
+    const body = await scheduleRequest(token, `/api/agendamentos/campanhas?page=${page}&limit=100`, 'GET')
+    if (!isRecord(body) || !Array.isArray(body.campanhas) || body.pagina !== page
+      || !Number.isSafeInteger(body.totalPaginas) || (body.totalPaginas as number) < 0) {
+      throw new Error('Resposta inválida das campanhas de agendamentos.')
+    }
+    for (const campaign of body.campanhas) {
+      if (!isRecord(campaign) || typeof campaign.id !== 'string' || typeof campaign.titulo !== 'string') {
+        throw new Error('Resposta inválida das campanhas de agendamentos.')
+      }
+      campaigns.push({ id: campaign.id, title: campaign.titulo })
+    }
+    totalPages = body.totalPaginas as number
+    page += 1
+  } while (page <= totalPages)
+  return campaigns
+}
+
 export async function updateScheduleStatus(token: string, scheduleId: string, input: { status: OperationalScheduleStatus; observacoes?: string | null }): Promise<CreatedSchedule> {
   const body = await scheduleRequest(token, `/api/agendamentos/${encodeURIComponent(scheduleId)}/status`, 'PATCH', input)
   const schedule = isRecord(body) ? parseSchedule(body.agendamento) : null
