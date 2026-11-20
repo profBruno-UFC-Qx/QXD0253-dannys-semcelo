@@ -14,6 +14,13 @@ export type ScheduleDraft = {
   shift: ScheduleShift | ''
   notes: string
 }
+function createEmptyDraft(): ScheduleDraft {
+  return {
+    items: [], addressMode: 'new',
+    address: { street: '', number: '', complement: '', district: '', city: '', state: '', zipCode: '', reference: '' },
+    collectionDate: '', shift: '', notes: '',
+  }
+}
 const decimalPattern = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/
 export function normalizeScheduleQuantity(value: string): string { return value.trim().replace(',', '.') }
 export function validateScheduleDraft(draft: ScheduleDraft, profileAddress: UserProfile['address'], campaign: CampaignDetail | null, today = businessDate()): string | null {
@@ -51,10 +58,10 @@ export function useScheduleCollection(campaignId: Ref<string>, token: Ref<string
   const notFound = ref(false)
   const errorMessage = ref('')
   const createdSchedule = ref<CreatedSchedule | null>(null)
-  const draft = ref<ScheduleDraft>({ items: [], addressMode: 'new', address: { street: '', number: '', complement: '', district: '', city: '', state: '', zipCode: '', reference: '' }, collectionDate: '', shift: '', notes: '' })
+  const draft = ref<ScheduleDraft>(createEmptyDraft())
   const profileAddress = computed(() => profile.value?.address ?? null)
   let request = 0
-  watch(campaignId, async (id) => {
+  watch([campaignId, token], async ([id, sessionToken], [, previousToken]) => {
     const current = ++request
     loading.value = true
     notFound.value = false
@@ -63,9 +70,10 @@ export function useScheduleCollection(campaignId: Ref<string>, token: Ref<string
     profile.value = null
     createdSchedule.value = null
     submitting.value = false
+    if (sessionToken !== previousToken) draft.value = createEmptyDraft()
     try {
-      if (!token.value) throw new Error('Sua sessão expirou. Entre novamente.')
-      const [loadedCampaign, loadedProfile] = await Promise.all([dependencies.getCampaign(id), dependencies.getProfile(token.value)])
+      if (!sessionToken) throw new Error('Sua sessão expirou. Entre novamente.')
+      const [loadedCampaign, loadedProfile] = await Promise.all([dependencies.getCampaign(id), dependencies.getProfile(sessionToken)])
       if (request !== current) return
       campaign.value = loadedCampaign; profile.value = loadedProfile
       draft.value.items = loadedCampaign.items.length ? [{ itemId: loadedCampaign.items[0].itemId, quantity: '1' }] : []
@@ -75,7 +83,7 @@ export function useScheduleCollection(campaignId: Ref<string>, token: Ref<string
       if (error instanceof CampaignApiError && error.status === 404) notFound.value = true
       else errorMessage.value = error instanceof Error ? error.message : 'Não foi possível carregar o formulário.'
     } finally { if (request === current) loading.value = false }
-  }, { immediate: true })
+  }, { immediate: true, flush: 'sync' })
   function addItem() { draft.value.items.push({ itemId: '', quantity: '1' }) }
   function removeItem(index: number) { draft.value.items.splice(index, 1) }
   async function submit(): Promise<boolean> {
@@ -94,10 +102,12 @@ export function useScheduleCollection(campaignId: Ref<string>, token: Ref<string
     }
     const currentRequest = request
     const submittedCampaignId = campaignId.value
-    const isCurrentRequest = () => request === currentRequest && campaignId.value === submittedCampaignId
+    const sessionToken = token.value
+    const isCurrentRequest = () => request === currentRequest
+      && campaignId.value === submittedCampaignId && token.value === sessionToken
     submitting.value = true
     try {
-      const created = await dependencies.create(token.value, payload)
+      const created = await dependencies.create(sessionToken, payload)
       if (!isCurrentRequest()) return false
       createdSchedule.value = created
       return true

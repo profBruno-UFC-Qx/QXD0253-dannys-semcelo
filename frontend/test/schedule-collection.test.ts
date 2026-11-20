@@ -140,4 +140,70 @@ describe('schedule collection', () => {
     expect(state.createdSchedule.value?.id).toBe('new')
     expect(state.submitting.value).toBe(false)
   })
+
+  it('clears donor data and reloads the profile when the session changes', async () => {
+    const token = ref<string | null>('first')
+    const getProfile = vi.fn().mockResolvedValueOnce(profile).mockResolvedValueOnce({ ...profile, address: null })
+    const state = useScheduleCollection(ref('c'), token, {
+      getCampaign: vi.fn().mockResolvedValue(campaign), getProfile,
+      create: vi.fn().mockResolvedValue({ id: 'first-confirmation' }),
+    } as never)
+    await settle()
+    state.draft.value.collectionDate = '2026-11-20'
+    state.draft.value.shift = 'MANHA'
+    state.draft.value.address.street = 'Private street'
+    state.draft.value.notes = 'Private note'
+    await state.submit()
+    token.value = 'second'
+    expect(state.profileAddress.value).toBeNull()
+    expect(state.createdSchedule.value).toBeNull()
+    expect(state.draft.value.address.street).toBe('')
+    expect(state.draft.value.notes).toBe('')
+    await settle()
+    expect(getProfile).toHaveBeenLastCalledWith('second')
+    expect(state.draft.value.addressMode).toBe('new')
+    token.value = null
+    expect(state.campaign.value).toBeNull()
+    expect(state.profile.value).toBeNull()
+    expect(state.loading.value).toBe(false)
+    expect(getProfile).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores a pending profile response after logout', async () => {
+    let resolveProfile!: (value: unknown) => void
+    const token = ref<string | null>('first')
+    const state = useScheduleCollection(ref('c'), token, {
+      getCampaign: vi.fn().mockResolvedValue(campaign),
+      getProfile: vi.fn().mockImplementation(() => new Promise((resolve) => { resolveProfile = resolve })),
+      create: vi.fn(),
+    } as never)
+    token.value = null
+    resolveProfile(profile)
+    await settle()
+    expect(state.profile.value).toBeNull()
+    expect(state.campaign.value).toBeNull()
+    expect(state.errorMessage.value).toContain('sessão expirou')
+  })
+
+  it.each(['success', 'failure'])('ignores a pending POST %s after an account switch', async (outcome) => {
+    let resolvePost!: (value: unknown) => void
+    let rejectPost!: (error: Error) => void
+    const token = ref<string | null>('first')
+    const state = useScheduleCollection(ref('c'), token, {
+      getCampaign: vi.fn().mockResolvedValue(campaign), getProfile: vi.fn().mockResolvedValue(profile),
+      create: vi.fn().mockImplementation(() => new Promise((resolve, reject) => { resolvePost = resolve; rejectPost = reject })),
+    } as never)
+    await settle()
+    state.draft.value.collectionDate = '2026-11-20'
+    state.draft.value.shift = 'MANHA'
+    const pending = state.submit()
+    token.value = 'second'
+    await settle()
+    if (outcome === 'success') resolvePost({ id: 'old-confirmation' })
+    else rejectPost(new Error('Old session error'))
+    expect(await pending).toBe(false)
+    expect(state.createdSchedule.value).toBeNull()
+    expect(state.errorMessage.value).toBe('')
+    expect(state.submitting.value).toBe(false)
+  })
 })
