@@ -61,9 +61,9 @@ async function openCampaigns(action: 'create' | 'search') {
     <q-header v-if="isAdminPage" class="admin-header">
       <q-toolbar class="admin-toolbar">
         <q-btn flat round icon="menu" aria-label="Abrir menu administrativo" class="lt-md" @click="app.toggleDrawer" />
-        <div class="admin-topbar-location"><q-icon name="location_on" size="1.25rem" aria-hidden="true" class="gt-xs" /><span class="gt-xs">Polo Quixadá / Sertão Central</span><span class="lt-sm">{{ route.path === '/estoque' ? 'Estoque' : 'Campanhas' }}</span></div>
+        <div class="admin-topbar-location"><q-icon name="location_on" size="1.25rem" aria-hidden="true" class="gt-xs" /><span class="gt-xs">Polo Quixadá / Sertão Central</span><span class="lt-sm">{{ route.name === 'schedule-management' ? 'Agendamentos' : route.path === '/estoque' ? 'Estoque' : 'Campanhas' }}</span></div>
         <q-space />
-        <q-btn v-if="route.path !== '/estoque'" flat round icon="search" aria-label="Buscar campanhas" @click="app.focusAdminSearch" />
+        <q-btn v-if="route.path === '/admin'" flat round icon="search" aria-label="Buscar campanhas" @click="app.focusAdminSearch" />
         <q-btn flat round icon="person" aria-label="Meu perfil" to="/perfil" class="admin-account" />
       </q-toolbar>
     </q-header>

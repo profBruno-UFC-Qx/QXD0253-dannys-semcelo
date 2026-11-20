@@ -47,9 +47,7 @@ describe('schedule API', () => {
   expect((await cancelSchedule('token', 'a/b')).status).toBe('CANCELADO')
   expect(fetchMock.mock.calls[1][0]).toBe('/api/agendamentos/a%2Fb')
   })
-})
-
-it('sends staff filters and patches schedule status', async () => {
+  it('sends staff filters and patches schedule status', async () => {
   const { listSchedules, updateScheduleStatus } = await import('../src/services/schedule-api')
   const record = { ...valid.agendamento, doador: { id: 'u', nome: 'Doador', email: 'd@example.test', telefone: null } }
   const fetchMock = vi.fn()
@@ -63,4 +61,5 @@ it('sends staff filters and patches schedule status', async () => {
   expect((await updateScheduleStatus('token', 'a/b', { status: 'CONFIRMADO', observacoes: 'ok' })).status).toBe('CONFIRMADO')
   expect(fetchMock.mock.calls[1][0]).toBe('/api/agendamentos/a%2Fb/status')
   expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PATCH', body: JSON.stringify({ status: 'CONFIRMADO', observacoes: 'ok' }) })
+  })
 })
