@@ -25,6 +25,7 @@ const router = createRouter({
       component: () => import('../views/ScheduleCollectionView.vue'),
       meta: { requiresAuth: true, roles: ['DOADOR'] },
     },
+    { path: '/agendamentos', alias: ['/admin/agendamentos'], name: 'schedule-management', component: () => import('../views/ScheduleManagementView.vue'), meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'VOLUNTARIO'] } },
     { path: '/sobre', component: () => import('../views/AboutView.vue') },
     { path: '/historico', name: 'donor-history', component: () => import('../views/DonorHistoryView.vue'), meta: { requiresAuth: true, roles: ['DOADOR'] } },
     { path: '/login', name: 'login', component: () => import('../views/LoginView.vue') },

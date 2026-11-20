@@ -9,7 +9,7 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const isAuthenticationPage = computed(() => ['/login', '/esqueci-senha', '/redefinir-senha'].includes(route.path))
-const isAdminPage = computed(() => route.path.startsWith('/admin') || route.path === '/estoque')
+const isAdminPage = computed(() => route.path.startsWith('/admin') || route.path === '/estoque' || route.path.startsWith('/agendamentos'))
 const isDetailPage = computed(() => route.name === 'campaign-detail' || route.name === 'campaign-schedule')
 
 onMounted(() => {
@@ -40,6 +40,7 @@ async function openCampaigns(action: 'create' | 'search') {
           <router-link v-if="auth.user" to="/perfil" class="public-link" :class="{ 'public-link-active': route.path === '/perfil' }">Perfil</router-link>
           <router-link v-if="auth.user?.role === 'DOADOR'" to="/historico" class="public-link" :class="{ 'public-link-active': route.path === '/historico' }">Histórico</router-link>
           <router-link v-if="['ADMINISTRADOR', 'VOLUNTARIO'].includes(auth.user?.role ?? '')" to="/estoque" class="public-link" :class="{ 'public-link-active': route.path === '/estoque' }">Estoque</router-link>
+          <router-link v-if="['ADMINISTRADOR', 'VOLUNTARIO'].includes(auth.user?.role ?? '')" to="/agendamentos" class="public-link">Agendamentos</router-link>
           <router-link v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" class="public-link" :class="{ 'public-link-active': route.path === '/admin' }">Gestão</router-link>
         </nav>
         <div class="public-actions">
@@ -73,6 +74,7 @@ async function openCampaigns(action: 'create' | 'search') {
           <div class="admin-drawer-brand"><span class="admin-brand-icon"><q-icon name="diversity_1" size="1.5rem" /></span><span><strong>Gestão Quixadá</strong><small>{{ auth.user?.role === 'ADMINISTRADOR' ? 'Administrador' : 'Voluntário' }}</small></span></div>
           <nav class="admin-nav" aria-label="Navegação administrativa">
             <router-link v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" class="admin-nav-link" :class="{ 'admin-nav-active': route.path === '/admin' }" :aria-current="route.path === '/admin' ? 'page' : undefined"><q-icon name="volunteer_activism" size="1.25rem" />Campanhas</router-link>
+            <router-link to="/agendamentos" class="admin-nav-link" :class="{ 'admin-nav-active': route.name === 'schedule-management' }"><q-icon name="calendar_month" />Agendamentos</router-link>
             <router-link to="/estoque" class="admin-nav-link" :class="{ 'admin-nav-active': route.path === '/estoque' }" :aria-current="route.path === '/estoque' ? 'page' : undefined"><q-icon name="inventory_2" size="1.25rem" />Estoque</router-link>
             <button v-if="auth.user?.role === 'ADMINISTRADOR'" type="button" class="admin-nav-link" @click="openCampaigns('search')"><q-icon name="search" size="1.25rem" />Buscar campanhas</button>
             <router-link to="/" class="admin-nav-link"><q-icon name="view_quilt" size="1.25rem" />Ver mural</router-link>
@@ -98,6 +100,7 @@ async function openCampaigns(action: 'create' | 'search') {
           <q-route-tab to="/" exact icon="view_quilt" label="Mural" />
           <q-route-tab to="/sobre" icon="info" label="Sobre" />
           <q-route-tab v-if="['ADMINISTRADOR', 'VOLUNTARIO'].includes(auth.user?.role ?? '')" to="/estoque" icon="inventory_2" label="Estoque" />
+          <q-route-tab v-if="['ADMINISTRADOR', 'VOLUNTARIO'].includes(auth.user?.role ?? '')" to="/agendamentos" icon="calendar_month" label="Agendamentos" />
           <q-route-tab v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" icon="admin_panel_settings" label="Gestão" />
           <q-tab v-else-if="auth.user" icon="person" label="Conta" aria-label="Abrir menu da conta">
             <q-menu>

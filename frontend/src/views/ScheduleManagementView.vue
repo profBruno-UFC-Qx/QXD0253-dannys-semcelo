@@ -1,0 +1,31 @@
+<script setup lang="ts">
+import { computed, ref, onMounted } from 'vue'
+import { useAuthStore } from '../stores/auth'
+import { listPublicCampaigns } from '../services/campaign-api'
+import type { CreatedSchedule, ScheduleStatus } from '../types/schedule'
+import { formatCampaignDate } from '../utils/campaign-format'
+import { formatScheduleShift, formatZipCode } from './schedule-collection'
+import { formatScheduleItemsSummary } from './donor-history'
+import { getAllowedNextStatuses, useScheduleManagement } from './schedule-management'
+const auth = useAuthStore()
+const management = useScheduleManagement(computed(() => auth.token))
+const details = ref<CreatedSchedule | null>(null)
+const campaigns = ref<Array<{ label: string; value: string }>>([])
+onMounted(async () => { try { campaigns.value = (await listPublicCampaigns(1, 100)).campaigns.map((campaign) => ({ label: campaign.title, value: campaign.id })) } catch { campaigns.value = [] } })
+const options = computed(() => [{ label: 'Todas as Campanhas', value: '' }, ...Array.from(new Map([...campaigns.value, ...management.schedules.value.filter((item) => item.campaign).map((item) => ({ label: item.campaign!.title, value: item.campaign!.id }))].map((item) => [item.value, item])).values())])
+const statuses: Array<{ label: string; value: ScheduleStatus | '' }> = [{ label: 'Todos os Status', value: '' }, { label: 'Pendente', value: 'PENDENTE' }, { label: 'Confirmado', value: 'CONFIRMADO' }, { label: 'Em Rota', value: 'EM_ROTA' }, { label: 'Coletado', value: 'COLETADO' }, { label: 'Cancelado', value: 'CANCELADO' }, { label: 'Recusado', value: 'RECUSADO' }]
+</script>
+<template>
+  <q-page class="management"><p>Logística Humanitária · Coletas Agendadas</p><h1>Agendamentos de Coleta</h1><p>Organize e acompanhe as coletas agendadas.</p>
+    <div class="filters"><q-input :model-value="management.searchFilter.value" outlined debounce="400" label="Buscar doador, endereço, telefone ou campanha" @update:model-value="management.setSearchFilter(String($event ?? ''))" /><q-select :model-value="management.campaignFilter.value" outlined emit-value map-options :options="options" label="Campanha" @update:model-value="management.setCampaignFilter($event)" /><q-btn flat color="primary" label="Limpar Filtros" @click="management.resetFilters" /></div>
+    <div class="statuses"><q-btn v-for="option in statuses" :key="option.value" :outline="management.statusFilter.value !== option.value" color="primary" no-caps :label="option.label" @click="management.setStatusFilter(option.value)" /></div>
+    <q-banner v-if="management.updateErrorMessage.value" class="bg-red-1 text-negative" role="alert">{{ management.updateErrorMessage.value }}</q-banner>
+    <div v-if="management.loading.value" class="state"><q-spinner size="36px" color="primary" /> Carregando...</div><div v-else-if="management.errorMessage.value" role="alert">{{ management.errorMessage.value }} <q-btn flat label="Tentar novamente" @click="management.load" /></div><div v-else-if="!management.schedules.value.length" class="state">Nenhum agendamento encontrado.</div>
+    <div v-else class="cards"><q-card v-for="schedule in management.schedules.value" :key="schedule.id" flat bordered><q-card-section><div class="heading"><strong>#{{ schedule.id.slice(0, 8).toUpperCase() }}</strong><q-badge color="primary">{{ schedule.status }}</q-badge></div><p>{{ schedule.collectionDate ? formatCampaignDate(schedule.collectionDate) : 'Data a definir' }} <span v-if="schedule.shift">· {{ formatScheduleShift(schedule.shift) }}</span><br><small>Solicitado em {{ formatCampaignDate(schedule.createdAt.slice(0, 10)) }}</small></p><h2>{{ schedule.donor?.name ?? 'Doador' }}</h2><p>{{ schedule.donor?.phone ?? schedule.donor?.email }}<br><span v-if="schedule.address">{{ schedule.address.street }}, {{ schedule.address.district }} · {{ schedule.address.city }}/{{ schedule.address.state }}</span></p><p><strong>Campanha:</strong> {{ schedule.campaign?.title ?? 'Doação Geral' }}</p><p><strong>Itens:</strong> {{ formatScheduleItemsSummary(schedule.items) }}</p><div class="actions"><q-btn v-for="status in getAllowedNextStatuses(schedule.status)" :key="status" flat color="primary" :label="status" :loading="management.updatingId.value === schedule.id" :disable="management.updatingId.value !== null" @click="management.changeScheduleStatus(schedule.id, status)" /><q-btn outline color="primary" label="Detalhes" @click="details = schedule" /></div></q-card-section></q-card></div>
+    <q-pagination v-if="management.totalPages.value > 1" :model-value="management.page.value" :max="management.totalPages.value" @update:model-value="management.setPage" />
+    <q-dialog :model-value="details !== null" @update:model-value="details = null"><q-card v-if="details" class="dialog"><q-card-section><h2>Detalhes da coleta</h2><p>{{ details.donor?.name }} · {{ details.donor?.phone ?? details.donor?.email }}</p><p v-if="details.address">{{ details.address.street }}, {{ details.address.number }} {{ details.address.complement }} · {{ details.address.district }}, {{ details.address.city }}/{{ details.address.state }} · {{ formatZipCode(details.address.zipCode) }}<br>{{ details.address.reference }}</p><p>Observações: {{ details.notes || 'Nenhuma' }}</p><div v-for="item in details.items" :key="item.itemId">{{ item.name }}: previsto {{ item.expectedQuantity }} {{ item.unit }} · recebido {{ item.receivedQuantity }} {{ item.unit }}</div></q-card-section><q-card-actions align="right"><q-btn flat label="Fechar" v-close-popup /></q-card-actions></q-card></q-dialog>
+  </q-page>
+</template>
+<style scoped>
+.management { max-width: 1300px; margin: auto; padding: 32px; }.management h1 { font-size: 32px; margin: 0; }.management h2 { font-size: 18px; margin: 0; }.filters { display: grid; grid-template-columns: 2fr 1fr auto; gap: 12px; }.statuses,.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }.cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(320px,1fr)); gap: 16px; }.heading { display: flex; justify-content: space-between; }.state { padding: 48px; text-align: center; }.dialog { min-width: min(90vw,500px); } @media(max-width:700px) { .filters { grid-template-columns: 1fr; }.management { padding: 20px; } }
+</style>
