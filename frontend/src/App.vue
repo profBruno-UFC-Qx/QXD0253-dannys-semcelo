@@ -38,6 +38,7 @@ async function openCampaigns(action: 'create' | 'search') {
           <router-link to="/" class="public-link" :class="{ 'public-link-active': route.path === '/' }">Mural</router-link>
           <router-link to="/sobre" class="public-link" :class="{ 'public-link-active': route.path === '/sobre' }">Sobre</router-link>
           <router-link v-if="auth.user" to="/perfil" class="public-link" :class="{ 'public-link-active': route.path === '/perfil' }">Perfil</router-link>
+          <router-link v-if="auth.user?.role === 'DOADOR'" to="/historico" class="public-link" :class="{ 'public-link-active': route.path === '/historico' }">Histórico</router-link>
           <router-link v-if="['ADMINISTRADOR', 'VOLUNTARIO'].includes(auth.user?.role ?? '')" to="/estoque" class="public-link" :class="{ 'public-link-active': route.path === '/estoque' }">Estoque</router-link>
           <router-link v-if="auth.user?.role === 'ADMINISTRADOR'" to="/admin" class="public-link" :class="{ 'public-link-active': route.path === '/admin' }">Gestão</router-link>
         </nav>
@@ -46,6 +47,7 @@ async function openCampaigns(action: 'create' | 'search') {
             <q-menu>
               <q-list style="min-width: 160px">
                 <q-item clickable v-close-popup to="/perfil"><q-item-section>Meu perfil</q-item-section></q-item>
+                <q-item v-if="auth.user?.role === 'DOADOR'" clickable v-close-popup to="/historico"><q-item-section>Histórico</q-item-section></q-item>
                 <q-item clickable v-close-popup @click="logout"><q-item-section>Sair</q-item-section></q-item>
               </q-list>
             </q-menu>
@@ -101,6 +103,7 @@ async function openCampaigns(action: 'create' | 'search') {
             <q-menu>
               <q-list style="min-width: 160px">
                 <q-item clickable v-close-popup to="/perfil"><q-item-section>Meu perfil</q-item-section></q-item>
+                <q-item v-if="auth.user?.role === 'DOADOR'" clickable v-close-popup to="/historico"><q-item-section>Histórico</q-item-section></q-item>
                 <q-item clickable v-close-popup @click="logout"><q-item-section>Sair</q-item-section></q-item>
               </q-list>
             </q-menu>
