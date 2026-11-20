@@ -1,4 +1,4 @@
-import type { CreateSchedulePayload, CreatedSchedule, ScheduleAddress, ScheduleShift } from '../types/schedule'
+import type { CreateSchedulePayload, CreatedSchedule, ScheduleAddress, ScheduleShift, ScheduleStatus, SchedulePage } from '../types/schedule'
 import { ScheduleApiError } from '../types/schedule'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -25,18 +25,19 @@ function parseAddress(value: unknown): ScheduleAddress | null {
   return { street: value.rua as string, number: value.numero as string | null, complement: value.complemento as string | null, district: value.bairro as string, city: value.cidade as string, state: value.uf as string, zipCode: value.cep as string, reference: value.pontoReferencia as string | null }
 }
 function parseSchedule(value: unknown): CreatedSchedule | null {
-  if (!isRecord(value) || !['id', 'doacaoId', 'campanhaId', 'doadorId', 'status', 'dataColeta', 'criadoEm'].every((key) => typeof value[key] === 'string') || (value.turno !== 'MANHA' && value.turno !== 'TARDE')) return null
+  if (!isRecord(value) || !['id', 'doacaoId', 'doadorId', 'status', 'criadoEm'].every((key) => typeof value[key] === 'string') || (value.turno !== null && value.turno !== 'MANHA' && value.turno !== 'TARDE')) return null
   if (value.observacoes !== null && typeof value.observacoes !== 'string') return null
-  if (!scheduleStatuses.includes(value.status as string) || !isCivilDate(value.dataColeta)) return null
+  if (!scheduleStatuses.includes(value.status as string) || (value.dataColeta !== null && !isCivilDate(value.dataColeta)) || (value.campanhaId !== null && typeof value.campanhaId !== 'string')) return null
+  if (value.campanha !== null && value.campanha !== undefined && (!isRecord(value.campanha) || typeof value.campanha.id !== 'string' || typeof value.campanha.titulo !== 'string')) return null
   const address = parseAddress(value.endereco)
-  if (!address || !Array.isArray(value.itens)) return null
+  if ((value.endereco !== null && !address) || !Array.isArray(value.itens)) return null
   const items = value.itens.map((item) => {
     if (!isRecord(item) || ['itemId', 'nome', 'unidadeMedida', 'quantidadePrevista', 'quantidadeRecebida'].some((key) => typeof item[key] !== 'string')) return null
     if (!isQuantity(item.quantidadePrevista, false) || !isQuantity(item.quantidadeRecebida, true)) return null
     return { itemId: item.itemId as string, name: item.nome as string, unit: item.unidadeMedida as string, expectedQuantity: item.quantidadePrevista as string, receivedQuantity: item.quantidadeRecebida as string }
   })
   if (items.some((item) => item === null)) return null
-  return { id: value.id as string, donationId: value.doacaoId as string, campaignId: value.campanhaId as string, donorId: value.doadorId as string, status: value.status as string, collectionDate: value.dataColeta as string, shift: value.turno as ScheduleShift, notes: value.observacoes as string | null, address, items: items as NonNullable<(typeof items)[number]>[], createdAt: value.criadoEm as string }
+  return { id: value.id as string, donationId: value.doacaoId as string, campaignId: value.campanhaId as string | null, campaign: isRecord(value.campanha) ? { id: value.campanha.id as string, title: value.campanha.titulo as string } : null, donorId: value.doadorId as string, status: value.status as ScheduleStatus, collectionDate: value.dataColeta as string | null, shift: value.turno as ScheduleShift | null, notes: value.observacoes as string | null, address, items: items as NonNullable<(typeof items)[number]>[], createdAt: value.criadoEm as string }
 }
 export async function createSchedule(token: string, input: CreateSchedulePayload): Promise<CreatedSchedule> {
   const response = await fetch('/api/agendamentos', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
@@ -47,6 +48,32 @@ export async function createSchedule(token: string, input: CreateSchedulePayload
     throw new ScheduleApiError(typeof record.erro === 'string' ? record.erro : 'Não foi possível criar o agendamento.', response.status, typeof record.codigo === 'string' ? record.codigo : undefined)
   }
   const schedule = isRecord(body) ? parseSchedule(body.agendamento) : null
-  if (!schedule) throw new Error('Resposta inválida da API de agendamentos.')
+  if (!schedule || !schedule.collectionDate || !schedule.shift || !schedule.address) throw new Error('Resposta inválida da API de agendamentos.')
+  return schedule
+}
+
+async function scheduleRequest(token: string, path: string, method: string): Promise<unknown> {
+  const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}` } })
+  let body: unknown
+  try { body = await response.json() } catch { throw new ScheduleApiError('Resposta inválida da API de agendamentos.', response.status) }
+  if (!response.ok) {
+    const record = isRecord(body) ? body : {}
+    throw new ScheduleApiError(typeof record.erro === 'string' ? record.erro : 'Não foi possível concluir a operação.', response.status, typeof record.codigo === 'string' ? record.codigo : undefined)
+  }
+  return body
+}
+export async function listSchedules(token: string, options: { status?: ScheduleStatus; page?: number; limit?: number } = {}): Promise<SchedulePage> {
+  const params = new URLSearchParams({ page: String(options.page ?? 1), limit: String(options.limit ?? 20) })
+  if (options.status) params.set('status', options.status)
+  const body = await scheduleRequest(token, `/api/agendamentos?${params}`, 'GET')
+  if (!isRecord(body) || !Array.isArray(body.agendamentos) || !Number.isSafeInteger(body.pagina) || !Number.isSafeInteger(body.limite) || !Number.isSafeInteger(body.total) || !Number.isSafeInteger(body.totalPaginas)) throw new Error('Resposta inválida da API de agendamentos.')
+  const schedules = body.agendamentos.map(parseSchedule)
+  if (schedules.some((schedule) => !schedule)) throw new Error('Resposta inválida da API de agendamentos.')
+  return { schedules: schedules as CreatedSchedule[], page: body.pagina as number, limit: body.limite as number, total: body.total as number, totalPages: body.totalPaginas as number }
+}
+export async function cancelSchedule(token: string, scheduleId: string): Promise<CreatedSchedule> {
+  const body = await scheduleRequest(token, `/api/agendamentos/${encodeURIComponent(scheduleId)}`, 'DELETE')
+  const schedule = isRecord(body) ? parseSchedule(body.agendamento) : null
+  if (!schedule || schedule.status !== 'CANCELADO') throw new Error('Resposta inválida da API de agendamentos.')
   return schedule
 }

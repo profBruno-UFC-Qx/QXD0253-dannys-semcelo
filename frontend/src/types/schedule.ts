@@ -1,5 +1,7 @@
 import type { ProfileAddress } from '../api/profile'
 
+export type ScheduleStatus = 'PENDENTE' | 'CONFIRMADO' | 'EM_ROTA' | 'COLETADO' | 'CONCLUIDO' | 'CANCELADO' | 'RECUSADO'
+export type SchedulePage = { schedules: CreatedSchedule[]; page: number; limit: number; total: number; totalPages: number }
 export type ScheduleShift = 'MANHA' | 'TARDE'
 export type ScheduleAddress = ProfileAddress
 export type ScheduleItemInput = { itemId: string; quantidadePrevista: string }
@@ -16,8 +18,9 @@ export type CreateSchedulePayload = {
   observacoes: string | null
 }
 export type CreatedSchedule = {
-  id: string; donationId: string; campaignId: string; donorId: string; status: string
-  collectionDate: string; shift: ScheduleShift; notes: string | null; address: ScheduleAddress
+  id: string; donationId: string; campaignId: string | null; donorId: string; status: ScheduleStatus
+  collectionDate: string | null; shift: ScheduleShift | null; notes: string | null; address: ScheduleAddress | null
+  campaign: { id: string; title: string } | null
   items: Array<{ itemId: string; name: string; unit: string; expectedQuantity: string; receivedQuantity: string }>
   createdAt: string
 }

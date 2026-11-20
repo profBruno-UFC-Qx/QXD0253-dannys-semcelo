@@ -34,3 +34,18 @@ describe('schedule API', () => {
     await expect(createSchedule('token', {} as never)).rejects.toThrow('Resposta inválida da API de agendamentos.')
   })
 })
+
+it('lists historical appointments with nullable fields and cancels them', async () => {
+  const { listSchedules, cancelSchedule } = await import('../src/services/schedule-api')
+  const historical = { ...valid.agendamento, dataColeta: null, turno: null, endereco: null, campanha: { id: 'c', titulo: 'Campanha' } }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ agendamentos: [historical], pagina: 1, limite: 20, total: 1, totalPaginas: 1 }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ agendamento: { ...historical, status: 'CANCELADO' } }), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+  const page = await listSchedules('token', { status: 'PENDENTE' })
+  expect(page.schedules[0].campaign?.title).toBe('Campanha')
+  expect(page.schedules[0].address).toBeNull()
+  expect(fetchMock.mock.calls[0][0]).toContain('status=PENDENTE')
+  expect((await cancelSchedule('token', 'a/b')).status).toBe('CANCELADO')
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/agendamentos/a%2Fb')
+})
