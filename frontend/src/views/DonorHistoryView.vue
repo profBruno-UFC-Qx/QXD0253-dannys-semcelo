@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { formatCampaignDate } from '../utils/campaign-format'
 import { formatScheduleShift, formatZipCode } from './schedule-collection'
@@ -8,6 +8,7 @@ import type { CreatedSchedule, ScheduleStatus } from '../types/schedule'
 const auth = useAuthStore()
 const history = useDonorHistory(computed(() => auth.token))
 const receipt = ref<CreatedSchedule | null>(null)
+watch(() => auth.token, () => { receipt.value = null }, { flush: 'sync' })
 const filters: Array<{ label: string; value: '' | ScheduleStatus }> = [
   { label: 'Todos', value: '' }, { label: 'Pendente', value: 'PENDENTE' },
   { label: 'Confirmado', value: 'CONFIRMADO' }, { label: 'Em Rota', value: 'EM_ROTA' },

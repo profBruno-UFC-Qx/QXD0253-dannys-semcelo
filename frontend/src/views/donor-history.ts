@@ -35,6 +35,9 @@ export function useDonorHistory(token: Ref<string | null>, dependencies = { list
     try {
       const updated = await dependencies.cancel(sessionToken, id)
       if (token.value !== sessionToken) return false
+      const hadPendingListing = loading.value
+      const mutationVersion = ++requestId
+      loading.value = false
       if (statusFilter.value === 'PENDENTE' && schedules.value.some((schedule) => schedule.id === id)) {
         schedules.value = schedules.value.filter((schedule) => schedule.id !== id)
         total.value = Math.max(0, total.value - 1)
@@ -42,6 +45,7 @@ export function useDonorHistory(token: Ref<string | null>, dependencies = { list
         if (schedules.value.length === 0 && page.value > 1) setPage(page.value - 1)
       }
       else schedules.value = schedules.value.map((schedule) => schedule.id === id ? updated : schedule)
+      if (hadPendingListing && requestId === mutationVersion) void load()
       return true
     } catch (error) { cancelErrorMessage.value = error instanceof Error ? error.message : 'Não foi possível cancelar o agendamento.'; return false }
     finally { cancellingId.value = null }

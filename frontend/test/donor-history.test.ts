@@ -5,6 +5,27 @@ import type { CreatedSchedule, ScheduleStatus } from '../src/types/schedule'
 const schedule = { id: 'id', status: 'PENDENTE', items: [{ name: 'Arroz', unit: 'kg', expectedQuantity: '3' }] } as CreatedSchedule
 async function settle() { await Promise.resolve(); await nextTick(); await Promise.resolve() }
 describe('donor history', () => {
+  it('discards a pending listing after cancellation and refreshes the active filter', async () => {
+    let finishOld!: (value: unknown) => void
+    let finishCancel!: (value: unknown) => void
+    const list = vi.fn().mockResolvedValueOnce({ schedules: [schedule], total: 1, totalPages: 1 })
+      .mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve }))
+      .mockResolvedValueOnce({ schedules: [], total: 0, totalPages: 0 })
+    const history = useDonorHistory(ref('token'), {
+      list, cancel: vi.fn().mockImplementation(() => new Promise((resolve) => { finishCancel = resolve })),
+    })
+    await settle()
+    const cancellation = history.cancelPendingSchedule('id')
+    history.setStatusFilter('PENDENTE')
+    finishCancel({ ...schedule, status: 'CANCELADO' })
+    expect(await cancellation).toBe(true)
+    await settle()
+    finishOld({ schedules: [schedule], total: 1, totalPages: 1 })
+    await settle()
+    expect(history.schedules.value).toEqual([])
+    expect(history.total.value).toBe(0)
+    expect(list).toHaveBeenCalledTimes(3)
+  })
   it('permits cancellation only while pending and formats items', () => {
     for (const status of ['PENDENTE', 'CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'] as ScheduleStatus[]) expect(canCancelSchedule({ status })).toBe(status === 'PENDENTE')
     expect(formatScheduleItemsSummary(schedule.items)).toBe('3 kg de Arroz')
