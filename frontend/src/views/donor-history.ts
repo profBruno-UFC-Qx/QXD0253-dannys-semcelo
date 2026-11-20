@@ -1,0 +1,44 @@
+import { ref, watch, type Ref } from 'vue'
+import { listSchedules, cancelSchedule } from '../services/schedule-api'
+import type { CreatedSchedule, ScheduleStatus } from '../types/schedule'
+import { formatCampaignQuantity } from './campaign-detail'
+export function canCancelSchedule(schedule: Pick<CreatedSchedule, 'status'>): boolean { return schedule.status === 'PENDENTE' }
+export function formatScheduleItemsSummary(items: CreatedSchedule['items']): string {
+  return items.map((item) => `${formatCampaignQuantity(item.expectedQuantity)} ${item.unit} de ${item.name}`).join(', ')
+}
+export function useDonorHistory(token: Ref<string | null>, dependencies = { list: listSchedules, cancel: cancelSchedule }) {
+  const schedules = ref<CreatedSchedule[]>([])
+  const statusFilter = ref<'' | ScheduleStatus>('')
+  const page = ref(1), totalPages = ref(0), total = ref(0)
+  const loading = ref(false), errorMessage = ref(''), cancellingId = ref<string | null>(null), cancelErrorMessage = ref('')
+  let requestId = 0
+  async function load() {
+    const request = ++requestId
+    if (!token.value) { schedules.value = []; loading.value = false; return }
+    loading.value = true; errorMessage.value = ''
+    try {
+      const result = await dependencies.list(token.value, { page: page.value, limit: 20, ...(statusFilter.value ? { status: statusFilter.value } : {}) })
+      if (request !== requestId) return
+      schedules.value = result.schedules; total.value = result.total; totalPages.value = result.totalPages
+    } catch (error) { if (request === requestId) errorMessage.value = error instanceof Error ? error.message : 'Não foi possível carregar seu histórico.' }
+    finally { if (request === requestId) loading.value = false }
+  }
+  watch(token, () => { page.value = 1; void load() }, { immediate: true })
+  function setStatusFilter(status: '' | ScheduleStatus) { statusFilter.value = status; page.value = 1; void load() }
+  function setPage(next: number) { page.value = next; void load() }
+  async function cancelPendingSchedule(id: string): Promise<boolean> {
+    const target = schedules.value.find((schedule) => schedule.id === id)
+    if (!target || !canCancelSchedule(target) || cancellingId.value || !token.value) return false
+    const sessionToken = token.value
+    cancellingId.value = id; cancelErrorMessage.value = ''
+    try {
+      const updated = await dependencies.cancel(sessionToken, id)
+      if (token.value !== sessionToken) return false
+      if (statusFilter.value === 'PENDENTE' && schedules.value.some((schedule) => schedule.id === id)) { schedules.value = schedules.value.filter((schedule) => schedule.id !== id); total.value = Math.max(0, total.value - 1); totalPages.value = Math.ceil(total.value / 20) }
+      else schedules.value = schedules.value.map((schedule) => schedule.id === id ? updated : schedule)
+      return true
+    } catch (error) { cancelErrorMessage.value = error instanceof Error ? error.message : 'Não foi possível cancelar o agendamento.'; return false }
+    finally { cancellingId.value = null }
+  }
+  return { schedules, statusFilter, page, totalPages, total, loading, errorMessage, cancellingId, cancelErrorMessage, setStatusFilter, setPage, cancelPendingSchedule, load }
+}
