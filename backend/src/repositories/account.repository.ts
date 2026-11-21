@@ -1,3 +1,4 @@
+import { encryptMessage } from '../services/email-outbox.service.js'
 import { prisma } from '../database/prisma.js'
 import type { AccountDetails } from '../types/account.js'
 
@@ -69,8 +70,10 @@ export async function saveEmailChange(input: {
   email: string
   tokenHash: string
   expiresAt: Date
+  verificationUrl?: string
 }): Promise<void> {
-  await prisma.verificacaoEmailPendente.upsert({
+  await prisma.$transaction(async (transaction) => {
+  await transaction.verificacaoEmailPendente.upsert({
     where: { usuarioId: input.userId },
     create: {
       usuarioId: input.userId,
@@ -84,6 +87,8 @@ export async function saveEmailChange(input: {
       expiraEm: input.expiresAt,
       criadoEm: new Date(),
     },
+  })
+  if (input.verificationUrl) await transaction.emailOutbox.create({ data: { kind: 'VERIFY_EMAIL', payload: encryptMessage({ kind: 'VERIFY_EMAIL', email: input.email, url: input.verificationUrl }) } })
   })
 }
 
@@ -120,6 +125,7 @@ export async function completeEmailChange(tokenHash: string, now: Date) {
       })
       await transaction.verificacaoEmailPendente.deleteMany({ where: { usuarioId: pending.usuarioId } })
 
+      await transaction.emailOutbox.create({ data: { kind: 'EMAIL_CHANGED', payload: encryptMessage({ kind: 'EMAIL_CHANGED', previousEmail: previousUser.email, email: pending.email }) } })
       return { email: pending.email, previousEmail: previousUser.email }
     })
   } catch (error) {

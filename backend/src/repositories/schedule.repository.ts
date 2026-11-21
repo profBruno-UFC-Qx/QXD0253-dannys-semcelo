@@ -1,3 +1,5 @@
+import { withIdempotency } from './idempotency.repository.js'
+import { ScheduleValidationError } from '../errors/schedule.errors.js'
 import { prisma } from '../database/prisma.js'
 
 import type { CreateScheduleInput, ScheduleAddress } from '../types/schedule.js'
@@ -7,10 +9,10 @@ import { Prisma } from '../generated/prisma-client/client.ts'
 import type { UpdateDonorScheduleInput, UpdateScheduleStatusInput, ScheduleListFilters } from '../types/schedule.js'
 
 const allowedNextStatuses: Record<string, string[]> = {
-  PENDENTE: ['CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'],
-  CONFIRMADO: ['EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'],
-  EM_ROTA: ['COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'],
-  COLETADO: [],
+  PENDENTE: ['CONFIRMADO', 'CANCELADO', 'RECUSADO'],
+  CONFIRMADO: ['EM_ROTA', 'CANCELADO', 'RECUSADO'],
+  EM_ROTA: ['COLETADO', 'CANCELADO', 'RECUSADO'],
+  COLETADO: ['CONCLUIDO'],
   CONCLUIDO: [],
   CANCELADO: [],
   RECUSADO: [],
@@ -29,8 +31,8 @@ async function lockAcceptedItems(
   return items.length === itemIds.length && items.every((item) => item.ativo && item.aceito)
 }
 
-export async function createSchedule(donorId: string, input: CreateScheduleInput) {
-  return prisma.$transaction(async (transaction) => {
+export async function createSchedule(donorId: string, input: CreateScheduleInput, key?: string) {
+  return withIdempotency(donorId, 'schedule-create', key, input, async (transaction) => {
     const lockedCampaign = await transaction.$queryRaw<Array<{ id: string }>>(Prisma.sql`
       SELECT id FROM campanha WHERE id = ${input.campanhaId}::uuid FOR SHARE
     `)
@@ -167,19 +169,25 @@ export async function updateScheduleStatus(
       })
     }
 
-    if (input.status === 'COLETADO' || input.status === 'CONCLUIDO') {
+    if (input.status === 'CONCLUIDO') {
+      if (donation.status === 'EFETIVADA') return { kind: 'invalid-transition' as const }
+      const received = new Map(input.itens?.map((item) => [item.itemId, item.quantidadeRecebida]))
+      if (!donation.itens.length || received.size !== donation.itens.length
+        || donation.itens.some((item) => !received.has(item.itemId))) {
+        throw new ScheduleValidationError('Confira exatamente os itens desta doação.')
+      }
       const occurredAt = new Date()
       await transaction.doacao.update({
         where: { id: donation.id },
         data: { status: 'EFETIVADA', efetivadaEm: occurredAt },
       })
       for (const donationItem of donation.itens) {
-        const inventoryRows = await transaction.$queryRaw<Array<{ quantidade_atual: Prisma.Decimal }>>(Prisma.sql`
-          SELECT quantidade_atual FROM item WHERE id = ${donationItem.itemId}::uuid FOR UPDATE
+        const inventoryRows = await transaction.$queryRaw<Array<{ quantidade_atual: Prisma.Decimal; ativo: boolean }>>(Prisma.sql`
+          SELECT quantidade_atual, ativo FROM item WHERE id = ${donationItem.itemId}::uuid FOR UPDATE
         `)
         const inventory = inventoryRows[0]
-        if (!inventory) throw new Error('SCHEDULE_ITEM_UNAVAILABLE')
-        const expectedQuantity = new Prisma.Decimal(donationItem.quantidadePrevista)
+        if (!inventory || !inventory.ativo) throw new Error('SCHEDULE_ITEM_UNAVAILABLE')
+        const expectedQuantity = new Prisma.Decimal(received.get(donationItem.itemId)!)
         if (inventory.quantidade_atual.plus(expectedQuantity).greaterThan('999999999.999')) {
           throw new Error('SCHEDULE_INVENTORY_CAPACITY_EXCEEDED')
         }
@@ -188,7 +196,7 @@ export async function updateScheduleStatus(
           SET quantidade_atual = quantidade_atual + ${expectedQuantity}
           WHERE id = ${donationItem.itemId}::uuid
         `)
-        await transaction.$queryRaw(Prisma.sql`
+        if (expectedQuantity.greaterThan(0)) await transaction.$queryRaw(Prisma.sql`
           INSERT INTO movimentacao_estoque
             (id, item_id, responsavel_id, tipo, quantidade, ocorrida_em, observacao)
           VALUES (
@@ -203,7 +211,7 @@ export async function updateScheduleStatus(
         `)
         await transaction.doacaoItem.update({
           where: { id: donationItem.id },
-          data: { quantidadeRecebida: donationItem.quantidadePrevista },
+          data: { quantidadeRecebida: expectedQuantity },
         })
       }
     }
@@ -294,7 +302,7 @@ export async function listSchedules(filters: ScheduleListFilters) {
       transaction.agendamento.count({ where }),
     ])
     return { agendamentos: schedules, total }
-  })
+  }, { isolationLevel: 'RepeatableRead' })
 }
 
 const donorEditableStatuses = ['PENDENTE', 'CONFIRMADO']

@@ -4,6 +4,7 @@ export type OperationalScheduleStatus = Exclude<ScheduleStatus, 'PENDENTE'>
 
 export type UpdateScheduleStatusInput = {
   status: OperationalScheduleStatus
+  itens?: Array<{ itemId: string; quantidadeRecebida: string }>
   observacoes?: string | null
 }
 

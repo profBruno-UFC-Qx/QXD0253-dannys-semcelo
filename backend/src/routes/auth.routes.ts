@@ -5,6 +5,7 @@ import {
   registerDonorHandler,
 } from '../controllers/auth.controller.js'
 import { authenticateToken } from '../middleware/authentication.middleware.js'
+import { registrationRateLimiter } from '../middleware/registration-rate-limit.middleware.js'
 import { loginRateLimiter } from '../middleware/login-rate-limit.middleware.js'
 import { createProfileGetHandler, createProfileUpdateHandler } from '../controllers/profile.controller.js'
 import {
@@ -26,7 +27,7 @@ import {
 
 export const authRouter = Router()
 
-authRouter.post('/cadastro', registerDonorHandler)
+authRouter.post('/cadastro', registrationRateLimiter, registerDonorHandler)
 authRouter.post('/login', loginRateLimiter, loginHandler)
 authRouter.get('/me', authenticateToken, currentUserHandler)
 authRouter.get('/perfil', authenticateToken, createProfileGetHandler())

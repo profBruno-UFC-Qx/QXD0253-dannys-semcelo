@@ -39,6 +39,8 @@ export type PasswordResetRepository = {
     expiresAt: Date
     requestedAt: Date
     cooldownBefore: Date
+    resetUrl?: string
+    email?: string
   }) => Promise<boolean>
   deleteRequest: (tokenHash: string) => Promise<void>
   consumeAndUpdatePassword: (tokenHash: string, now: Date, passwordHash: string) => Promise<{ email: string } | null>
@@ -53,6 +55,7 @@ export type PasswordResetDependencies = {
   now: () => Date
   wait: (durationMs: number) => Promise<void>
   webBaseUrl: string
+  queueNotifications?: boolean
 }
 
 const defaultDependencies: PasswordResetDependencies = {
@@ -69,6 +72,7 @@ const defaultDependencies: PasswordResetDependencies = {
   now: () => new Date(),
   wait: (durationMs) => new Promise((resolve) => setTimeout(resolve, durationMs)),
   webBaseUrl: env.frontendUrl,
+  queueNotifications: true,
 }
 
 function hashToken(token: string): string {
@@ -91,6 +95,8 @@ export async function requestPasswordReset(
     if (!tokenPattern.test(token)) throw new Error('O gerador de token produziu um valor inválido.')
     const tokenHash = hashToken(token)
     const requestedAt = dependencies.now()
+    const url = new URL('/redefinir-senha', dependencies.webBaseUrl)
+    url.searchParams.set('token', token)
     const saved = await dependencies.repository.saveRequest({
       userId: account.id,
       sessionVersion: account.sessionVersion,
@@ -98,20 +104,16 @@ export async function requestPasswordReset(
       expiresAt: new Date(requestedAt.getTime() + resetLifetimeMs),
       requestedAt,
       cooldownBefore: new Date(requestedAt.getTime() - requestCooldownMs),
+      ...(dependencies.queueNotifications ? { resetUrl: url.toString(), email } : {}),
     })
     if (!saved) return
-
-    const url = new URL('/redefinir-senha', dependencies.webBaseUrl)
-    url.searchParams.set('token', token)
-    try {
-      await dependencies.sendResetEmail(email, url.toString())
-    } catch {
-      try {
-        await dependencies.repository.deleteRequest(tokenHash)
-      } catch {
-        console.error('Não foi possível limpar uma solicitação de redefinição sem entrega.')
+    if (!dependencies.queueNotifications) {
+      try { await dependencies.sendResetEmail(email, url.toString()) }
+      catch {
+        try { await dependencies.repository.deleteRequest(tokenHash) }
+        catch { console.error('Não foi possível limpar uma solicitação de redefinição sem entrega.') }
+        console.error('Não foi possível enviar um e-mail de redefinição de senha.')
       }
-      console.error('Não foi possível enviar um e-mail de redefinição de senha.')
     }
   } finally {
     await dependencies.wait(Math.max(0, minimumResponseMs - (Date.now() - startedAt)))
@@ -134,9 +136,8 @@ export async function resetPassword(
   )
   if (!result) throw new InvalidPasswordResetTokenError()
 
-  try {
-    await dependencies.sendResetNotice(result.email)
-  } catch {
-    console.error('Não foi possível enviar o aviso de redefinição de senha.')
+  if (!dependencies.queueNotifications) {
+    try { await dependencies.sendResetNotice(result.email) }
+    catch { console.error('Não foi possível enviar o aviso de redefinição de senha.') }
   }
 }

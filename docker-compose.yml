@@ -25,6 +25,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
       DATABASE_URL: postgresql://${POSTGRES_USER:-ong}:${POSTGRES_PASSWORD:-ong_dev_password}@db:5432/${POSTGRES_DB:-ong}
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET com pelo menos 32 bytes}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}

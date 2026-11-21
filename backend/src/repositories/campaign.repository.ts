@@ -40,6 +40,24 @@ function toCampaign(record: {
   }
 }
 
+function toCampaignAuditSnapshot(record: {
+  titulo: string
+  descricao: string
+  fotoUrl: string | null
+  inicioEm: Date
+  encerraEm: Date | null
+  status: string
+}) {
+  return {
+    titulo: record.titulo,
+    descricao: record.descricao,
+    fotoUrl: record.fotoUrl,
+    inicioEm: record.inicioEm.toISOString(),
+    encerraEm: record.encerraEm?.toISOString() ?? null,
+    status: record.status,
+  }
+}
+
 const campaignSelection = {
   id: true,
   titulo: true,
@@ -198,11 +216,11 @@ export async function listActiveCampaignItems(): Promise<Array<{ id: string; nam
   return items.map((item) => ({ id: item.id, name: item.nome, unit: item.unidadeMedida, categoryId: item.categoriaId, categoryName: item.categoria.nome }))
 }
 
-export async function updateCampaign(id: string, input: Partial<CampaignInput>, expectedVersion: number): Promise<Campaign | null> {
+export async function updateCampaign(id: string, input: Partial<CampaignInput>, expectedVersion: number, administratorId: string): Promise<Campaign | null> {
   return prisma.$transaction(async (transaction) => {
     const existing = await transaction.campanha.findUnique({
       where: { id },
-      select: { status: true, versao: true, metas: { select: { itemId: true } } },
+      select: { status: true, versao: true, titulo: true, descricao: true, fotoUrl: true, inicioEm: true, encerraEm: true, metas: { select: { itemId: true } } },
     })
     if (!existing) return null
     if (existing.status === 'ENCERRADA') {
@@ -236,8 +254,23 @@ export async function updateCampaign(id: string, input: Partial<CampaignInput>, 
     if (updatedCount.count === 0) {
       throw new CampaignConflictError('A campanha foi alterada por outra operação. Recarregue os dados e tente novamente.', 'EDICAO_CONCORRENTE')
     }
-    const updated = await transaction.campanha.findUnique({ where: { id }, select: campaignSelection })
-    return updated ? toCampaign(updated) : null
+    const updated = await transaction.campanha.findUniqueOrThrow({ where: { id }, select: campaignSelection })
+    await transaction.auditoriaCampanha.create({
+      data: {
+        administradorId: administratorId,
+        campanhaIdSnapshot: id,
+        acao: 'EDICAO',
+        resultado: 'SUCESSO',
+        detalhes: {
+          campos: Object.keys(input),
+          antes: toCampaignAuditSnapshot(existing),
+          depois: toCampaignAuditSnapshot(updated),
+          versaoAnterior: existing.versao,
+          versaoNova: updated.versao,
+        },
+      },
+    })
+    return toCampaign(updated)
   }, { isolationLevel: 'Serializable' })
 }
 

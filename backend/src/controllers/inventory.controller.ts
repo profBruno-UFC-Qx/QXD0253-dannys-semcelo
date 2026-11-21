@@ -1,3 +1,4 @@
+import { IdempotencyConflictError, IdempotencyValidationError } from '../repositories/idempotency.repository.js'
 import type { RequestHandler } from 'express'
 import { InventoryCapacityError, InventoryConflictError, InventoryNotFoundError, InventoryValidationError, registerMovement } from '../services/inventory.service.js'
 
@@ -12,14 +13,16 @@ export function createMovementHandler(): RequestHandler {
       const itemId = request.params.id
       if (typeof itemId !== 'string') { response.status(400).json({ erro: 'Identificador do item inválido.' }); return }
       if (!request.user) { response.status(401).json({ erro: 'Autenticação obrigatória.' }); return }
-      const movement = await registerMovement(itemId, request.user.id, body)
+      const movement = await registerMovement(itemId, request.user.id, body, undefined, request.get?.('Idempotency-Key'))
       response.status(201).json({ movimentacao: {
         id: movement.id, itemId: movement.itemId, responsavelId: movement.responsibleId,
         tipo: movement.type, quantidade: movement.quantity, ocorridaEm: movement.occurredAt,
         observacao: movement.note, quantidadeAtual: movement.quantityAfter,
       } })
     } catch (error) {
-      if (error instanceof InventoryValidationError) response.status(400).json({ erro: error.message || 'Dados inválidos.' })
+      if (error instanceof IdempotencyValidationError) response.status(400).json({ erro: error.message, codigo: 'IDEMPOTENCIA_INVALIDA' })
+      else if (error instanceof IdempotencyConflictError) response.status(409).json({ erro: error.message, codigo: 'IDEMPOTENCIA_CONFLITO' })
+      else if (error instanceof InventoryValidationError) response.status(400).json({ erro: error.message || 'Dados inválidos.' })
       else if (error instanceof InventoryNotFoundError) response.status(404).json({ erro: 'Item não encontrado ou inativo.' })
       else if (error instanceof InventoryConflictError) response.status(409).json({ erro: 'Estoque insuficiente.', codigo: 'ESTOQUE_INSUFICIENTE' })
       else if (error instanceof InventoryCapacityError) response.status(409).json({ erro: 'Limite do saldo de estoque excedido.', codigo: 'LIMITE_ESTOQUE_EXCEDIDO' })

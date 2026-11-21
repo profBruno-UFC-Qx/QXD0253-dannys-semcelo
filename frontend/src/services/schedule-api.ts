@@ -41,7 +41,7 @@ function parseSchedule(value: unknown): CreatedSchedule | null {
   return { ...(isRecord(value.doador) ? { donor: { id: value.doador.id as string, name: value.doador.nome as string, email: value.doador.email as string, phone: value.doador.telefone as string | null } } : {}), id: value.id as string, donationId: value.doacaoId as string, campaignId: value.campanhaId as string | null, campaign: isRecord(value.campanha) ? { id: value.campanha.id as string, title: value.campanha.titulo as string } : null, donorId: value.doadorId as string, status: value.status as ScheduleStatus, collectionDate: value.dataColeta as string | null, shift: value.turno as ScheduleShift | null, notes: value.observacoes as string | null, address, items: items as NonNullable<(typeof items)[number]>[], createdAt: value.criadoEm as string }
 }
 export async function createSchedule(token: string, input: CreateSchedulePayload): Promise<CreatedSchedule> {
-  const response = await fetch('/api/agendamentos', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
+  const response = await fetch('/api/agendamentos', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(input) })
   let body: unknown
   try { body = await response.json() } catch { throw new Error('Resposta inválida da API de agendamentos.') }
   if (!response.ok) {
@@ -103,7 +103,7 @@ export async function listScheduleCampaignOptions(token: string): Promise<Array<
   return campaigns
 }
 
-export async function updateScheduleStatus(token: string, scheduleId: string, input: { status: OperationalScheduleStatus; observacoes?: string | null }): Promise<CreatedSchedule> {
+export async function updateScheduleStatus(token: string, scheduleId: string, input: { status: OperationalScheduleStatus; itens?: Array<{ itemId: string; quantidadeRecebida: string }>; observacoes?: string | null }): Promise<CreatedSchedule> {
   const body = await scheduleRequest(token, `/api/agendamentos/${encodeURIComponent(scheduleId)}/status`, 'PATCH', input)
   const schedule = isRecord(body) ? parseSchedule(body.agendamento) : null
   if (!schedule) throw new Error('Resposta inválida da API de agendamentos.')

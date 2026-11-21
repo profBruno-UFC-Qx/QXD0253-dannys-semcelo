@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { test } from 'node:test'
+
+const databaseUrl = process.env.TEST_DATABASE_URL
+
+test('idempotency and email outbox persist atomically', {
+  skip: databaseUrl ? false : 'Configure TEST_DATABASE_URL para habilitar integração.',
+}, async () => {
+  assert.ok(databaseUrl)
+  assert.match(decodeURIComponent(new URL(databaseUrl).pathname.slice(1)), /(?:^|[-_])test$/i)
+  process.env.DATABASE_URL = databaseUrl
+  process.env.JWT_SECRET ??= 'integration-test-secret-at-least-32-bytes'
+  const [{ prisma }, { createSchedule }, { createInventoryMovement }, { saveEmailChange }, { IdempotencyConflictError }] = await Promise.all([
+    import('../src/database/prisma.js'),
+    import('../src/repositories/schedule.repository.js'),
+    import('../src/repositories/inventory.repository.js'),
+    import('../src/repositories/account.repository.js'),
+    import('../src/repositories/idempotency.repository.js'),
+  ])
+  const userId = randomUUID(), adminId = randomUUID(), categoryId = randomUUID(), itemId = randomUUID(), campaignId = randomUUID()
+  const suffix = randomUUID()
+  try {
+    await prisma.usuario.createMany({ data: [
+      { id: userId, nome: 'Doador', email: `donor-${suffix}@example.test`, senhaHash: 'unused', papel: 'DOADOR' },
+      { id: adminId, nome: 'Admin', email: `admin-${suffix}@example.test`, senhaHash: 'unused', papel: 'ADMINISTRADOR' },
+    ] })
+    await prisma.categoria.create({ data: { id: categoryId, nome: `Categoria ${suffix}` } })
+    await prisma.item.create({ data: { id: itemId, nome: 'Item', unidadeMedida: 'unidade', categoriaId: categoryId } })
+    await prisma.campanha.create({ data: { id: campaignId, administradorId: adminId, titulo: 'Teste', descricao: 'Teste', inicioEm: new Date('2020-01-01T00:00:00Z'), status: 'ATIVA' } })
+
+    const scheduleInput = { campanhaId: campaignId, itens: [{ itemId, quantidadePrevista: '2' }] }
+    const first = await createSchedule(userId, scheduleInput, 'schedule-test-123')
+    const repeated = await createSchedule(userId, scheduleInput, 'schedule-test-123')
+    assert.equal(first.kind, 'created')
+    assert.equal(repeated.kind, 'created')
+    assert.equal(repeated.agendamento.id, first.agendamento.id)
+    assert.equal(await prisma.doacao.count({ where: { doadorId: userId } }), 1)
+    await assert.rejects(createSchedule(userId, { ...scheduleInput, itens: [{ itemId, quantidadePrevista: '3' }] }, 'schedule-test-123'), IdempotencyConflictError)
+
+    const movement = { itemId, responsibleId: adminId, type: 'ENTRADA' as const, quantity: '2.000', occurredAt: new Date(), note: null,
+      idempotencyPayload: { itemId, type: 'ENTRADA', quantity: '2.000' } }
+    const firstMovement = await createInventoryMovement(movement, 'movement-test-123')
+    const repeatedMovement = await createInventoryMovement({ ...movement, occurredAt: new Date() }, 'movement-test-123')
+    assert.equal(repeatedMovement.id, firstMovement.id)
+    assert.equal(await prisma.movimentacaoEstoque.count({ where: { itemId } }), 1)
+    assert.equal(String((await prisma.item.findUniqueOrThrow({ where: { id: itemId } })).quantidadeAtual), '2')
+
+    const outboxIdsBefore = new Set((await prisma.emailOutbox.findMany({ select: { id: true } })).map((entry) => entry.id))
+    await saveEmailChange({ userId, email: `new-${suffix}@example.test`, tokenHash: 'a'.repeat(64), expiresAt: new Date(Date.now() + 60_000), verificationUrl: 'https://example.test/confirmar?token=secret' })
+    const queuedMessages = (await prisma.emailOutbox.findMany({ where: { kind: 'VERIFY_EMAIL' } })).filter((entry) => !outboxIdsBefore.has(entry.id))
+    assert.equal(queuedMessages.length, 1)
+    const payload = queuedMessages[0]?.payload
+    assert.ok(payload)
+    assert.equal(payload.includes('secret'), false)
+  } finally {
+    await prisma.verificacaoEmailPendente.deleteMany({ where: { usuarioId: userId } })
+    await prisma.emailOutbox.deleteMany({ where: { kind: 'VERIFY_EMAIL' } })
+    await prisma.idempotencyRecord.deleteMany({ where: { actorId: { in: [userId, adminId] } } })
+    await prisma.agendamento.deleteMany({ where: { doacao: { doadorId: userId } } })
+    await prisma.doacaoItem.deleteMany({ where: { doacao: { doadorId: userId } } })
+    await prisma.doacao.deleteMany({ where: { doadorId: userId } })
+    await prisma.movimentacaoEstoque.deleteMany({ where: { itemId } })
+    await prisma.campanha.deleteMany({ where: { id: campaignId } })
+    await prisma.item.deleteMany({ where: { id: itemId } })
+    await prisma.categoria.deleteMany({ where: { id: categoryId } })
+    await prisma.usuario.deleteMany({ where: { id: { in: [userId, adminId] } } })
+    await prisma.$disconnect()
+  }
+})

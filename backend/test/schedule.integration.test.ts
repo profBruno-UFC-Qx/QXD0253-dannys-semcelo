@@ -20,7 +20,7 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
       { id: volunteerId, nome: 'Voluntário schedule test', email: `volunteer-${suffix}@example.test`, senhaHash: 'unused', papel: 'VOLUNTARIO' },
     ] })
     await prisma.categoria.create({ data: { id: categoryId, nome: `Categoria ${suffix}` } })
-    await prisma.item.create({ data: { id: itemId, categoriaId, nome: `Item ${suffix}`, unidadeMedida: 'unidade' } })
+    await prisma.item.create({ data: { id: itemId, categoriaId: categoryId, nome: `Item ${suffix}`, unidadeMedida: 'unidade' } })
     const today = getBusinessDate()
     await prisma.campanha.create({ data: { id: campaignId, administradorId: adminId, titulo: 'Campanha de teste', descricao: 'Descrição', inicioEm: today, status: 'ATIVA' } })
     server = app.listen(0, '127.0.0.1')
@@ -31,17 +31,17 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     const adminToken = createAuthToken(adminId, 'ADMINISTRADOR')
     const volunteerToken = createAuthToken(volunteerId, 'VOLUNTARIO')
     const secondDonorToken = createAuthToken(secondDonorId, 'DOADOR')
-    const donationCountBefore = await prisma.doacao.count({ where: { doadorId } })
+    const donationCountBefore = await prisma.doacao.count({ where: { doadorId: donorId } })
     const missingCampaignResponse = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ campanhaId: randomUUID() }),
     })
     assert.equal(missingCampaignResponse.status, 404)
-    assert.deepEqual(await prisma.doacao.count({ where: { doadorId } }), donationCountBefore)
-    assert.equal(await prisma.agendamento.count({ where: { doacao: { doadorId } } }), 0)
-    for (const path of ['/agendamentos', '/api/agendamentos']) {
-      const response = await fetch(`http://127.0.0.1:${address.port}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ campanhaId, itens: [{ itemId, quantidadePrevista: '2' }] }) })
+    assert.deepEqual(await prisma.doacao.count({ where: { doadorId: donorId } }), donationCountBefore)
+    assert.equal(await prisma.agendamento.count({ where: { doacao: { doadorId: donorId } } }), 0)
+    for (const path of ['/api/agendamentos']) {
+      const response = await fetch(`http://127.0.0.1:${address.port}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ campanhaId: campaignId, itens: [{ itemId, quantidadePrevista: '2' }] }) })
       assert.equal(response.status, 201)
       const body = await response.json() as { agendamento: {
         doacaoId: string; doadorId: string; status: string
@@ -55,7 +55,7 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
       assert.equal(donation?.doadorId, donorId)
       assert.equal(donation?.efetivadaEm, null)
       assert.equal(donation?.agendamento?.status, 'PENDENTE')
-      if (path === '/agendamentos') {
+      if (path === '/api/agendamentos') {
         const forbidden = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${donation?.agendamento?.id}/status`, {
           method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ status: 'CONFIRMADO' }),
@@ -71,22 +71,37 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
         } }
         assert.equal(confirmedBody.agendamento.doador.id, donorId)
         assert.equal(confirmedBody.agendamento.campanha.id, campaignId)
+        const routed = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${donation?.agendamento?.id}/status`, {
+          method: 'PATCH', headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'EM_ROTA' }),
+        })
+        assert.equal(routed.status, 200)
         await prisma.item.update({ where: { id: itemId }, data: { ativo: false } })
-        const collected = await fetch(`http://127.0.0.1:${address.port}/agendamentos/${donation?.agendamento?.id}`, {
+        const movementsBeforeCollection = await prisma.movimentacaoEstoque.count({ where: { itemId, responsavelId: volunteerId } })
+        const stockBeforeCollection = (await prisma.item.findUniqueOrThrow({ where: { id: itemId } })).quantidadeAtual
+        const collected = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${donation?.agendamento?.id}/status`, {
           method: 'PATCH', headers: { Authorization: `Bearer ${volunteerToken}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ status: 'COLETADO' }),
         })
         assert.equal(collected.status, 200)
+        assert.equal(String((await prisma.item.findUnique({ where: { id: itemId } }))?.quantidadeAtual), String(stockBeforeCollection))
+        const complete = () => fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${donation?.agendamento?.id}/status`, {
+          method: 'PATCH', headers: { Authorization: `Bearer ${volunteerToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'CONCLUIDO', itens: [{ itemId, quantidadeRecebida: '1.5' }] }),
+        })
+        assert.equal((await complete()).status, 409)
+        await prisma.item.update({ where: { id: itemId }, data: { ativo: true } })
+        assert.equal((await complete()).status, 200)
         const finalizedDonation = await prisma.doacao.findUnique({ where: { id: body.agendamento.doacaoId }, include: { itens: true } })
         assert.equal(finalizedDonation?.status, 'EFETIVADA')
         assert.ok(finalizedDonation?.efetivadaEm)
-        assert.equal(String(finalizedDonation?.itens[0].quantidadeRecebida), '2')
-        assert.equal(String((await prisma.item.findUnique({ where: { id: itemId } }))?.quantidadeAtual), '2')
-        assert.equal(await prisma.movimentacaoEstoque.count({ where: { itemId, responsavelId: volunteerId } }), 1)
+        assert.equal(String(finalizedDonation?.itens[0].quantidadeRecebida), '1.5')
+        assert.equal(String((await prisma.item.findUnique({ where: { id: itemId } }))?.quantidadeAtual), String(stockBeforeCollection.plus('1.5')))
+        assert.equal(await prisma.movimentacaoEstoque.count({ where: { itemId, responsavelId: volunteerId } }), movementsBeforeCollection + 1)
         await prisma.item.update({ where: { id: itemId }, data: { ativo: true } })
         const repeated = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${donation?.agendamento?.id}/status`, {
-          method: 'PUT', headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: 'CONCLUIDO' }),
+          method: 'PATCH', headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'CONCLUIDO', itens: [{ itemId, quantidadeRecebida: '1.5' }] }),
         })
         assert.equal(repeated.status, 409)
       }
@@ -94,12 +109,12 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     const secondDonorSchedule = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${secondDonorToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ campanhaId }),
+      body: JSON.stringify({ campanhaId: campaignId }),
     })
     assert.equal(secondDonorSchedule.status, 201)
     const secondDonorAppointmentId = (await secondDonorSchedule.json() as { agendamento: { id: string } }).agendamento.id
     const otherDonorUpdate = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ turno: 'TARDE' }),
     })
@@ -111,7 +126,7 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
 
     await prisma.item.update({ where: { id: itemId }, data: { aceito: false } })
     const rejectedItemUpdate = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { Authorization: `Bearer ${secondDonorToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ itens: [{ itemId, quantidadePrevista: '5' }] }),
     })
@@ -119,7 +134,7 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     await prisma.item.update({ where: { id: itemId }, data: { aceito: true } })
 
     const ownDonorUpdate = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { Authorization: `Bearer ${secondDonorToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ turno: 'TARDE', observacoes: '  Reagendado  ' }),
     })
@@ -139,7 +154,6 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     assert.equal(repeatedCancel.status, 409)
 
     for (const [roleToken, path] of [
-      [adminToken, '/agendamentos'],
       [adminToken, '/api/agendamentos'],
       [volunteerToken, '/api/agendamentos'],
     ]) {
@@ -148,7 +162,7 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
       })
       assert.equal(response.status, 200)
       const body = await response.json() as { total: number; agendamentos: Array<{ doadorId: string }> }
-      assert.equal(body.total, 3)
+      assert.equal(body.total, 2)
       assert.ok(body.agendamentos.some((appointment) => appointment.doadorId === secondDonorId))
     }
 
@@ -156,10 +170,10 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
       headers: { Authorization: `Bearer ${token}` },
     })
     const donorList = await donorListResponse.json() as { total: number; agendamentos: Array<{ doadorId: string }> }
-    assert.equal(donorList.total, 2)
+    assert.equal(donorList.total, 1)
     assert.ok(donorList.agendamentos.every((appointment) => appointment.doadorId === donorId))
 
-    for (const [filter, expectedTotal] of [['status=COLETADO', 1], ['status=PENDENTE', 1], ['', 3]]) {
+    for (const [filter, expectedTotal] of [['status=CONCLUIDO', 1], ['status=PENDENTE', 0], ['', 2]]) {
       const filteredResponse = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos?campanhaId=${campaignId}&${filter}`, {
         headers: { Authorization: `Bearer ${adminToken}` },
       })
@@ -192,5 +206,6 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     await prisma.item.deleteMany({ where: { id: itemId } })
     await prisma.categoria.deleteMany({ where: { id: categoryId } })
     await prisma.usuario.deleteMany({ where: { id: { in: [adminId, donorId, secondDonorId, volunteerId] } } })
+    await prisma.$disconnect()
   }
 })

@@ -20,7 +20,7 @@ function escapeHtml(value: string): string {
 export async function sendTransactionalEmail(message: EmailMessage): Promise<void> {
   if (!env.resendApiKey) {
     if (env.nodeEnv === 'production') throw new Error('RESEND_API_KEY não configurada')
-    console.info(`E-mail de desenvolvimento: ${message.subject}\nPara: ${message.to}\n${message.text}`)
+    console.info(JSON.stringify({ event: 'development_email_queued', subject: message.subject }))
     return
   }
 
@@ -28,6 +28,7 @@ export async function sendTransactionalEmail(message: EmailMessage): Promise<voi
   try {
     response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: `Bearer ${env.resendApiKey}`,
         'Content-Type': 'application/json',

@@ -33,8 +33,6 @@ test('status update aliases authenticate and authorize administrators and volunt
   const layers = (scheduleRouter as unknown as { stack: Layer[] }).stack
   const expected = [
     { path: '/agendamentos/:id/status', method: 'patch' },
-    { path: '/agendamentos/:id/status', method: 'put' },
-    { path: '/agendamentos/:id', method: 'patch' },
   ]
   for (const { path, method } of expected) {
     const route = layers.find((layer) => layer.route?.path === path && layer.route.methods[method])?.route
@@ -59,7 +57,6 @@ test('GET listing routes authenticate and apply the required role policies', asy
   const layers = (scheduleRouter as unknown as { stack: Layer[] }).stack
   const routes = [
     { path: '/agendamentos', allowed: ['DOADOR', 'ADMINISTRADOR', 'VOLUNTARIO'] },
-    { path: '/admin/agendamentos', allowed: ['ADMINISTRADOR', 'VOLUNTARIO'] },
     { path: '/agendamentos/campanhas', allowed: ['ADMINISTRADOR', 'VOLUNTARIO'] },
   ]
   for (const { path, allowed } of routes) {
@@ -84,7 +81,7 @@ test('GET listing routes authenticate and apply the required role policies', asy
 test('donor update and cancel routes authenticate and restrict access to donors', async () => {
   const layers = (scheduleRouter as unknown as { stack: Layer[] }).stack
   for (const { path, method } of [
-    { path: '/agendamentos/:id', method: 'put' },
+    { path: '/agendamentos/:id', method: 'patch' },
     { path: '/agendamentos/:id', method: 'delete' },
   ]) {
     const route = layers.find((layer) => layer.route?.path === path && layer.route.methods[method])?.route

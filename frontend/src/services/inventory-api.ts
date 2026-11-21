@@ -67,7 +67,7 @@ async function mutateInventory(path: string, token: string, method: string, body
 }
 
 export async function registerMovement(token: string, id: string, input: { type: 'ENTRADA' | 'SAIDA'; quantity: string; date: string; note: string }): Promise<InventoryMovementResult> {
-  const response = await fetch(`/api/itens/${encodeURIComponent(id)}/movimentacao`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({
+  const response = await fetch(`/api/itens/${encodeURIComponent(id)}/movimentacao`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({
     tipo: input.type, quantidade: input.quantity.trim(), ocorridaEm: input.date, observacao: input.note.trim(),
   }) })
   let payload: unknown

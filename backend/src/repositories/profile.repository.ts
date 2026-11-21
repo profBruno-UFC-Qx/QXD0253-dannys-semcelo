@@ -55,18 +55,11 @@ const profileSelection = {
 } as const
 
 export async function findProfileByUserId(userId: string): Promise<Profile | null> {
-  const [user, preferences] = await Promise.all([
-    prisma.usuario.findFirst({
-      where: { id: userId, desativadoEm: null },
-      select: profileSelection,
-    }),
-    prisma.$queryRaw<{ preferenciasNotificacao: string[] }[]>`
-      SELECT preferencias_notificacao AS "preferenciasNotificacao"
-      FROM usuario
-      WHERE id = ${userId}::uuid AND desativado_em IS NULL
-    `,
-  ])
-  return user ? mapProfile(user, preferences[0]?.preferenciasNotificacao ?? []) : null
+  const user = await prisma.usuario.findFirst({
+    where: { id: userId, desativadoEm: null },
+    select: { ...profileSelection, preferenciasNotificacao: true },
+  })
+  return user ? mapProfile(user, user.preferenciasNotificacao) : null
 }
 
 export async function updateProfileByUserId(
@@ -125,13 +118,14 @@ export async function updateProfileByUserId(
       SET preferencias_notificacao = ${input.preferences}::text[]
       WHERE id = ${userId}::uuid
     `
-    if (!input.address && existingUser.enderecoId) {
+    if (existingUser.enderecoId && existingUser.enderecoId !== addressId) {
       await transaction.$executeRaw`
         DELETE FROM endereco
         WHERE id = ${existingUser.enderecoId}::uuid
           AND NOT EXISTS (
             SELECT 1 FROM usuario WHERE endereco_id = ${existingUser.enderecoId}::uuid
           )
+          AND NOT EXISTS (SELECT 1 FROM agendamento WHERE endereco_id = ${existingUser.enderecoId}::uuid)
       `
     }
     return mapProfile(user, input.preferences)

@@ -16,23 +16,18 @@ test('account changes verify email and revoke previous sessions', {
   process.env.FRONTEND_URL = 'http://localhost:5173'
   process.env.NODE_ENV = 'test'
 
-  const [{ app }, { prisma }] = await Promise.all([
+  const [{ app }, { prisma }, { decryptMessage }] = await Promise.all([
     import('../src/app.js'),
     import('../src/database/prisma.js'),
+    import('../src/services/email-outbox.service.js'),
   ])
   const email = `account-${randomUUID()}@example.test`
   const newEmail = `account-new-${randomUUID()}@example.test`
   const password = 'Current-password-123!'
   let server: ReturnType<typeof app.listen> | undefined
   let userId: string | undefined
-  const originalConsoleInfo = console.info
-  let verificationOutput = ''
 
   try {
-    console.info = (...values: unknown[]) => {
-      verificationOutput += `${values.join(' ')}\n`
-    }
-
     server = app.listen(0, '127.0.0.1')
     await new Promise<void>((resolve, reject) => {
       server!.once('listening', resolve)
@@ -90,14 +85,17 @@ test('account changes verify email and revoke previous sessions', {
       body: JSON.stringify({ novoEmail: newEmail, senhaAtual: password }),
     })
     assert.equal(emailRequest.status, 202)
-    assert.ok(verificationOutput.includes(newEmail))
-    const tokenMatch = verificationOutput.match(/http:\/\/localhost:5173\/confirmar-email\?token=([a-f\d]{64})/i)
-    assert.ok(tokenMatch, 'o e-mail de desenvolvimento deve incluir o link de confirmação')
+    const queued = (await prisma.emailOutbox.findMany({ where: { kind: 'VERIFY_EMAIL' } }))
+      .flatMap((entry) => { try { return [decryptMessage(entry.payload)] } catch { return [] } })
+      .find((message) => message.kind === 'VERIFY_EMAIL' && message.email === newEmail)
+    assert.ok(queued && queued.kind === 'VERIFY_EMAIL')
+    const verificationToken = new URL(queued.url).searchParams.get('token')
+    assert.ok(verificationToken)
 
     const confirmation = await fetch(`${baseUrl}/auth/email/confirmar`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: tokenMatch[1] }),
+      body: JSON.stringify({ token: verificationToken }),
     })
     assert.equal(confirmation.status, 200)
     assert.deepEqual(await confirmation.json(), { email: newEmail })
@@ -121,7 +119,6 @@ test('account changes verify email and revoke previous sessions', {
     })
     assert.equal(oldPasswordChange.status, 404)
   } finally {
-    console.info = originalConsoleInfo
     if (server) {
       await new Promise<void>((resolve, reject) => {
         server!.close((error) => error ? reject(error) : resolve())

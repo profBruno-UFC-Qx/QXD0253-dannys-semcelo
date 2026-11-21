@@ -138,6 +138,7 @@ export async function createSchedule(
   donorId: string,
   input: CreateScheduleInput,
   repository: ScheduleRepository = defaultRepository,
+  idempotencyKey?: string,
 ) {
   if (!UUID_PATTERN.test(donorId) || !input || typeof input.campanhaId !== 'string' || !UUID_PATTERN.test(input.campanhaId)) {
     throw new ScheduleValidationError('Informe uma campanha válida.')
@@ -161,7 +162,7 @@ export async function createSchedule(
     observacoes: notes,
   }
 
-  const result = await repository.createSchedule(donorId, normalizedInput)
+  const result = await repository.createSchedule(donorId, normalizedInput, idempotencyKey)
   if (result.kind === 'missing') throw new ScheduleCampaignNotFoundError()
   if (result.kind === 'inactive') throw new ScheduleConflictError()
   if (result.kind === 'date-after-campaign') {
@@ -214,6 +215,24 @@ export async function updateScheduleStatus(
     updateInput.observacoes = typeof input.observacoes === 'string'
       ? input.observacoes.trim()
       : null
+  }
+
+  if (input.status === 'CONCLUIDO') {
+    if (!Array.isArray(input.itens) || input.itens.length === 0) {
+      throw new ScheduleValidationError('Informe as quantidades conferidas de todos os itens.')
+    }
+    const ids = new Set<string>()
+    updateInput.itens = input.itens.map((item) => {
+      if (!item || typeof item.itemId !== 'string' || !UUID_PATTERN.test(item.itemId)
+        || typeof item.quantidadeRecebida !== 'string' || !QUANTITY_PATTERN.test(item.quantidadeRecebida)
+        || ids.has(item.itemId.toLowerCase())) {
+        throw new ScheduleValidationError('Informe itens únicos e quantidades recebidas não negativas com até três decimais.')
+      }
+      ids.add(item.itemId.toLowerCase())
+      return { itemId: item.itemId.toLowerCase(), quantidadeRecebida: item.quantidadeRecebida }
+    })
+  } else if (input.itens !== undefined) {
+    throw new ScheduleValidationError('A conferência só pode ser enviada na conclusão.')
   }
 
   const result = await repository.updateScheduleStatus(scheduleId, actorId, updateInput)

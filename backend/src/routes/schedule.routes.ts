@@ -17,14 +17,8 @@ scheduleRouter.get(
   authorizeRoles('ADMINISTRADOR', 'VOLUNTARIO', 'DOADOR'),
   createScheduleListHandler(),
 )
-scheduleRouter.get(
-  '/admin/agendamentos',
-  authenticateToken,
-  authorizeRoles('ADMINISTRADOR', 'VOLUNTARIO'),
-  createScheduleListHandler(),
-)
 scheduleRouter.post('/agendamentos', authenticateToken, authorizeRoles('DOADOR'), createScheduleCreateHandler())
-scheduleRouter.put(
+scheduleRouter.patch(
   '/agendamentos/:id',
   authenticateToken,
   authorizeRoles('DOADOR'),
@@ -44,5 +38,3 @@ const updateStatus = [
 ] as const
 
 scheduleRouter.patch('/agendamentos/:id/status', ...updateStatus)
-scheduleRouter.put('/agendamentos/:id/status', ...updateStatus)
-scheduleRouter.patch('/agendamentos/:id', ...updateStatus)

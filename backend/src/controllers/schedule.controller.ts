@@ -1,3 +1,4 @@
+import { IdempotencyConflictError, IdempotencyValidationError } from '../repositories/idempotency.repository.js'
 import type { RequestHandler } from 'express'
 import {
   listScheduleCampaigns,
@@ -158,7 +159,7 @@ export function createScheduleStatusUpdateHandler(operation = updateScheduleStat
         typeof body !== 'object'
         || body === null
         || Array.isArray(body)
-        || Object.keys(body).some((field) => !['status', 'observacoes'].includes(field))
+        || Object.keys(body).some((field) => !['status', 'observacoes', 'itens'].includes(field))
         || !Object.hasOwn(body, 'status')
       ) {
         response.status(400).json({ erro: 'Informe somente status e observações para atualizar o agendamento.' })
@@ -218,10 +219,14 @@ export function createScheduleCreateHandler(operation = createSchedule): Request
         return
       }
 
-      const schedule = await operation(request.user.id, body as CreateScheduleInput)
+      const schedule = await operation(request.user.id, body as CreateScheduleInput, undefined, request.get?.('Idempotency-Key'))
       response.status(201).json({ agendamento: toPublicSchedule(schedule) })
     } catch (error) {
-      if (error instanceof ScheduleValidationError || error instanceof ScheduleUnacceptedItemError) {
+      if (error instanceof IdempotencyValidationError) {
+        response.status(400).json({ erro: error.message, codigo: 'IDEMPOTENCIA_INVALIDA' })
+      } else if (error instanceof IdempotencyConflictError) {
+        response.status(409).json({ erro: error.message, codigo: 'IDEMPOTENCIA_CONFLITO' })
+      } else if (error instanceof ScheduleValidationError || error instanceof ScheduleUnacceptedItemError) {
         response.status(400).json({ erro: error.message })
       } else if (error instanceof ScheduleCampaignNotFoundError) {
         response.status(404).json({ erro: error.message })

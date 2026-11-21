@@ -1,21 +1,21 @@
+import { withIdempotency } from './idempotency.repository.js'
 import { randomUUID } from 'node:crypto'
 import { Prisma } from '../generated/prisma-client/client.ts'
-import { prisma } from '../database/prisma.js'
 
 export type InventoryMovement = {
   id: string; itemId: string; responsibleId: string; type: string; quantity: string
-  occurredAt: Date; note: string | null; quantityAfter: string
+  occurredAt: Date; note: string | null; idempotencyPayload?: unknown; quantityAfter: string
 }
 export type MovementInput = {
-  itemId: string; responsibleId: string; type: 'ENTRADA' | 'SAIDA'; quantity: string; occurredAt: Date; note: string | null
+  itemId: string; responsibleId: string; type: 'ENTRADA' | 'SAIDA'; quantity: string; occurredAt: Date; note: string | null; idempotencyPayload?: unknown
 }
 
 export function exceedsInventoryCapacity(current: Prisma.Decimal, increase: Prisma.Decimal): boolean {
   return current.plus(increase).greaterThan('999999999.999')
 }
 
-export async function createInventoryMovement(input: MovementInput): Promise<InventoryMovement> {
-  return prisma.$transaction(async (transaction) => {
+export async function createInventoryMovement(input: MovementInput, key?: string): Promise<InventoryMovement> {
+  return withIdempotency(input.responsibleId, 'inventory-movement', key, input.idempotencyPayload ?? input, async (transaction) => {
     const items = await transaction.$queryRaw<Array<{ ativo: boolean; quantidade_atual: Prisma.Decimal }>>(Prisma.sql`SELECT ativo, quantidade_atual FROM item WHERE id = ${input.itemId}::uuid FOR UPDATE`)
     const item = items[0]
     if (!item || !item.ativo) throw new Error('INVENTORY_ITEM_NOT_FOUND')

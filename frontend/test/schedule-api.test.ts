@@ -18,7 +18,7 @@ describe('schedule API', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(valid), { status: 201 }))
     vi.stubGlobal('fetch', fetchMock)
     const result = await createSchedule('token', { campanhaId: 'c', dataColeta: '2026-11-20', turno: 'MANHA', usarEnderecoPerfil: true, itens: [], observacoes: null })
-    expect(fetchMock).toHaveBeenCalledWith('/api/agendamentos', expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json' } }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/agendamentos', expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json', 'Idempotency-Key': expect.any(String) } }))
     expect(result.campaignId).toBe('c')
     expect(result.address.street).toBe('Rua')
   })

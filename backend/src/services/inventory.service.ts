@@ -39,6 +39,7 @@ export async function registerMovement(
   responsibleId: string,
   body: { tipo?: unknown; quantidade?: unknown; ocorridaEm?: unknown; observacao?: unknown },
   repository: InventoryRepository = defaultRepository,
+  idempotencyKey?: string,
 ): Promise<InventoryMovement> {
   if (!uuidPattern.test(itemId) || !uuidPattern.test(responsibleId)) throw new InventoryValidationError('Identificador inválido.')
   if (body.tipo !== 'ENTRADA' && body.tipo !== 'SAIDA') throw new InventoryValidationError('Tipo deve ser ENTRADA ou SAIDA.')
@@ -53,7 +54,8 @@ export async function registerMovement(
     return await repository.createMovement({
       itemId, responsibleId, type: body.tipo, quantity: new Prisma.Decimal(quantity).toFixed(3), occurredAt,
       note: typeof body.observacao === 'string' && body.observacao.trim() ? body.observacao.trim() : null,
-    })
+      idempotencyPayload: { itemId, type: body.tipo, quantity, occurredAt: body.ocorridaEm ?? null, note: body.observacao ?? null },
+    }, idempotencyKey)
   } catch (error) {
     if (error instanceof Error && error.message === 'INVENTORY_ITEM_NOT_FOUND') throw new InventoryNotFoundError()
     if (error instanceof Error && error.message === 'INVENTORY_INSUFFICIENT_STOCK') throw new InventoryConflictError()

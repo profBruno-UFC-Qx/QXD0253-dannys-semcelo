@@ -31,7 +31,7 @@ export type CampaignRepository = {
   }) => Promise<{ campaigns: Campaign[]; total: number; receivedByCampaign?: Record<string, Record<string, string>> }>
   listActiveCategories: () => Promise<Array<{ id: string; name: string }>>
   listActiveItems: () => Promise<Array<{ id: string; name: string; unit: string; categoryId: string; categoryName: string }>>
-  updateCampaign: (id: string, input: Partial<CampaignInput>, expectedVersion: number) => Promise<Campaign | null>
+  updateCampaign: (id: string, input: Partial<CampaignInput>, expectedVersion: number, administratorId: string) => Promise<Campaign | null>
   replaceCampaign: (id: string, administratorId: string, expectedVersion: number, input: CampaignReplacementInput) => Promise<Campaign | null>
 }
 
@@ -254,6 +254,7 @@ export async function updateCampaign(
   input: Partial<CampaignInput>,
   expectedVersion: number,
   repository: CampaignRepository = defaultRepository,
+  administratorId = '',
 ): Promise<Campaign> {
   if (Object.keys(input).length === 0) {
     throw new CampaignValidationError('Informe ao menos um campo para atualizar.')
@@ -291,7 +292,7 @@ export async function updateCampaign(
   if (existing.status === 'RASCUNHO' && input.status === 'ATIVA' && existing.goals.length === 0) {
     throw new CampaignConflictError('Inclua ao menos um item antes de publicar a campanha.', 'METAS_OBRIGATORIAS')
   }
-  const campaign = await repository.updateCampaign(id, input, expectedVersion)
+  const campaign = await repository.updateCampaign(id, input, expectedVersion, administratorId)
   if (!campaign) {
     throw new CampaignNotFoundError()
   }

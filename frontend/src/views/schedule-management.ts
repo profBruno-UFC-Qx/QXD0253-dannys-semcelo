@@ -2,9 +2,10 @@ import { ref, watch, type Ref } from 'vue'
 import { listSchedules, updateScheduleStatus } from '../services/schedule-api'
 import type { CreatedSchedule, ScheduleStatus, OperationalScheduleStatus } from '../types/schedule'
 export function getAllowedNextStatuses(status: ScheduleStatus): OperationalScheduleStatus[] {
-  if (status === 'PENDENTE') return ['CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CANCELADO', 'RECUSADO']
-  if (status === 'CONFIRMADO') return ['EM_ROTA', 'COLETADO', 'CANCELADO', 'RECUSADO']
+  if (status === 'PENDENTE') return ['CONFIRMADO', 'CANCELADO', 'RECUSADO']
+  if (status === 'CONFIRMADO') return ['EM_ROTA', 'CANCELADO', 'RECUSADO']
   if (status === 'EM_ROTA') return ['COLETADO', 'CANCELADO', 'RECUSADO']
+  if (status === 'COLETADO') return ['CONCLUIDO']
   return []
 }
 export function useScheduleManagement(token: Ref<string | null>, dependencies = { list: listSchedules, updateStatus: updateScheduleStatus }) {
@@ -30,12 +31,12 @@ export function useScheduleManagement(token: Ref<string | null>, dependencies = 
   function setSearchFilter(value: string) { searchFilter.value = value; page.value = 1; void load() }
   function resetFilters() { statusFilter.value = ''; campaignFilter.value = ''; searchFilter.value = ''; page.value = 1; void load() }
   function setPage(value: number) { page.value = value; void load() }
-  async function changeScheduleStatus(id: string, status: OperationalScheduleStatus, notes?: string | null): Promise<boolean> {
+  async function changeScheduleStatus(id: string, status: OperationalScheduleStatus, notes?: string | null, itens?: Array<{ itemId: string; quantidadeRecebida: string }>): Promise<boolean> {
     const target = schedules.value.find((item) => item.id === id), session = token.value
     if (!target || !session || updatingId.value || !getAllowedNextStatuses(target.status).includes(status)) return false
     updatingId.value = id; updateErrorMessage.value = ''
     try {
-      const updated = await dependencies.updateStatus(session, id, { status, ...(notes !== undefined ? { observacoes: notes } : {}) })
+      const updated = await dependencies.updateStatus(session, id, { status, ...(itens ? { itens } : {}), ...(notes !== undefined ? { observacoes: notes } : {}) })
       if (token.value !== session) return false
       // A pending listing may have read the status before this mutation committed.
       const hadPendingListing = loading.value

@@ -111,3 +111,11 @@ pnpm db:generate
 ```
 
 Para novas alterações no schema, crie outra migration com `pnpm db:migrate --name nome_da_alteracao`. `pnpm build` gera o Prisma Client e compila o TypeScript; `pnpm start` executa o código compilado. No Docker, as migrations são aplicadas na inicialização da API. Os critérios de aceite da entidade estão em [`docs/criterios-de-aceite-usuario.md`](../docs/criterios-de-aceite-usuario.md).
+
+### Confiabilidade operacional
+
+- `TRUSTED_PROXY_HOPS=1` corresponde ao Nginx da implantação Docker. Use `0` se a API receber clientes diretamente. Evite expor a porta da API ao público quando confiar em cabeçalhos do proxy.
+- Criação de agendamentos e movimentações aceitam `Idempotency-Key` (8 a 120 caracteres alfanuméricos, `.`, `_`, `:`, `-`). O frontend envia uma chave por operação. Repetir a mesma chave e o mesmo corpo devolve o resultado original; outro corpo devolve `409`. As chaves persistem por sete dias.
+- Alterações de e-mail e recuperação de senha gravam notificações criptografadas em `email_outbox` na mesma transação que seus dados. O processo da API envia uma mensagem pendente a cada cinco segundos; falhas recebem até cinco tentativas com espera progressiva. Mensagens enviadas são removidas após sete dias. Mensagens com `failed_at` exigem intervenção operacional. A chave de criptografia é derivada de `JWT_SECRET`; antes de trocá-lo, processe ou migre mensagens pendentes.
+- O worker garante entrega com tentativas, mas o provedor pode receber uma duplicata se o processo cair após aceitar a mensagem e antes de confirmar a transação. Operações HTTP que criam recursos devem usar `Idempotency-Key` nas novas tentativas.
+- O contrato dos fluxos de estoque e agendamento está em `docs/api-contract.yaml`. A rota canônica é `/api/agendamentos`; atualização parcial do doador usa `PATCH /api/agendamentos/:id` e mudança de estado usa `PATCH /api/agendamentos/:id/status`.

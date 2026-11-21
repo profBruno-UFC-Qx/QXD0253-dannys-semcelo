@@ -406,6 +406,7 @@ test('admin list, update, delete and public detail delegate to campaign operatio
     user: { id: 'admin-42', role: 'ADMINISTRADOR' },
   })
   const updated = await callHandler(createAdminCampaignUpdateHandler(api), {
+    user: { id: 'admin-42', role: 'ADMINISTRADOR' },
     params: { id: campaign.id },
     headers: { 'If-Match': '"1"' },
     body: { titulo: 'Novo título' },

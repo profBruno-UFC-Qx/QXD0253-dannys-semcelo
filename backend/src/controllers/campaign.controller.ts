@@ -380,7 +380,11 @@ export function createAdminCampaignUpdateHandler(operations = defaultOperations)
       response.status(400).json({ erro: 'Informe campos válidos para atualizar a campanha.' })
       return
     }
-    const campaign = await operations.update(id, input, expectedVersion)
+    if (!request.user) {
+      response.status(401).json({ erro: 'Autenticação obrigatória.' })
+      return
+    }
+    const campaign = await operations.update(id, input, expectedVersion, undefined, request.user.id)
     response.set('ETag', `"${campaign.version}"`)
     response.status(200).json({ campanha: toAdminCampaign(campaign) })
   })

@@ -72,6 +72,7 @@ export type AccountRepository = {
     email: string
     tokenHash: string
     expiresAt: Date
+    verificationUrl?: string
   }) => Promise<void>
   deleteEmailChange: (tokenHash: string) => Promise<void>
   completeEmailChange: (tokenHash: string, now: Date) => Promise<{
@@ -88,6 +89,7 @@ export type AccountDependencies = {
   generateToken: () => string
   now: () => Date
   webBaseUrl: string
+  queueNotifications?: boolean
 }
 
 const defaultDependencies: AccountDependencies = {
@@ -105,6 +107,7 @@ const defaultDependencies: AccountDependencies = {
   generateToken: () => randomBytes(32).toString('hex'),
   now: () => new Date(),
   webBaseUrl: env.frontendUrl,
+  queueNotifications: true,
 }
 
 function hashToken(token: string): string {
@@ -176,15 +179,17 @@ export async function requestEmailChange(
   }
   const tokenHash = hashToken(token)
   const expiresAt = new Date(dependencies.now().getTime() + verificationLifetimeMinutes * 60_000)
-  await dependencies.repository.saveEmailChange({ userId, email, tokenHash, expiresAt })
-
   const verificationUrl = new URL('/confirmar-email', dependencies.webBaseUrl)
   verificationUrl.searchParams.set('token', token)
-  try {
-    await dependencies.sendVerificationEmail(email, verificationUrl.toString())
-  } catch {
-    await dependencies.repository.deleteEmailChange(tokenHash)
-    throw new EmailDeliveryError()
+  await dependencies.repository.saveEmailChange({ userId, email, tokenHash, expiresAt,
+    ...(dependencies.queueNotifications ? { verificationUrl: verificationUrl.toString() } : {}) })
+  if (!dependencies.queueNotifications) {
+    try {
+      await dependencies.sendVerificationEmail(email, verificationUrl.toString())
+    } catch {
+      await dependencies.repository.deleteEmailChange(tokenHash)
+      throw new EmailDeliveryError()
+    }
   }
 
   return { email: account.email, pendingEmail: email }
@@ -205,10 +210,9 @@ export async function confirmEmailChange(
   }
   if (!change) throw new InvalidEmailVerificationError()
 
-  try {
-    await dependencies.sendEmailChangedNotice(change.previousEmail, change.email)
-  } catch {
-    console.error('Não foi possível enviar o aviso de alteração de e-mail.')
+  if (!dependencies.queueNotifications) {
+    try { await dependencies.sendEmailChangedNotice(change.previousEmail, change.email) }
+    catch { console.error('Não foi possível enviar o aviso de alteração de e-mail.') }
   }
 
   return { email: change.email }

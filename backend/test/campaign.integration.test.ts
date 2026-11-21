@@ -223,6 +223,7 @@ test('campaign API protects administration by role and publishes active records'
     assert.equal(donorPut.status, 403)
     assert.equal(donorDelete.status, 403)
 
+    const beforeActivation = await prisma.campanha.findUniqueOrThrow({ where: { id: campaignId } })
     const activation = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
       method: 'PATCH',
       headers: {
@@ -230,10 +231,41 @@ test('campaign API protects administration by role and publishes active records'
         'Content-Type': 'application/json',
         'If-Match': '"1"',
       },
-      body: JSON.stringify({ status: 'ATIVA' }),
+      body: JSON.stringify({
+        status: 'ATIVA',
+        titulo: '  Campanha publicada  ',
+        descricao: '  Descrição revisada.  ',
+        fotoUrl: '  https://example.test/campanha.jpg  ',
+      }),
     })
     assert.equal(activation.status, 200)
     let campaignVersion = (await activation.json() as { campanha: { versao: number } }).campanha.versao
+    const afterActivation = await prisma.campanha.findUniqueOrThrow({ where: { id: campaignId } })
+    assert.equal(afterActivation.titulo, 'Campanha publicada')
+    assert.equal(afterActivation.descricao, 'Descrição revisada.')
+    assert.equal(afterActivation.fotoUrl, 'https://example.test/campanha.jpg')
+    const activationAudits = await prisma.auditoriaCampanha.findMany({
+      where: { campanhaIdSnapshot: campaignId, acao: 'EDICAO' },
+    })
+    assert.equal(activationAudits.length, 1)
+    const activationAudit = activationAudits[0]
+    assert.equal(activationAudit.administradorId, adminId)
+    assert.equal(activationAudit.resultado, 'SUCESSO')
+    const snapshot = (record: typeof afterActivation) => ({
+      titulo: record.titulo,
+      descricao: record.descricao,
+      fotoUrl: record.fotoUrl,
+      inicioEm: record.inicioEm.toISOString(),
+      encerraEm: record.encerraEm?.toISOString() ?? null,
+      status: record.status,
+    })
+    assert.deepEqual(activationAudit.detalhes, {
+      campos: ['title', 'description', 'photoUrl', 'status'],
+      antes: snapshot(beforeActivation),
+      depois: snapshot(afterActivation),
+      versaoAnterior: 1,
+      versaoNova: campaignVersion,
+    })
     const stalePatch = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', 'If-Match': '"1"' },
@@ -394,7 +426,7 @@ test('campaign API protects administration by role and publishes active records'
     })
     assert.equal(retainedReceivedGoal.status, 200)
     campaignVersion = (await retainedReceivedGoal.json() as { campanha: { versao: number } }).campanha.versao
-    assert.equal(await prisma.auditoriaCampanha.count({ where: { campanhaIdSnapshot: campaignId, acao: 'EDICAO' } }), 3)
+    assert.equal(await prisma.auditoriaCampanha.count({ where: { campanhaIdSnapshot: campaignId, acao: 'EDICAO' } }), 4)
 
     const publicActiveList = await fetch(`${baseUrl}/api/campanhas`)
     const publicListBody = await publicActiveList.json() as {

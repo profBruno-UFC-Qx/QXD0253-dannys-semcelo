@@ -109,6 +109,8 @@ function isUniqueConstraintViolation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
 }
 
+const fallbackPasswordHash = bcrypt.hashSync('invalid-credentials-fallback', 12)
+
 export async function login(
   emailInput: string,
   password: string,
@@ -116,12 +118,8 @@ export async function login(
 ) {
   const email = emailInput.trim().toLowerCase()
   const user = await dependencies.findCredentials(email)
-  if (
-    !user
-    || user.deactivatedAt
-    || !isUserRole(user.role)
-    || !await dependencies.comparePassword(password, user.passwordHash)
-  ) {
+  const passwordMatches = await dependencies.comparePassword(password, user?.passwordHash ?? fallbackPasswordHash)
+  if (!user || user.deactivatedAt || !isUserRole(user.role) || !passwordMatches) {
     throw new InvalidCredentialsError()
   }
 
