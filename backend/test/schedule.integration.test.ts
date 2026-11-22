@@ -89,6 +89,11 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
           method: 'PATCH', headers: { Authorization: `Bearer ${volunteerToken}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ status: 'CONCLUIDO', itens: [{ itemId, quantidadeRecebida: '1.5' }] }),
         })
+        const zeroReceipt = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${donation?.agendamento?.id}/status`, {
+          method: 'PATCH', headers: { Authorization: `Bearer ${volunteerToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'CONCLUIDO', itens: [{ itemId, quantidadeRecebida: '0' }] }),
+        })
+        assert.equal(zeroReceipt.status, 400)
         assert.equal((await complete()).status, 409)
         await prisma.item.update({ where: { id: itemId }, data: { ativo: true } })
         assert.equal((await complete()).status, 200)
@@ -113,6 +118,11 @@ test('schedule API persists donation and appointment atomically', { skip: testDa
     })
     assert.equal(secondDonorSchedule.status, 201)
     const secondDonorAppointmentId = (await secondDonorSchedule.json() as { agendamento: { id: string } }).agendamento.id
+    const confirmEmpty = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}/status`, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'CONFIRMADO' }),
+    })
+    assert.equal(confirmEmpty.status, 409)
     const otherDonorUpdate = await fetch(`http://127.0.0.1:${address.port}/api/agendamentos/${secondDonorAppointmentId}`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

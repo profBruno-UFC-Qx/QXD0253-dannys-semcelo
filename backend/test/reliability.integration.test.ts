@@ -11,11 +11,12 @@ test('idempotency and email outbox persist atomically', {
   assert.match(decodeURIComponent(new URL(databaseUrl).pathname.slice(1)), /(?:^|[-_])test$/i)
   process.env.DATABASE_URL = databaseUrl
   process.env.JWT_SECRET ??= 'integration-test-secret-at-least-32-bytes'
-  const [{ prisma }, { createSchedule }, { createInventoryMovement }, { saveEmailChange }, { IdempotencyConflictError }] = await Promise.all([
+  const [{ prisma }, { createSchedule }, { createInventoryMovement }, { saveEmailChange }, { savePasswordResetRequest }, { IdempotencyConflictError }] = await Promise.all([
     import('../src/database/prisma.js'),
     import('../src/repositories/schedule.repository.js'),
     import('../src/repositories/inventory.repository.js'),
     import('../src/repositories/account.repository.js'),
+    import('../src/repositories/password-reset.repository.js'),
     import('../src/repositories/idempotency.repository.js'),
   ])
   const userId = randomUUID(), adminId = randomUUID(), categoryId = randomUUID(), itemId = randomUUID(), campaignId = randomUUID()
@@ -53,9 +54,24 @@ test('idempotency and email outbox persist atomically', {
     const payload = queuedMessages[0]?.payload
     assert.ok(payload)
     assert.equal(payload.includes('secret'), false)
+    assert.equal(queuedMessages[0]?.accountId, userId)
+    await saveEmailChange({ userId, email: `newer-${suffix}@example.test`, tokenHash: 'b'.repeat(64), expiresAt: new Date(Date.now() + 60_000), verificationUrl: 'https://example.test/confirmar?token=new-secret' })
+    const pendingVerification = await prisma.emailOutbox.findMany({ where: { accountId: userId, kind: 'VERIFY_EMAIL', sentAt: null } })
+    assert.equal(pendingVerification.length, 1)
+    assert.notEqual(pendingVerification[0]?.id, queuedMessages[0]?.id)
+
+    const resetRequestedAt = new Date()
+    const resetBase = { userId, sessionVersion: 0, expiresAt: new Date(Date.now() + 60_000), email: `donor-${suffix}@example.test` }
+    assert.equal(await savePasswordResetRequest({ ...resetBase, tokenHash: 'c'.repeat(64), requestedAt: resetRequestedAt, cooldownBefore: resetRequestedAt, resetUrl: 'https://example.test/reset?token=old' }), true)
+    assert.equal(await savePasswordResetRequest({ ...resetBase, tokenHash: 'd'.repeat(64), requestedAt: new Date(resetRequestedAt.getTime() + 1), cooldownBefore: new Date(resetRequestedAt.getTime() + 1), resetUrl: 'https://example.test/reset?token=new' }), true)
+    const pendingReset = await prisma.emailOutbox.findMany({ where: { accountId: userId, kind: 'RESET_PASSWORD', sentAt: null } })
+    assert.equal(pendingReset.length, 1)
+    assert.equal(await savePasswordResetRequest({ ...resetBase, tokenHash: 'e'.repeat(64), requestedAt: new Date(resetRequestedAt.getTime() + 2), cooldownBefore: new Date(resetRequestedAt.getTime() + 2) }), true)
+    assert.equal(await prisma.emailOutbox.count({ where: { accountId: userId, kind: 'RESET_PASSWORD', sentAt: null } }), 0)
   } finally {
     await prisma.verificacaoEmailPendente.deleteMany({ where: { usuarioId: userId } })
-    await prisma.emailOutbox.deleteMany({ where: { kind: 'VERIFY_EMAIL' } })
+    await prisma.redefinicaoSenhaPendente.deleteMany({ where: { usuarioId: userId } })
+    await prisma.emailOutbox.deleteMany({ where: { accountId: userId } })
     await prisma.idempotencyRecord.deleteMany({ where: { actorId: { in: [userId, adminId] } } })
     await prisma.agendamento.deleteMany({ where: { doacao: { doadorId: userId } } })
     await prisma.doacaoItem.deleteMany({ where: { doacao: { doadorId: userId } } })

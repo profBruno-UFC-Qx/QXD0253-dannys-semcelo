@@ -1,3 +1,4 @@
+import { keyForPendingOperation, completePendingOperation } from './idempotency-key'
 export type InventoryItem = {
   id: string
   name: string
@@ -67,12 +68,13 @@ async function mutateInventory(path: string, token: string, method: string, body
 }
 
 export async function registerMovement(token: string, id: string, input: { type: 'ENTRADA' | 'SAIDA'; quantity: string; date: string; note: string }): Promise<InventoryMovementResult> {
-  const response = await fetch(`/api/itens/${encodeURIComponent(id)}/movimentacao`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({
-    tipo: input.type, quantidade: input.quantity.trim(), ocorridaEm: input.date, observacao: input.note.trim(),
-  }) })
+  const requestBody = JSON.stringify({ tipo: input.type, quantidade: input.quantity.trim(), ocorridaEm: input.date, observacao: input.note.trim() })
+  const [fingerprint, key] = keyForPendingOperation(`inventory-movement:${id}`, token, requestBody)
+  const response = await fetch(`/api/itens/${encodeURIComponent(id)}/movimentacao`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: requestBody })
   let payload: unknown
   try { payload = await response.json() } catch { payload = null }
   if (!response.ok) {
+    if (response.status < 500) completePendingOperation(fingerprint)
     const message = isRecord(payload) && typeof payload.erro === 'string' ? payload.erro : 'Não foi possível registrar a movimentação.'
     throw new InventoryApiError(message, response.status)
   }
@@ -83,6 +85,7 @@ export async function registerMovement(token: string, id: string, input: { type:
     || typeof movement.quantidadeAtual !== 'string' || !quantityPattern.test(movement.quantidadeAtual)) {
     throw new Error('Resposta inválida da movimentação.')
   }
+  completePendingOperation(fingerprint)
   return { id: movement.id, itemId: movement.itemId, type: input.type, quantity: movement.quantidade, currentQuantity: movement.quantidadeAtual }
 }
 

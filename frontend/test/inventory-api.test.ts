@@ -37,6 +37,15 @@ describe('inventory API client', () => {
     expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'DELETE' })
   })
 
+  it('reuses the movement key when the response is lost', async () => {
+    const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError('network lost'))
+      .mockResolvedValue(response(201, { movimentacao: { id: 'move-retry', itemId: 'item-1', tipo: 'ENTRADA', quantidade: '1.000', quantidadeAtual: '13.500' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const input = { type: 'ENTRADA' as const, quantity: '1', date: '2026-11-21', note: '' }
+    await expect(registerMovement('retry-token', 'item-1', input)).rejects.toThrow('network lost')
+    await registerMovement('retry-token', 'item-1', input)
+    expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBe(fetchMock.mock.calls[0][1].headers['Idempotency-Key'])
+  })
   it('preserves API errors and rejects malformed quantities in payloads', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(409, { erro: 'Estoque insuficiente.' })))
     await expect(deactivateInventoryItem('jwt', 'item-1')).rejects.toMatchObject<Partial<InventoryApiError>>({ status: 409, message: 'Estoque insuficiente.' })

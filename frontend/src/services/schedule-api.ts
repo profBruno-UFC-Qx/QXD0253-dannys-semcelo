@@ -1,3 +1,4 @@
+import { keyForPendingOperation, completePendingOperation } from './idempotency-key'
 import type { CreateSchedulePayload, CreatedSchedule, ScheduleAddress, ScheduleShift, ScheduleStatus, SchedulePage, OperationalScheduleStatus } from '../types/schedule'
 import { ScheduleApiError } from '../types/schedule'
 
@@ -41,15 +42,19 @@ function parseSchedule(value: unknown): CreatedSchedule | null {
   return { ...(isRecord(value.doador) ? { donor: { id: value.doador.id as string, name: value.doador.nome as string, email: value.doador.email as string, phone: value.doador.telefone as string | null } } : {}), id: value.id as string, donationId: value.doacaoId as string, campaignId: value.campanhaId as string | null, campaign: isRecord(value.campanha) ? { id: value.campanha.id as string, title: value.campanha.titulo as string } : null, donorId: value.doadorId as string, status: value.status as ScheduleStatus, collectionDate: value.dataColeta as string | null, shift: value.turno as ScheduleShift | null, notes: value.observacoes as string | null, address, items: items as NonNullable<(typeof items)[number]>[], createdAt: value.criadoEm as string }
 }
 export async function createSchedule(token: string, input: CreateSchedulePayload): Promise<CreatedSchedule> {
-  const response = await fetch('/api/agendamentos', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(input) })
+  const requestBody = JSON.stringify(input)
+  const [fingerprint, key] = keyForPendingOperation('schedule-create', token, requestBody)
+  const response = await fetch('/api/agendamentos', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: requestBody })
   let body: unknown
   try { body = await response.json() } catch { throw new Error('Resposta inválida da API de agendamentos.') }
   if (!response.ok) {
+    if (response.status < 500) completePendingOperation(fingerprint)
     const record = isRecord(body) ? body : {}
     throw new ScheduleApiError(typeof record.erro === 'string' ? record.erro : 'Não foi possível criar o agendamento.', response.status, typeof record.codigo === 'string' ? record.codigo : undefined)
   }
   const schedule = isRecord(body) ? parseSchedule(body.agendamento) : null
   if (!schedule || !schedule.collectionDate || !schedule.shift || !schedule.address) throw new Error('Resposta inválida da API de agendamentos.')
+  completePendingOperation(fingerprint)
   return schedule
 }
 

@@ -161,6 +161,9 @@ export async function updateScheduleStatus(
     })
     if (!appointmentWithDonation) return { kind: 'not-found' as const }
     const donation = appointmentWithDonation.doacao
+    if (donation.itens.length === 0 && ['CONFIRMADO', 'EM_ROTA', 'COLETADO'].includes(input.status)) {
+      return { kind: 'invalid-transition' as const }
+    }
 
     if (input.status === 'CANCELADO' || input.status === 'RECUSADO') {
       await transaction.doacao.update({
@@ -175,6 +178,9 @@ export async function updateScheduleStatus(
       if (!donation.itens.length || received.size !== donation.itens.length
         || donation.itens.some((item) => !received.has(item.itemId))) {
         throw new ScheduleValidationError('Confira exatamente os itens desta doação.')
+      }
+      if (!donation.itens.some((item) => new Prisma.Decimal(received.get(item.itemId)!).greaterThan(0))) {
+        throw new ScheduleValidationError('Informe ao menos uma quantidade efetivamente recebida.')
       }
       const occurredAt = new Date()
       await transaction.doacao.update({

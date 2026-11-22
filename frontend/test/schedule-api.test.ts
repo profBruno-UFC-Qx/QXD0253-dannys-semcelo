@@ -22,6 +22,17 @@ describe('schedule API', () => {
     expect(result.campaignId).toBe('c')
     expect(result.address.street).toBe('Rua')
   })
+  it('reuses the same key after a lost response and releases it after success', async () => {
+    const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError('network lost'))
+      .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(valid), { status: 201 })))
+    vi.stubGlobal('fetch', fetchMock)
+    const input = { campanhaId: 'retry-campaign', dataColeta: '2026-11-20', turno: 'MANHA' as const }
+    await expect(createSchedule('retry-token', input)).rejects.toThrow('network lost')
+    await createSchedule('retry-token', input)
+    expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBe(fetchMock.mock.calls[0][1].headers['Idempotency-Key'])
+    await createSchedule('retry-token', input)
+    expect(fetchMock.mock.calls[2][1].headers['Idempotency-Key']).not.toBe(fetchMock.mock.calls[1][1].headers['Idempotency-Key'])
+  })
   it.each([400, 404, 409])('surfaces API errors for status %s', async (status) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ erro: 'Falhou', codigo: 'X' }), { status })))
     await expect(createSchedule('token', {} as never)).rejects.toMatchObject<Partial<ScheduleApiError>>({ status, code: 'X', message: 'Falhou' })

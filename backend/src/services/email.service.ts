@@ -1,4 +1,5 @@
 import { env } from '../config/env.js'
+import { open } from 'node:fs/promises'
 
 type EmailMessage = {
   to: string
@@ -20,7 +21,12 @@ function escapeHtml(value: string): string {
 export async function sendTransactionalEmail(message: EmailMessage): Promise<void> {
   if (!env.resendApiKey) {
     if (env.nodeEnv === 'production') throw new Error('RESEND_API_KEY não configurada')
-    console.info(JSON.stringify({ event: 'development_email_queued', subject: message.subject }))
+    const file = await open(process.env.DEV_EMAIL_FILE ?? '/tmp/conecta-sertao-emails.log', 'a', 0o600)
+    try {
+      await file.chmod(0o600)
+      await file.writeFile(`Para: ${message.to}\nAssunto: ${message.subject}\n${message.text}\n\n`)
+    } finally { await file.close() }
+    console.info(JSON.stringify({ event: 'development_email_saved', subject: message.subject }))
     return
   }
 

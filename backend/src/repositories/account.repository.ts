@@ -73,22 +73,23 @@ export async function saveEmailChange(input: {
   verificationUrl?: string
 }): Promise<void> {
   await prisma.$transaction(async (transaction) => {
-  await transaction.verificacaoEmailPendente.upsert({
-    where: { usuarioId: input.userId },
-    create: {
-      usuarioId: input.userId,
-      email: input.email,
-      tokenHash: input.tokenHash,
-      expiraEm: input.expiresAt,
-    },
-    update: {
-      email: input.email,
-      tokenHash: input.tokenHash,
-      expiraEm: input.expiresAt,
-      criadoEm: new Date(),
-    },
-  })
-  if (input.verificationUrl) await transaction.emailOutbox.create({ data: { kind: 'VERIFY_EMAIL', payload: encryptMessage({ kind: 'VERIFY_EMAIL', email: input.email, url: input.verificationUrl }) } })
+    await transaction.emailOutbox.deleteMany({ where: { accountId: input.userId, kind: 'VERIFY_EMAIL', sentAt: null } })
+    await transaction.verificacaoEmailPendente.upsert({
+      where: { usuarioId: input.userId },
+      create: {
+        usuarioId: input.userId,
+        email: input.email,
+        tokenHash: input.tokenHash,
+        expiraEm: input.expiresAt,
+      },
+      update: {
+        email: input.email,
+        tokenHash: input.tokenHash,
+        expiraEm: input.expiresAt,
+        criadoEm: new Date(),
+      },
+    })
+    if (input.verificationUrl) await transaction.emailOutbox.create({ data: { accountId: input.userId, kind: 'VERIFY_EMAIL', payload: encryptMessage({ kind: 'VERIFY_EMAIL', email: input.email, url: input.verificationUrl }) } })
   })
 }
 
@@ -124,6 +125,7 @@ export async function completeEmailChange(tokenHash: string, now: Date) {
         },
       })
       await transaction.verificacaoEmailPendente.deleteMany({ where: { usuarioId: pending.usuarioId } })
+      await transaction.emailOutbox.deleteMany({ where: { accountId: pending.usuarioId, kind: 'VERIFY_EMAIL', sentAt: null } })
 
       await transaction.emailOutbox.create({ data: { kind: 'EMAIL_CHANGED', payload: encryptMessage({ kind: 'EMAIL_CHANGED', previousEmail: previousUser.email, email: pending.email }) } })
       return { email: pending.email, previousEmail: previousUser.email }

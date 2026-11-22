@@ -20,34 +20,37 @@ export async function savePasswordResetRequest(input: {
   email?: string
 }): Promise<boolean> {
   return prisma.$transaction(async (transaction) => {
-  const updated = await transaction.redefinicaoSenhaPendente.updateMany({
-    where: { usuarioId: input.userId, criadoEm: { lte: input.cooldownBefore } },
-    data: {
-      tokenHash: input.tokenHash,
-      versaoSessao: input.sessionVersion,
-      expiraEm: input.expiresAt,
-      criadoEm: input.requestedAt,
-    },
-  })
-  if (updated.count === 1) {
-    if (input.resetUrl) await transaction.emailOutbox.create({ data: { kind: 'RESET_PASSWORD', payload: encryptMessage({ kind: 'RESET_PASSWORD', email: input.email!, url: input.resetUrl }) } })
+    const updated = await transaction.redefinicaoSenhaPendente.updateMany({
+      where: { usuarioId: input.userId, criadoEm: { lte: input.cooldownBefore } },
+      data: {
+        tokenHash: input.tokenHash,
+        versaoSessao: input.sessionVersion,
+        expiraEm: input.expiresAt,
+        criadoEm: input.requestedAt,
+      },
+    })
+    if (updated.count === 1) {
+      await transaction.emailOutbox.deleteMany({ where: { accountId: input.userId, kind: 'RESET_PASSWORD', sentAt: null } })
+      if (input.resetUrl) {
+        await transaction.emailOutbox.create({ data: { accountId: input.userId, kind: 'RESET_PASSWORD', payload: encryptMessage({ kind: 'RESET_PASSWORD', email: input.email!, url: input.resetUrl }) } })
+      }
+      return true
+    }
+
+    const existing = await transaction.redefinicaoSenhaPendente.findUnique({
+      where: { usuarioId: input.userId },
+      select: { id: true },
+    })
+    if (existing) return false
+
+    const created = await transaction.redefinicaoSenhaPendente.createMany({
+      data: [{ usuarioId: input.userId, tokenHash: input.tokenHash,
+        versaoSessao: input.sessionVersion, expiraEm: input.expiresAt, criadoEm: input.requestedAt }],
+      skipDuplicates: true,
+    })
+    if (created.count !== 1) return false
+    if (input.resetUrl) await transaction.emailOutbox.create({ data: { accountId: input.userId, kind: 'RESET_PASSWORD', payload: encryptMessage({ kind: 'RESET_PASSWORD', email: input.email!, url: input.resetUrl }) } })
     return true
-  }
-
-  const existing = await transaction.redefinicaoSenhaPendente.findUnique({
-    where: { usuarioId: input.userId },
-    select: { id: true },
-  })
-  if (existing) return false
-
-  const created = await transaction.redefinicaoSenhaPendente.createMany({
-    data: [{ usuarioId: input.userId, tokenHash: input.tokenHash,
-      versaoSessao: input.sessionVersion, expiraEm: input.expiresAt, criadoEm: input.requestedAt }],
-    skipDuplicates: true,
-  })
-  if (created.count !== 1) return false
-  if (input.resetUrl) await transaction.emailOutbox.create({ data: { kind: 'RESET_PASSWORD', payload: encryptMessage({ kind: 'RESET_PASSWORD', email: input.email!, url: input.resetUrl }) } })
-  return true
   })
 }
 
@@ -89,6 +92,7 @@ export async function consumeAndUpdatePassword(
     if (updated.count !== 1) return null
 
     await transaction.verificacaoEmailPendente.deleteMany({ where: { usuarioId: pending.usuarioId } })
+    await transaction.emailOutbox.deleteMany({ where: { accountId: pending.usuarioId, kind: { in: ['VERIFY_EMAIL', 'RESET_PASSWORD'] }, sentAt: null } })
 
     await transaction.emailOutbox.create({ data: { kind: 'PASSWORD_CHANGED', payload: encryptMessage({ kind: 'PASSWORD_CHANGED', email: pending.usuario.email }) } })
     return { email: pending.usuario.email }

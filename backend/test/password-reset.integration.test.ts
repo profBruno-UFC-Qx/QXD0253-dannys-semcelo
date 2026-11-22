@@ -107,6 +107,7 @@ test('password recovery has a generic request response and revokes previous sess
     })
     assert.equal(reset.status, 204)
     assert.ok(await prisma.emailOutbox.count({ where: { kind: 'PASSWORD_CHANGED' } }) > 0)
+    assert.equal(await prisma.emailOutbox.count({ where: { accountId: userId, kind: { in: ['VERIFY_EMAIL', 'RESET_PASSWORD'] }, sentAt: null } }), 0)
 
     const oldEmailChange = await fetch(`${baseUrl}/auth/email/confirmar`, {
       method: 'POST',
