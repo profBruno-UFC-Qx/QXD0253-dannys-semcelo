@@ -9,7 +9,7 @@ describe('password reset API', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(requestPasswordReset('ana@example.com')).resolves.toBeUndefined()
-    expect(fetchMock).toHaveBeenCalledWith('/auth/senha/recuperar', {
+    expect(fetchMock).toHaveBeenCalledWith('/auth/senha/recuperar', { signal: expect.any(AbortSignal),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'ana@example.com' }),
@@ -21,7 +21,7 @@ describe('password reset API', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(resetPassword('reset-token', 'New-password-456!')).resolves.toBeUndefined()
-    expect(fetchMock).toHaveBeenCalledWith('/auth/senha/redefinir', {
+    expect(fetchMock).toHaveBeenCalledWith('/auth/senha/redefinir', { signal: expect.any(AbortSignal),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: 'reset-token', senhaNova: 'New-password-456!' }),

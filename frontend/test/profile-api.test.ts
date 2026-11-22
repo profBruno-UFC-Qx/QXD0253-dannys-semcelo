@@ -48,7 +48,7 @@ describe('profile API', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(getUserProfile('jwt-token')).resolves.toEqual(profile)
-    expect(fetchMock).toHaveBeenCalledWith('/auth/perfil', {
+    expect(fetchMock).toHaveBeenCalledWith('/auth/perfil', { signal: expect.any(AbortSignal),
       headers: { Authorization: 'Bearer jwt-token' },
     })
   })
@@ -58,7 +58,7 @@ describe('profile API', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(updateUserProfile('jwt-token', profile)).resolves.toEqual(profile)
-    expect(fetchMock).toHaveBeenCalledWith('/auth/perfil', {
+    expect(fetchMock).toHaveBeenCalledWith('/auth/perfil', { signal: expect.any(AbortSignal),
       method: 'PUT',
       headers: {
         Authorization: 'Bearer jwt-token',

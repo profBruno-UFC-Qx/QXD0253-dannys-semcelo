@@ -1,3 +1,4 @@
+import { httpFetch as fetch } from '../services/http-client'
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

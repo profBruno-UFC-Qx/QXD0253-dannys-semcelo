@@ -1,3 +1,4 @@
+import { ApiError, httpFetch as fetch, readJson } from '../services/http-client'
 export const profileCategories = [
   { value: 'ALIMENTOS', label: 'Alimentos' },
   { value: 'SAUDE', label: 'Saúde' },
@@ -78,14 +79,14 @@ function parseProfile(value: unknown): UserProfile | null {
   }
 }
 
-async function getError(response: Response, fallback: string): Promise<Error> {
+async function getError(response: Response, fallback: string): Promise<ApiError> {
   try {
     const body: unknown = await response.json()
-    if (isRecord(body) && typeof body.erro === 'string') return new Error(body.erro)
+    if (isRecord(body) && typeof body.erro === 'string') return new ApiError(body.erro, response.status)
   } catch {
     // Use the fallback when the server response is not JSON.
   }
-  return new Error(fallback)
+  return new ApiError(fallback, response.status)
 }
 
 function authHeaders(token: string, json = false): HeadersInit {
@@ -99,7 +100,7 @@ export async function getUserProfile(token: string): Promise<UserProfile> {
   const response = await fetch('/auth/perfil', { headers: authHeaders(token) })
   if (!response.ok) throw await getError(response, 'Não foi possível carregar seu perfil.')
 
-  const body: unknown = await response.json()
+  const body: unknown = await readJson(response)
   const profile = isRecord(body) ? parseProfile(body.perfil) : null
   if (!profile) throw new Error('Resposta inválida do servidor de perfil.')
   return profile
@@ -129,7 +130,7 @@ export async function updateUserProfile(token: string, profile: UserProfile): Pr
   })
   if (!response.ok) throw await getError(response, 'Não foi possível salvar seu perfil.')
 
-  const body: unknown = await response.json()
+  const body: unknown = await readJson(response)
   const updatedProfile = isRecord(body) ? parseProfile(body.perfil) : null
   if (!updatedProfile) throw new Error('Resposta inválida do servidor de perfil.')
   return updatedProfile

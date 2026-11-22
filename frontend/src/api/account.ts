@@ -1,3 +1,4 @@
+import { ApiError, httpFetch as fetch, readJson } from '../services/http-client'
 export type AccountDetails = {
   name: string
   email: string
@@ -28,14 +29,14 @@ function parseAccount(value: unknown): AccountDetails | null {
   }
 }
 
-async function parseError(response: Response, fallback: string): Promise<Error> {
+async function parseError(response: Response, fallback: string): Promise<ApiError> {
   try {
     const body: unknown = await response.json()
-    if (isRecord(body) && typeof body.erro === 'string') return new Error(body.erro)
+    if (isRecord(body) && typeof body.erro === 'string') return new ApiError(body.erro, response.status)
   } catch {
     // Keep the generic message when the API response is not JSON.
   }
-  return new Error(fallback)
+  return new ApiError(fallback, response.status)
 }
 
 function authenticatedHeaders(token: string, json = false): HeadersInit {
@@ -54,7 +55,7 @@ function parseAccountResponse(body: unknown): AccountDetails {
 export async function getAccount(token: string): Promise<AccountDetails> {
   const response = await fetch('/auth/conta', { headers: authenticatedHeaders(token) })
   if (!response.ok) throw await parseError(response, 'Não foi possível carregar os dados da conta.')
-  return parseAccountResponse(await response.json())
+  return parseAccountResponse(await readJson(response))
 }
 
 export async function updateAccountName(token: string, name: string): Promise<AccountDetails> {
@@ -64,7 +65,7 @@ export async function updateAccountName(token: string, name: string): Promise<Ac
     body: JSON.stringify({ nome: name }),
   })
   if (!response.ok) throw await parseError(response, 'Não foi possível atualizar o nome.')
-  return parseAccountResponse(await response.json())
+  return parseAccountResponse(await readJson(response))
 }
 
 export async function requestEmailChange(
@@ -79,7 +80,7 @@ export async function requestEmailChange(
   })
   if (!response.ok) throw await parseError(response, 'Não foi possível solicitar a alteração do e-mail.')
 
-  const body: unknown = await response.json()
+  const body: unknown = await readJson(response)
   if (!isRecord(body) || typeof body.email !== 'string' || typeof body.emailPendente !== 'string') {
     throw new Error('Resposta inválida do servidor de alteração de e-mail.')
   }
@@ -94,7 +95,7 @@ export async function confirmEmailChange(token: string): Promise<{ email: string
   })
   if (!response.ok) throw await parseError(response, 'Não foi possível confirmar o novo e-mail.')
 
-  const body: unknown = await response.json()
+  const body: unknown = await readJson(response)
   if (!isRecord(body) || typeof body.email !== 'string') {
     throw new Error('Resposta inválida do servidor de confirmação de e-mail.')
   }

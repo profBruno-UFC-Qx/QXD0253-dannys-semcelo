@@ -58,7 +58,7 @@ FROM frontend-deps AS frontend-build
 COPY frontend/ ./
 RUN pnpm build
 
-FROM nginx:1.27-alpine AS frontend-runtime
+FROM nginxinc/nginx-unprivileged:1.27-alpine AS frontend-runtime
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=frontend-build /app/dist /usr/share/nginx/html
 EXPOSE 8080

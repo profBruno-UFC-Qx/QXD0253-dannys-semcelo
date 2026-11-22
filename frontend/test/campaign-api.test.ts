@@ -66,7 +66,7 @@ describe('campaign API client', () => {
     const fetchMock = vi.fn().mockResolvedValue(response(200, { campanhas: [campaign], pagina: 2, limite: 20, total: 21 }))
     vi.stubGlobal('fetch', fetchMock)
     await expect(listAdminCampaigns('admin', 2, 20)).resolves.toMatchObject({ page: 2, total: 21, totalPages: 2, campaigns: [{ version: 3, goals: [{ itemId: 'item-1', targetQuantity: '4' }] }] })
-    expect(fetchMock).toHaveBeenCalledWith('/api/admin/campanhas?page=2&limit=20', { headers: { Authorization: 'Bearer admin' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/admin/campanhas?page=2&limit=20', { signal: expect.any(AbortSignal), headers: { Authorization: 'Bearer admin' } })
   })
 
   it('loads admin detail and active catalog, then creates and replaces with goals', async () => {
@@ -83,7 +83,7 @@ describe('campaign API client', () => {
     await createCampaign('admin', { title: 'T', description: 'D', startsAt: '2026-10-26', goals: [goal] })
     expect(fetchMock.mock.calls[2][1]).toMatchObject({ body: JSON.stringify({ titulo: 'T', descricao: 'D', inicioEm: '2026-10-26', metas: [{ itemId: 'item-1', quantidadeMeta: '4' }] }) })
     await replaceCampaign('admin', 'c/1', 2, { title: 'T', description: 'D', startsAt: '2026-10-26', photoUrl: null, endsAt: null, goals: [goal] })
-    expect(fetchMock.mock.calls[3]).toEqual(['/api/admin/campanhas/c%2F1', { method: 'PUT', headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json', 'If-Match': '"2"' }, body: JSON.stringify({ titulo: 'T', descricao: 'D', fotoUrl: null, inicioEm: '2026-10-26', encerraEm: null, metas: [{ itemId: 'item-1', quantidadeMeta: '4' }] }) }])
+    expect(fetchMock.mock.calls[3]).toEqual(['/api/admin/campanhas/c%2F1', { signal: expect.any(AbortSignal), method: 'PUT', headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json', 'If-Match': '"2"' }, body: JSON.stringify({ titulo: 'T', descricao: 'D', fotoUrl: null, inicioEm: '2026-10-26', encerraEm: null, metas: [{ itemId: 'item-1', quantidadeMeta: '4' }] }) }])
   })
 
   it('creates categories and items through authenticated catalog endpoints', async () => {
@@ -101,12 +101,12 @@ describe('campaign API client', () => {
       id: 'item-1', name: 'Arroz', unit: 'kg', categoryId: 'cat-1', categoryName: 'Alimentos',
     })
     expect(fetchMock.mock.calls).toEqual([
-      ['/api/admin/categorias', { headers: { Authorization: 'Bearer admin' } }],
-      ['/api/admin/categorias', {
+      ['/api/admin/categorias', { signal: expect.any(AbortSignal), headers: { Authorization: 'Bearer admin' } }],
+      ['/api/admin/categorias', { signal: expect.any(AbortSignal),
         method: 'POST', headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json' },
         body: JSON.stringify({ nome: 'Alimentos' }),
       }],
-      ['/api/admin/itens', {
+      ['/api/admin/itens', { signal: expect.any(AbortSignal),
         method: 'POST', headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json' },
         body: JSON.stringify({ nome: 'Arroz', unidadeMedida: 'kg', categoriaId: 'cat-1' }),
       }],
@@ -123,7 +123,7 @@ describe('campaign API client', () => {
     vi.stubGlobal('fetch', fetchMock)
     const detail = await getPublicCampaignDetail('campaign/1')
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/campanhas/campaign%2F1')
+    expect(fetchMock).toHaveBeenCalledWith('/api/campanhas/campaign%2F1', expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(detail.items).toEqual([{
       itemId: 'item-1', name: 'Arroz', unit: 'kg', targetQuantity: '500.000', receivedQuantity: '320.000', percentage: 64,
     }])
@@ -147,7 +147,7 @@ describe('campaign API client', () => {
 
     const campaigns = await listPublicCampaigns()
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/campanhas?page=1&limit=20')
+    expect(fetchMock).toHaveBeenCalledWith('/api/campanhas?page=1&limit=20', expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(campaigns).toEqual({
       campaigns: [{
       id: 'campaign-1',
@@ -175,7 +175,7 @@ describe('campaign API client', () => {
 
     const result = await listPublicCampaigns(3, 10, '10000000-0000-4000-8000-000000000001')
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/campanhas?page=3&limit=10&categoriaId=10000000-0000-4000-8000-000000000001')
+    expect(fetchMock).toHaveBeenCalledWith('/api/campanhas?page=3&limit=10&categoriaId=10000000-0000-4000-8000-000000000001', expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(result).toMatchObject({ page: 3, limit: 10, total: 21, totalPages: 3, campaigns: [] })
   })
 
@@ -204,7 +204,7 @@ describe('campaign API client', () => {
     const fetchMock = vi.fn().mockResolvedValue(response(200, { categorias: [{ id: 'cat-1', nome: 'Alimentos' }] }))
     vi.stubGlobal('fetch', fetchMock)
     await expect(listPublicCampaignCategories()).resolves.toEqual([{ id: 'cat-1', name: 'Alimentos' }])
-    expect(fetchMock).toHaveBeenCalledWith('/api/categorias')
+    expect(fetchMock).toHaveBeenCalledWith('/api/categorias', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it('sends the bearer token for administrative campaign operations', async () => {
@@ -213,7 +213,7 @@ describe('campaign API client', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await listAdminCampaigns('admin-token')
-    expect(fetchMock).toHaveBeenCalledWith('/api/admin/campanhas?page=1&limit=20', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/admin/campanhas?page=1&limit=20', { signal: expect.any(AbortSignal),
       headers: { Authorization: 'Bearer admin-token' },
     })
 
@@ -223,7 +223,7 @@ describe('campaign API client', () => {
       description: 'Descrição',
       startsAt: '2026-10-26',
     })
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin/campanhas', {
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin/campanhas', { signal: expect.any(AbortSignal),
       method: 'POST',
       headers: {
         Authorization: 'Bearer admin-token',
@@ -238,7 +238,7 @@ describe('campaign API client', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await updateCampaign('admin-token', 'campaign/1', 2, { status: 'ATIVA' })
-    expect(fetchMock).toHaveBeenCalledWith('/api/admin/campanhas/campaign%2F1', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/admin/campanhas/campaign%2F1', { signal: expect.any(AbortSignal),
       method: 'PATCH',
       headers: {
         Authorization: 'Bearer admin-token',
@@ -250,7 +250,7 @@ describe('campaign API client', () => {
 
     fetchMock.mockResolvedValue(response(204, null))
     await deleteCampaign('admin-token', 'campaign-1')
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin/campanhas/campaign-1', {
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin/campanhas/campaign-1', { signal: expect.any(AbortSignal),
       method: 'DELETE',
       headers: { Authorization: 'Bearer admin-token' },
     })

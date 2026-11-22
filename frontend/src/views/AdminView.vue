@@ -57,6 +57,7 @@ const itemSaving = ref(false)
 const saving = ref(false)
 const deleting = ref(false)
 const detailLoading = ref(false)
+const statusBusyId = ref<string | null>(null)
 const formOpen = ref(false)
 const deleteOpen = ref(false)
 const editId = ref<string | null>(null)
@@ -271,9 +272,9 @@ async function openEdit(campaign: AdminCampaign) {
   formOpen.value = true
   detailLoading.value = true
   const requestId = ++formRequest
-  await loadCatalog(true)
-  if (!auth.token) return
   try {
+    await loadCatalog(true)
+    if (!auth.token) return
     const current = await getAdminCampaign(auth.token, campaign.id)
     if (requestId !== formRequest || !formOpen.value || editId.value !== campaign.id) return
     editVersion.value = current.version
@@ -286,7 +287,7 @@ async function openEdit(campaign: AdminCampaign) {
       goals: current.goals.map((goal) => ({ itemId: goal.itemId, targetQuantity: goal.targetQuantity, itemName: goal.itemName, unit: goal.unit })),
     })
   } catch (error) {
-    if (requestId === formRequest) await handleError(error, 'Não foi possível carregar os dados da campanha.')
+    if (requestId === formRequest) formError.value = error instanceof Error ? error.message : 'Não foi possível carregar os dados da campanha.'
   } finally {
     if (requestId === formRequest) detailLoading.value = false
   }
@@ -389,7 +390,7 @@ async function reloadEditingCampaign() {
     conflict.value = false
     errorMessage.value = ''
   } catch (error) {
-    await handleError(error, 'Não foi possível recarregar a campanha.')
+    formError.value = error instanceof Error ? error.message : 'Não foi possível recarregar a campanha.'
   } finally {
     if (requestId === formRequest) detailLoading.value = false
   }
@@ -428,7 +429,8 @@ async function removeCampaign() {
 }
 
 async function changeStatus(campaign: AdminCampaign) {
-  if (!auth.token) return
+  if (!auth.token || statusBusyId.value) return
+  statusBusyId.value = campaign.id
   const status = campaign.status === 'RASCUNHO' ? 'ATIVA' : 'ENCERRADA'
   errorMessage.value = ''
   successMessage.value = ''
@@ -438,6 +440,8 @@ async function changeStatus(campaign: AdminCampaign) {
     await loadCampaigns()
   } catch (error) {
     await handleError(error, 'Não foi possível atualizar a campanha.')
+  } finally {
+    statusBusyId.value = null
   }
 }
 
@@ -550,7 +554,7 @@ onMounted(() => {
                     <q-btn flat round icon="delete" color="negative" :aria-label="`Excluir ${campaign.title}`" @click="confirmDelete(campaign)" />
                     <q-btn flat round icon="inventory_2" :aria-label="`Ver itens no estoque de ${campaign.title}`" @click="router.push({ name: 'inventory', query: { campanhaId: campaign.id } })" />
                     <q-btn v-if="campaign.status !== 'ENCERRADA'" flat round icon="more_vert" :aria-label="`Mais ações para ${campaign.title}`">
-                      <q-menu><q-list style="min-width: 190px"><q-item clickable v-close-popup @click="changeStatus(campaign)"><q-item-section>{{ campaign.status === 'ATIVA' ? 'Encerrar campanha' : 'Publicar campanha' }}</q-item-section></q-item><q-item clickable v-close-popup @click="router.push({ name: 'inventory', query: { campanhaId: campaign.id } })"><q-item-section>Ver itens no estoque</q-item-section></q-item></q-list></q-menu>
+                      <q-menu><q-list style="min-width: 190px"><q-item clickable v-close-popup :disable="Boolean(statusBusyId)" @click="changeStatus(campaign)"><q-item-section>{{ campaign.status === 'ATIVA' ? 'Encerrar campanha' : 'Publicar campanha' }}</q-item-section></q-item><q-item clickable v-close-popup @click="router.push({ name: 'inventory', query: { campanhaId: campaign.id } })"><q-item-section>Ver itens no estoque</q-item-section></q-item></q-list></q-menu>
                     </q-btn>
                   </div>
                 </td>

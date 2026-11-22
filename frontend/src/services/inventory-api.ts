@@ -1,3 +1,4 @@
+import { httpFetch as fetch, readJson } from './http-client'
 import { keyForPendingOperation, completePendingOperation } from './idempotency-key'
 export type InventoryItem = {
   id: string
@@ -49,7 +50,7 @@ export async function listInventory(token: string, options: { search?: string; c
     try { const body: unknown = await response.json(); if (isRecord(body) && typeof body.erro === 'string') message = body.erro } catch { /* fallback */ }
     throw new InventoryApiError(message, response.status)
   }
-  return parsePage(await response.json())
+  return parsePage(await readJson(response))
 }
 
 export async function listAllInventoryItems(token: string): Promise<InventoryItem[]> {

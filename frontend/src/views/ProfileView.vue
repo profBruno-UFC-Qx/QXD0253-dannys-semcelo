@@ -16,6 +16,7 @@ import type { ProfileAddress, ProfileCategory, UserProfile } from '../api/profil
 
 const auth = useAuthStore()
 const loading = ref(true)
+const loadFailed = ref(false)
 const saving = ref(false)
 const hasAddress = ref(false)
 const errorMessage = ref('')
@@ -85,6 +86,7 @@ function toPayload(): UserProfile {
 
 async function loadProfile() {
   loading.value = true
+  loadFailed.value = false
   errorMessage.value = ''
   try {
     if (!auth.token) throw new Error('Sua sessão expirou. Entre novamente para continuar.')
@@ -95,6 +97,7 @@ async function loadProfile() {
     applyProfile(profile)
     applyAccount(account)
   } catch (error) {
+    loadFailed.value = true
     errorMessage.value = error instanceof Error
       ? error.message
       : 'Não foi possível carregar seu perfil.'
@@ -202,7 +205,7 @@ onMounted(loadProfile)
       <q-banner v-if="errorMessage" rounded class="bg-red-1 text-negative q-mb-md" role="alert">
         {{ errorMessage }}
         <template #action>
-          <q-btn v-if="!loading" flat label="Tentar novamente" @click="loadProfile" />
+          <q-btn v-if="loadFailed && !loading" flat label="Tentar novamente" @click="loadProfile" />
         </template>
       </q-banner>
       <q-banner v-if="successMessage" rounded class="bg-green-1 text-positive q-mb-md" role="status">

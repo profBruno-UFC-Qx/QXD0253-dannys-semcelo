@@ -6,6 +6,11 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:?defina RESEND_API_KEY para enviar confirmações de e-mail}
       EMAIL_FROM: "${EMAIL_FROM:?defina EMAIL_FROM com um remetente verificado}"
     read_only: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     tmpfs:
       - /tmp
     cap_drop:
@@ -28,10 +33,14 @@ services:
     ports:
       - "${WEB_PORT:-8080}:8080"
     read_only: true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     tmpfs:
-      - /var/cache/nginx
-      - /var/run
-      - /tmp
+      - /var/cache/nginx:uid=101,gid=101
+      - /tmp:uid=101,gid=101
     cap_drop:
       - ALL
     security_opt:

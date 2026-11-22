@@ -18,8 +18,8 @@ em volumes nomeados para evitar incompatibilidade com dependências do host.
 Se o hot reload não detectar alterações no Docker Desktop, defina
 `VITE_USE_POLLING=true` no `.env`.
 
-Sem `RESEND_API_KEY`, a API registra os links de confirmação de e-mail e redefinição de senha no log do
-container para uso local. Para enviar mensagens reais, configure `RESEND_API_KEY`
+Sem `RESEND_API_KEY`, a API salva os links de confirmação de e-mail e redefinição de senha em
+`/tmp/conecta-sertao-emails.log` no container para uso local. Para enviar mensagens reais, configure `RESEND_API_KEY`
 e `EMAIL_FROM` com um remetente permitido pelo provedor. O endereço do frontend
 usado nos links é definido por `FRONTEND_URL`.
 
@@ -39,7 +39,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
 O Nginx entrega os arquivos estáticos do frontend na porta definida por
-`WEB_PORT` (8080 por padrão) e encaminha `/health/` à API. O serviço `migrate`
+`WEB_PORT` (8080 por padrão) e encaminha `/auth/`, `/api/` e `/health/` à API,
+mas não expõe `/health/db`. O serviço `migrate`
 aplica as migrações Prisma antes de iniciar a API. O banco não publica porta
 para o host em produção. O volume `postgres_data` mantém os dados entre
 reinícios; mantenha backups fora do container.
@@ -47,3 +48,6 @@ reinícios; mantenha backups fora do container.
 Antes de atualizar a versão de PostgreSQL ou aplicar migrações em um ambiente
 com dados importantes, faça e valide um backup. Configure TLS e um proxy de
 borda/firewall no ambiente de implantação conforme a infraestrutura usada.
+Com apenas o Nginx entre o cliente e a API, use `TRUSTED_PROXY_HOPS=1`.
+Se houver também um proxy TLS externo, configure `TRUSTED_PROXY_HOPS=2` e restrinja
+o acesso direto ao Nginx para impedir cabeçalhos de proxy forjados.

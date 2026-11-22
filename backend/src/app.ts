@@ -1,7 +1,9 @@
 import express from 'express'
+import helmet from 'helmet'
 import { randomUUID } from 'node:crypto'
 import type { ErrorRequestHandler } from 'express'
 import { jsonBodyLimit, trustedProxyHops } from './config/security.js'
+import { env } from './config/env.js'
 import { campaignRouter } from './routes/campaign.routes.js'
 import { catalogRouter } from './routes/catalog.routes.js'
 import { authRouter } from './routes/auth.routes.js'
@@ -11,7 +13,19 @@ import { scheduleRouter } from './routes/schedule.routes.js'
 
 export const app = express()
 
+app.disable('x-powered-by')
 app.set('trust proxy', trustedProxyHops)
+app.use(helmet({ frameguard: { action: 'deny' }, contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }))
+app.use((request, response, next) => {
+  if (request.headers.origin === env.frontendUrl) {
+    response.setHeader('Access-Control-Allow-Origin', env.frontendUrl)
+    response.setHeader('Vary', 'Origin')
+    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
+    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key')
+    if (request.method === 'OPTIONS') { response.sendStatus(204); return }
+  }
+  next()
+})
 app.use((request, response, next) => {
   const requestId = randomUUID()
   const started = performance.now()

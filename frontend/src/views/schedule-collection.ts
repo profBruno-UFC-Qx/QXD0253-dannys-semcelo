@@ -58,10 +58,11 @@ export function useScheduleCollection(campaignId: Ref<string>, token: Ref<string
   const notFound = ref(false)
   const errorMessage = ref('')
   const createdSchedule = ref<CreatedSchedule | null>(null)
+  const retry = ref(0)
   const draft = ref<ScheduleDraft>(createEmptyDraft())
   const profileAddress = computed(() => profile.value?.address ?? null)
   let request = 0
-  watch([campaignId, token], async ([id, sessionToken], [, previousToken]) => {
+  watch([campaignId, token, retry], async ([id, sessionToken], [, previousToken]) => {
     const current = ++request
     loading.value = true
     notFound.value = false
@@ -120,5 +121,5 @@ export function useScheduleCollection(campaignId: Ref<string>, token: Ref<string
       if (isCurrentRequest()) submitting.value = false
     }
   }
-  return { campaign, profile, profileAddress, draft, loading, submitting, notFound, errorMessage, createdSchedule, addItem, removeItem, submit }
+  return { campaign, profile, profileAddress, draft, loading, submitting, notFound, errorMessage, createdSchedule, addItem, removeItem, submit, reload: () => { retry.value += 1 } }
 }

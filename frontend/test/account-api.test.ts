@@ -27,7 +27,7 @@ describe('account API', () => {
       email: 'ana@example.com',
       pendingEmail: 'ana.nova@example.com',
     })
-    expect(fetchMock).toHaveBeenCalledWith('/auth/conta', {
+    expect(fetchMock).toHaveBeenCalledWith('/auth/conta', { signal: expect.any(AbortSignal),
       headers: { Authorization: 'Bearer jwt-token' },
     })
   })
@@ -41,7 +41,7 @@ describe('account API', () => {
 
     await expect(requestEmailChange('jwt-token', 'ana.nova@example.com', 'Current-password-123!'))
       .resolves.toEqual({ email: 'ana@example.com', pendingEmail: 'ana.nova@example.com' })
-    expect(fetchMock).toHaveBeenCalledWith('/auth/conta/email', {
+    expect(fetchMock).toHaveBeenCalledWith('/auth/conta/email', { signal: expect.any(AbortSignal),
       method: 'POST',
       headers: {
         Authorization: 'Bearer jwt-token',
@@ -60,7 +60,7 @@ describe('account API', () => {
     await expect(updateAccountName('jwt-token', 'Ana Santos')).resolves.toEqual({
       name: 'Ana Santos', email: 'ana@example.com', pendingEmail: null,
     })
-    expect(fetchMock.mock.calls[0]).toEqual(['/auth/conta/nome', {
+    expect(fetchMock.mock.calls[0]).toEqual(['/auth/conta/nome', { signal: expect.any(AbortSignal),
       method: 'PATCH',
       headers: {
         Authorization: 'Bearer jwt-token',
@@ -75,7 +75,7 @@ describe('account API', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(confirmEmailChange('one-time-token')).resolves.toEqual({ email: 'ana.nova@example.com' })
-    expect(fetchMock).toHaveBeenCalledWith('/auth/email/confirmar', {
+    expect(fetchMock).toHaveBeenCalledWith('/auth/email/confirmar', { signal: expect.any(AbortSignal),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: 'one-time-token' }),

@@ -1,3 +1,4 @@
+import { httpFetch as fetch } from './http-client'
 import {
   campaignStatuses,
   type Campaign,

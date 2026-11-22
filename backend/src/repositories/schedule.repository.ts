@@ -285,28 +285,26 @@ export async function listSchedules(filters: ScheduleListFilters) {
   }
 
   return prisma.$transaction(async (transaction) => {
-    const [schedules, total] = await Promise.all([
-      transaction.agendamento.findMany({
-        where,
-        orderBy: [{ criadoEm: 'desc' }, { id: 'desc' }],
-        skip: (filters.page - 1) * filters.limit,
-        take: filters.limit,
-        include: {
-          endereco: true,
-          doacao: {
-            include: {
-              doador: { select: { id: true, nome: true, email: true, telefone: true } },
-              campanha: { select: { id: true, titulo: true } },
-              itens: {
-                include: { item: true },
-                orderBy: { itemId: 'asc' },
-              },
+    const schedules = await transaction.agendamento.findMany({
+      where,
+      orderBy: [{ criadoEm: 'desc' }, { id: 'desc' }],
+      skip: (filters.page - 1) * filters.limit,
+      take: filters.limit,
+      include: {
+        endereco: true,
+        doacao: {
+          include: {
+            doador: { select: { id: true, nome: true, email: true, telefone: true } },
+            campanha: { select: { id: true, titulo: true } },
+            itens: {
+              include: { item: true },
+              orderBy: { itemId: 'asc' },
             },
           },
         },
-      }),
-      transaction.agendamento.count({ where }),
-    ])
+      },
+    })
+    const total = await transaction.agendamento.count({ where })
     return { agendamentos: schedules, total }
   }, { isolationLevel: 'RepeatableRead' })
 }

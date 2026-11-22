@@ -23,7 +23,7 @@ function profileAddressLabel() {
     <header class="schedule-header"><q-btn flat round icon="arrow_back" aria-label="Voltar à campanha" :to="campaignPath" /><div><small>Conecta Sertão</small><strong>Agendar Coleta</strong></div></header>
     <div v-if="flow.loading.value" class="state">Carregando formulário...</div>
     <div v-else-if="flow.notFound.value" class="state"><h1>Campanha não encontrada</h1><q-btn color="primary" label="Voltar ao mural" to="/" /></div>
-    <div v-else-if="flow.errorMessage.value && !flow.campaign.value" class="state" role="alert">{{ flow.errorMessage.value }}</div>
+    <div v-else-if="flow.errorMessage.value && !flow.campaign.value" class="state" role="alert">{{ flow.errorMessage.value }} <q-btn flat color="primary" label="Tentar novamente" @click="flow.reload" /></div>
     <main v-else-if="flow.createdSchedule.value" class="confirmation">
       <q-card flat class="confirmation-card"><q-icon name="check_circle" color="positive" size="64px" /><h1>Agendamento registrado com sucesso!</h1><q-badge color="orange-1" text-color="orange-10">{{ formatScheduleStatus(flow.createdSchedule.value.status) }}</q-badge>
         <h2>Resumo da Solicitação</h2><p class="campaign-banner">{{ flow.campaign.value?.title }}</p>

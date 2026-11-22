@@ -13,7 +13,7 @@ describe('inventory API client', () => {
     const fetchMock = vi.fn().mockResolvedValue(response(200, { itens: [{ ...item, quantidadeMeta: '20.000' }], page: 1, limit: 20, total: 1, totalPaginas: 1 }))
     vi.stubGlobal('fetch', fetchMock)
     await expect(listInventory('jwt', { search: ' Arroz ', categoryId: 'cat-1', campaignId: 'campaign-1' })).resolves.toMatchObject({ items: [{ name: 'Arroz', minimumQuantity: '5.000', targetQuantity: '20.000' }] })
-    expect(fetchMock).toHaveBeenCalledWith('/api/itens?page=1&limit=20&busca=Arroz&categoria=cat-1&campanhaId=campaign-1', { headers: { Authorization: 'Bearer jwt' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/itens?page=1&limit=20&busca=Arroz&categoria=cat-1&campanhaId=campaign-1', { signal: expect.any(AbortSignal), headers: { Authorization: 'Bearer jwt' } })
   })
 
   it('loads every page for the movement item selector', async () => {
@@ -42,7 +42,7 @@ describe('inventory API client', () => {
       .mockResolvedValue(response(201, { movimentacao: { id: 'move-retry', itemId: 'item-1', tipo: 'ENTRADA', quantidade: '1.000', quantidadeAtual: '13.500' } }))
     vi.stubGlobal('fetch', fetchMock)
     const input = { type: 'ENTRADA' as const, quantity: '1', date: '2026-11-21', note: '' }
-    await expect(registerMovement('retry-token', 'item-1', input)).rejects.toThrow('network lost')
+    await expect(registerMovement('retry-token', 'item-1', input)).rejects.toThrow('Não foi possível conectar ao servidor.')
     await registerMovement('retry-token', 'item-1', input)
     expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBe(fetchMock.mock.calls[0][1].headers['Idempotency-Key'])
   })

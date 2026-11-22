@@ -143,7 +143,7 @@ async function saveNewItem(): Promise<void> {
     createItemOpen.value = false
     newItem.value = { name: '', unit: '', categoryId: '', minimumQuantity: '' }
     await load()
-    void listAllInventoryItems(auth.token).then((stock) => { movementItems.value = stock }).catch(() => undefined)
+    void listAllInventoryItems(auth.token).then((stock) => { movementItems.value = stock }).catch((cause: unknown) => { void handleActionError(cause) })
   } catch (cause) { await handleActionError(cause); createItemError.value = actionError.value; actionError.value = '' }
   finally { actionBusy.value = false }
 }
@@ -179,7 +179,7 @@ watch(movementView, (active) => { if (active) void loadMovementItems() }, { imme
 
 onMounted(() => {
   const categoryRequest = auth.user?.role === 'ADMINISTRADOR' && auth.token ? listAdminCategories(auth.token) : listPublicCampaignCategories()
-  void categoryRequest.then((result) => { categories.value = result }).catch(() => undefined)
+  void categoryRequest.then((result) => { categories.value = result }).catch((cause: unknown) => { void handleActionError(cause) })
   void load()
 })
 onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 1 })
@@ -200,10 +200,11 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
         <button v-for="category in categories" :key="category.id" class="category-chip" :class="{ selected: categoryId === category.id }" :aria-pressed="categoryId === category.id" type="button" @click="categoryId = category.id">{{ category.name }}</button>
       </div>
     </section>
+    <div v-if="actionError && !movementView" class="inventory-message error" role="alert">{{ actionError }}</div>
     <div v-if="error" class="inventory-message error" role="alert">{{ error }} <q-btn flat dense label="Tentar novamente" @click="load" /></div>
-    <div v-else-if="loading && !items.length" class="inventory-message" role="status"><q-spinner color="primary" size="2rem" /> Carregando itens do estoque…</div>
-    <div v-else-if="!items.length" class="inventory-message">{{ search || categoryId || campaignId ? 'Nenhum item encontrado para esses filtros.' : 'O inventário ainda não possui itens.' }}</div>
-    <div v-else class="inventory-grid" :aria-busy="loading">
+    <div v-if="loading && !items.length" class="inventory-message" role="status"><q-spinner color="primary" size="2rem" /> Carregando itens do estoque…</div>
+    <div v-else-if="!items.length && !error" class="inventory-message">{{ search || categoryId || campaignId ? 'Nenhum item encontrado para esses filtros.' : 'O inventário ainda não possui itens.' }}</div>
+    <div v-else-if="items.length" class="inventory-grid" :aria-busy="loading">
       <article v-for="item in cards" :key="item.id" class="stock-card" :class="`level-${item.level.toLowerCase()}`">
         <header class="stock-card-heading"><span class="stock-icon"><q-icon name="inventory_2" /></span><div class="stock-name"><h2>{{ item.name }}</h2><span>{{ item.category.name }}</span></div><q-badge class="level-badge"><span class="badge-dot" aria-hidden="true" />{{ statusLabel[item.level] }}</q-badge></header>
         <div class="stock-quantity"><span>Quantidade Atual</span><strong>{{ Number(item.currentQuantity).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} <small>{{ item.unit }}</small></strong></div>

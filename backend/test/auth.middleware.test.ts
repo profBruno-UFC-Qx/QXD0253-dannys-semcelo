@@ -60,6 +60,13 @@ test('rejects absent, malformed, invalid, and expired bearer tokens', async () =
     assert.equal(result.status, 401)
     assert.equal(result.continued, false)
   }
+  const noneToken = `${Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')}.${Buffer.from(JSON.stringify({ sub: 'user-1' })).toString('base64url')}.`
+  const wrongAlgorithm = jwt.sign({ id: 'user-1', papel: 'DOADOR', versaoSessao: 0 }, secret, { subject: 'user-1', algorithm: 'HS384', expiresIn: '1m' })
+  for (const token of [noneToken, wrongAlgorithm]) {
+    const result = await runMiddleware(middleware, `Bearer ${token}`)
+    assert.equal(result.status, 401)
+    assert.equal(result.continued, false)
+  }
 })
 
 test('validates the active account and attaches its current role', async () => {

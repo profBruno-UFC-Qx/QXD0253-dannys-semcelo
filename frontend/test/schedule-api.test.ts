@@ -27,7 +27,7 @@ describe('schedule API', () => {
       .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(valid), { status: 201 })))
     vi.stubGlobal('fetch', fetchMock)
     const input = { campanhaId: 'retry-campaign', dataColeta: '2026-11-20', turno: 'MANHA' as const }
-    await expect(createSchedule('retry-token', input)).rejects.toThrow('network lost')
+    await expect(createSchedule('retry-token', input)).rejects.toThrow('Não foi possível conectar ao servidor.')
     await createSchedule('retry-token', input)
     expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBe(fetchMock.mock.calls[0][1].headers['Idempotency-Key'])
     await createSchedule('retry-token', input)

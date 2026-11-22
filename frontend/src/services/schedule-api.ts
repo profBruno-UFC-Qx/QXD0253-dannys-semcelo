@@ -1,3 +1,4 @@
+import { httpFetch as fetch } from './http-client'
 import { keyForPendingOperation, completePendingOperation } from './idempotency-key'
 import type { CreateSchedulePayload, CreatedSchedule, ScheduleAddress, ScheduleShift, ScheduleStatus, SchedulePage, OperationalScheduleStatus } from '../types/schedule'
 import { ScheduleApiError } from '../types/schedule'
@@ -46,12 +47,13 @@ export async function createSchedule(token: string, input: CreateSchedulePayload
   const [fingerprint, key] = keyForPendingOperation('schedule-create', token, requestBody)
   const response = await fetch('/api/agendamentos', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: requestBody })
   let body: unknown
-  try { body = await response.json() } catch { throw new Error('Resposta inválida da API de agendamentos.') }
   if (!response.ok) {
     if (response.status < 500) completePendingOperation(fingerprint)
+    try { body = await response.json() } catch { body = null }
     const record = isRecord(body) ? body : {}
     throw new ScheduleApiError(typeof record.erro === 'string' ? record.erro : 'Não foi possível criar o agendamento.', response.status, typeof record.codigo === 'string' ? record.codigo : undefined)
   }
+  try { body = await response.json() } catch { throw new Error('Resposta inválida da API de agendamentos.') }
   const schedule = isRecord(body) ? parseSchedule(body.agendamento) : null
   if (!schedule || !schedule.collectionDate || !schedule.shift || !schedule.address) throw new Error('Resposta inválida da API de agendamentos.')
   completePendingOperation(fingerprint)
@@ -61,11 +63,12 @@ export async function createSchedule(token: string, input: CreateSchedulePayload
 async function scheduleRequest(token: string, path: string, method: string, input?: unknown): Promise<unknown> {
   const response = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, ...(input !== undefined ? { 'Content-Type': 'application/json' } : {}) }, ...(input !== undefined ? { body: JSON.stringify(input) } : {}) })
   let body: unknown
-  try { body = await response.json() } catch { throw new ScheduleApiError('Resposta inválida da API de agendamentos.', response.status) }
   if (!response.ok) {
+    try { body = await response.json() } catch { body = null }
     const record = isRecord(body) ? body : {}
     throw new ScheduleApiError(typeof record.erro === 'string' ? record.erro : 'Não foi possível concluir a operação.', response.status, typeof record.codigo === 'string' ? record.codigo : undefined)
   }
+  try { body = await response.json() } catch { throw new ScheduleApiError('Resposta inválida da API de agendamentos.', response.status) }
   return body
 }
 export async function listSchedules(token: string, options: { status?: ScheduleStatus; campaignId?: string; search?: string; page?: number; limit?: number } = {}): Promise<SchedulePage> {
