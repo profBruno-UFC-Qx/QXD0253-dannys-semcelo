@@ -61,6 +61,7 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(null)
   const initialized = ref(false)
   const sessionUnavailable = ref(false)
+  const sessionInvalidation = ref(0)
   let sessionRevision = 0
   let restorePromise: Promise<AuthUser | null> | null = null
   let restorePromiseToken: string | null = null
@@ -108,6 +109,7 @@ export const useAuthStore = defineStore('auth', () => {
       if (!isCurrentSession()) return null
       if (response.status === 401) {
         clearSession()
+        sessionInvalidation.value += 1
         return null
       }
       if (!response.ok) {
@@ -121,6 +123,7 @@ export const useAuthStore = defineStore('auth', () => {
         : null
       if (!currentUser) {
         clearSession()
+        sessionInvalidation.value += 1
         return null
       }
 
@@ -179,6 +182,7 @@ export const useAuthStore = defineStore('auth', () => {
     const latestToken = tokenStorage().getItem(tokenStorageKey)
     if (!latestToken) {
       clearSession(false)
+      sessionInvalidation.value += 1
       return
     }
     if (latestToken === token.value && user.value) return
@@ -287,6 +291,7 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     initialized,
     sessionUnavailable,
+    sessionInvalidation,
     restoreSession,
     refreshSession,
     login,

@@ -240,10 +240,45 @@ describe('authentication store', () => {
     auth.logout()
 
     expect(auth.user).toBeNull()
+    expect(auth.sessionInvalidation).toBe(0)
     expect(auth.token).toBeNull()
     expect(auth.initialized).toBe(true)
     expect(auth.sessionUnavailable).toBe(false)
     expect(session.has('conecta-sertao-token')).toBe(false)
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('marks a session removed in another tab for redirect without marking a voluntary logout', () => {
+    setActivePinia(createPinia())
+    const persistent = new Map<string, string>([['conecta-sertao-token', 'jwt-token']])
+    let storageListener: ((event: StorageEvent) => void) | undefined
+    const localStorage = {
+      getItem: (key: string) => persistent.get(key) ?? null,
+      setItem: (key: string, value: string) => persistent.set(key, value),
+      removeItem: (key: string) => persistent.delete(key),
+    }
+    vi.stubGlobal('window', {
+      localStorage,
+      sessionStorage: {
+        getItem: (key: string) => session.get(key) ?? null,
+        setItem: (key: string, value: string) => session.set(key, value),
+        removeItem: (key: string) => session.delete(key),
+      },
+      addEventListener: (name: string, listener: (event: StorageEvent) => void) => {
+        if (name === 'storage') storageListener = listener
+      },
+    })
+    const auth = useAuthStore()
+    auth.user = { id: 'admin-1', role: 'ADMINISTRADOR' }
+    auth.token = 'jwt-token'
+    auth.logout()
+    expect(auth.sessionInvalidation).toBe(0)
+
+    auth.user = { id: 'admin-1', role: 'ADMINISTRADOR' }
+    auth.token = 'jwt-token'
+    persistent.delete('conecta-sertao-token')
+    storageListener?.({ storageArea: localStorage, key: 'conecta-sertao-token' } as StorageEvent)
+    expect(auth.user).toBeNull()
+    expect(auth.sessionInvalidation).toBe(1)
   })
 })

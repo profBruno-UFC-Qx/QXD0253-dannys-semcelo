@@ -39,6 +39,7 @@ test('sets security headers and only allows the configured frontend origin', asy
     const allowed = await fetch(url, { method: 'OPTIONS', headers: { Origin: 'http://localhost:5173' } })
     assert.equal(allowed.status, 204)
     assert.equal(allowed.headers.get('access-control-allow-origin'), 'http://localhost:5173')
+    assert.match(allowed.headers.get('x-request-id') ?? '', /^[0-9a-f-]{36}$/i)
     const denied = await fetch(url, { method: 'OPTIONS', headers: { Origin: 'https://untrusted.example' } })
     assert.equal(denied.headers.get('access-control-allow-origin'), null)
   } finally {

@@ -17,6 +17,15 @@ app.disable('x-powered-by')
 app.set('trust proxy', trustedProxyHops)
 app.use(helmet({ frameguard: { action: 'deny' }, contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }))
 app.use((request, response, next) => {
+  const requestId = randomUUID()
+  const started = performance.now()
+  response.setHeader('X-Request-Id', requestId)
+  response.on('finish', () => {
+    if (response.statusCode >= 500) console.error(JSON.stringify({ event: 'http_error', requestId, method: request.method, path: request.path, status: response.statusCode, durationMs: Math.round(performance.now() - started) }))
+  })
+  next()
+})
+app.use((request, response, next) => {
   if (request.headers.origin === env.frontendUrl) {
     response.setHeader('Access-Control-Allow-Origin', env.frontendUrl)
     response.setHeader('Vary', 'Origin')
@@ -24,15 +33,6 @@ app.use((request, response, next) => {
     response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key')
     if (request.method === 'OPTIONS') { response.sendStatus(204); return }
   }
-  next()
-})
-app.use((request, response, next) => {
-  const requestId = randomUUID()
-  const started = performance.now()
-  response.setHeader('X-Request-Id', requestId)
-  response.on('finish', () => {
-    if (response.statusCode >= 500) console.error(JSON.stringify({ event: 'http_error', requestId, method: request.method, path: request.path, status: response.statusCode, durationMs: Math.round(performance.now() - started) }))
-  })
   next()
 })
 app.use(express.json({ limit: jsonBodyLimit }))

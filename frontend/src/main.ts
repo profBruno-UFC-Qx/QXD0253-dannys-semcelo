@@ -24,7 +24,7 @@ setUnauthorizedHandler((authorization) => {
   auth.logout()
   redirectToLogin()
 })
-watch(() => auth.user, (user, previous) => { if (previous && !user) redirectToLogin() })
+watch(() => auth.sessionInvalidation, redirectToLogin)
 app.config.errorHandler = (error) => {
   console.error('Erro inesperado na interface', error)
 }
