@@ -157,6 +157,7 @@ model Doacao {
   agendamento   Agendamento?
 
   @@index([campanhaId, status])
+  @@index([doadorId])
   @@map("doacao")
 }
 
@@ -188,6 +189,7 @@ model Agendamento {
 
   @@map("agendamento")
   @@index([enderecoId])
+  @@index([status, criadoEm])
 }
 
 model AuditoriaCampanha {
@@ -226,6 +228,8 @@ model EmailOutbox {
   availableAt DateTime  @default(now()) @map("available_at") @db.Timestamp(3)
   sentAt      DateTime? @map("sent_at") @db.Timestamp(3)
   failedAt    DateTime? @map("failed_at") @db.Timestamp(3)
+  leaseToken  String?   @map("lease_token") @db.Uuid
+  leaseUntil  DateTime? @map("lease_until") @db.Timestamp(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamp(3)
 
   @@index([sentAt, failedAt, availableAt])

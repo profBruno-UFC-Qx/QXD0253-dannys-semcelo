@@ -62,10 +62,10 @@ describe('campaign API client', () => {
   })
 
   it('loads paginated admin campaigns with goals and versions', async () => {
-    const campaign = { ...campaignResponse, administradorId: 'admin-1', versao: 3, metas: [{ itemId: 'item-1', itemNome: 'Arroz', unidadeMedida: 'kg', quantidadeMeta: '4' }] }
+    const campaign = { ...campaignResponse, administradorId: 'admin-1', versao: 3, metas: [{ itemId: 'item-1', itemNome: 'Arroz', unidadeMedida: 'kg', quantidadeMeta: '4' }], progressoMedio: 25 }
     const fetchMock = vi.fn().mockResolvedValue(response(200, { campanhas: [campaign], pagina: 2, limite: 20, total: 21 }))
     vi.stubGlobal('fetch', fetchMock)
-    await expect(listAdminCampaigns('admin', 2, 20)).resolves.toMatchObject({ page: 2, total: 21, totalPages: 2, campaigns: [{ version: 3, goals: [{ itemId: 'item-1', targetQuantity: '4' }] }] })
+    await expect(listAdminCampaigns('admin', 2, 20)).resolves.toMatchObject({ page: 2, total: 21, totalPages: 2, progressById: { [campaign.id]: 25 }, campaigns: [{ version: 3, goals: [{ itemId: 'item-1', targetQuantity: '4' }] }] })
     expect(fetchMock).toHaveBeenCalledWith('/api/admin/campanhas?page=2&limit=20', { signal: expect.any(AbortSignal), headers: { Authorization: 'Bearer admin' } })
   })
 
@@ -208,7 +208,7 @@ describe('campaign API client', () => {
   })
 
   it('sends the bearer token for administrative campaign operations', async () => {
-    const adminCampaign = { ...campaignResponse, administradorId: 'admin-1', versao: 1, metas: [] }
+    const adminCampaign = { ...campaignResponse, administradorId: 'admin-1', versao: 1, metas: [], progressoMedio: null }
     const fetchMock = vi.fn().mockResolvedValue(response(200, { campanhas: [adminCampaign], pagina: 1, limite: 20, total: 1 }))
     vi.stubGlobal('fetch', fetchMock)
 

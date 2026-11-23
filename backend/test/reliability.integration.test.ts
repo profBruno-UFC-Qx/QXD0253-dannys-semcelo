@@ -11,7 +11,7 @@ test('idempotency and email outbox persist atomically', {
   assert.match(decodeURIComponent(new URL(databaseUrl).pathname.slice(1)), /(?:^|[-_])test$/i)
   process.env.DATABASE_URL = databaseUrl
   process.env.JWT_SECRET ??= 'integration-test-secret-at-least-32-bytes'
-  const [{ prisma }, { createSchedule }, { createInventoryMovement }, { saveEmailChange }, { savePasswordResetRequest }, { IdempotencyConflictError }] = await Promise.all([
+  const [{ prisma }, { createSchedule }, { createInventoryMovement }, { saveEmailChange }, { savePasswordResetRequest }, { IdempotencyConflictError, withIdempotency }] = await Promise.all([
     import('../src/database/prisma.js'),
     import('../src/repositories/schedule.repository.js'),
     import('../src/repositories/inventory.repository.js'),
@@ -38,6 +38,27 @@ test('idempotency and email outbox persist atomically', {
     assert.equal(repeated.agendamento.id, first.agendamento.id)
     assert.equal(await prisma.doacao.count({ where: { doadorId: userId } }), 1)
     await assert.rejects(createSchedule(userId, { ...scheduleInput, itens: [{ itemId, quantidadePrevista: '3' }] }, 'schedule-test-123'), IdempotencyConflictError)
+
+    let executions = 0
+    const idempotencyOperation = 'canonical-json-test'
+    const idempotencyKey = `canonical-${suffix}`
+    const firstCanonical = await withIdempotency(userId, idempotencyOperation, idempotencyKey, { outer: { a: 1, b: 2 } }, async () => {
+      executions += 1
+      return { kind: 'created', result: 'first' }
+    })
+    const replayedCanonical = await withIdempotency(userId, idempotencyOperation, idempotencyKey, { outer: { b: 2, a: 1 } }, async () => {
+      executions += 1
+      return { kind: 'created', result: 'wrong' }
+    })
+    assert.deepEqual(replayedCanonical, firstCanonical)
+    assert.equal(executions, 1)
+    await prisma.idempotencyRecord.updateMany({ where: { actorId: userId, operation: idempotencyOperation, key: idempotencyKey }, data: { createdAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) } })
+    const refreshed = await withIdempotency(userId, idempotencyOperation, idempotencyKey, { outer: { a: 3 } }, async () => {
+      executions += 1
+      return { kind: 'created', result: 'new' }
+    })
+    assert.equal(refreshed.result, 'new')
+    assert.equal(executions, 2)
 
     const movement = { itemId, responsibleId: adminId, type: 'ENTRADA' as const, quantity: '2.000', occurredAt: new Date(), note: null,
       idempotencyPayload: { itemId, type: 'ENTRADA', quantity: '2.000' } }

@@ -55,8 +55,8 @@ function validateCampaignInput(input: Partial<CampaignInput>, partial: boolean):
   }
 
   if (!partial || input.description !== undefined) {
-    if (typeof input.description !== 'string' || input.description.trim().length === 0) {
-      throw new CampaignValidationError('Informe a descrição da campanha.')
+    if (typeof input.description !== 'string' || input.description.trim().length === 0 || input.description.trim().length > 10_000) {
+      throw new CampaignValidationError('Informe uma descrição com até 10.000 caracteres.')
     }
   }
 
@@ -160,8 +160,6 @@ export async function listCampaigns(
     today: options.today ?? getBusinessDate(),
     ...(options.publicOnly && options.categoryId ? { categoryId: options.categoryId } : {}),
   })
-  if (!options.publicOnly) return { ...result, progressById: {} as Record<string, number | null> }
-
   const progressById = Object.fromEntries(result.campaigns.map((campaign) => {
     if (campaign.goals.length === 0) return [campaign.id, null]
     const received = result.receivedByCampaign?.[campaign.id] ?? {}
@@ -292,7 +290,13 @@ export async function updateCampaign(
   if (existing.status === 'RASCUNHO' && input.status === 'ATIVA' && existing.goals.length === 0) {
     throw new CampaignConflictError('Inclua ao menos um item antes de publicar a campanha.', 'METAS_OBRIGATORIAS')
   }
-  const campaign = await repository.updateCampaign(id, input, expectedVersion, administratorId)
+  const normalizedUpdate: Partial<CampaignInput> = {
+    ...input,
+    ...(input.title !== undefined ? { title: input.title.trim() } : {}),
+    ...(input.description !== undefined ? { description: input.description.trim() } : {}),
+    ...(input.photoUrl !== undefined ? { photoUrl: input.photoUrl?.trim() || null } : {}),
+  }
+  const campaign = await repository.updateCampaign(id, normalizedUpdate, expectedVersion, administratorId)
   if (!campaign) {
     throw new CampaignNotFoundError()
   }

@@ -315,6 +315,16 @@ test('updates require fields and deletion reports a missing campaign', async () 
   })), CampaignNotFoundError)
 })
 
+test('limits descriptions and normalizes PATCH fields before persistence', async () => {
+  await assert.rejects(createCampaign('admin-1', { title: 'Título', description: 'x'.repeat(10_001), startsAt: today }, repository()), CampaignValidationError)
+  await assert.rejects(updateCampaign('campaign-1', { description: 'x'.repeat(10_001) }, 1, repository()), CampaignValidationError)
+  let persisted: unknown
+  await updateCampaign('campaign-1', { title: '  Novo título  ', description: '  Nova descrição  ', photoUrl: '  https://example.test/image.png  ' }, 1, repository({
+    updateCampaign: async (_id, input) => { persisted = input; return campaign },
+  }))
+  assert.deepEqual(persisted, { title: 'Novo título', description: 'Nova descrição', photoUrl: 'https://example.test/image.png' })
+})
+
 test('PATCH rejects closed campaigns and stale versions without persisting', async () => {
   let persisted = false
   const fakeRepository = repository({ updateCampaign: async () => { persisted = true; return campaign } })

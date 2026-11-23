@@ -178,12 +178,12 @@ export async function listCampaigns(options: {
     })
     const total = await transaction.campanha.count({ where })
     const receivedByCampaign: Record<string, Record<string, string>> = {}
-    if (options.publicOnly && records.length > 0) {
+    if (records.length > 0) {
       const received = await transaction.$queryRaw<Array<{ campaignId: string; itemId: string; quantity: Prisma.Decimal }>>(Prisma.sql`
         SELECT d.campanha_id AS "campaignId", di.item_id AS "itemId", SUM(di.quantidade_recebida) AS quantity
         FROM doacao_item di
         JOIN doacao d ON d.id = di.doacao_id
-        WHERE d.campanha_id IN (${Prisma.join(records.map((record) => record.id))})
+        WHERE d.campanha_id IN (${Prisma.join(records.map((record) => Prisma.sql`${record.id}::uuid`))})
           AND d.efetivada_em IS NOT NULL
           AND di.quantidade_recebida > 0
         GROUP BY d.campanha_id, di.item_id

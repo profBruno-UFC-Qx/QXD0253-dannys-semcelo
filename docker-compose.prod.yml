@@ -4,6 +4,7 @@ services:
     environment:
       FRONTEND_URL: ${FRONTEND_URL:?defina FRONTEND_URL com o endereço público do site}
       RESEND_API_KEY: ${RESEND_API_KEY:?defina RESEND_API_KEY para enviar confirmações de e-mail}
+      OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY:?defina OUTBOX_ENCRYPTION_KEY com pelo menos 32 bytes}
       EMAIL_FROM: "${EMAIL_FROM:?defina EMAIL_FROM com um remetente verificado}"
     read_only: true
     healthcheck:

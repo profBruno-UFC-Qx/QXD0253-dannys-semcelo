@@ -30,7 +30,9 @@ os dados locais do PostgreSQL, use `docker compose down -v`.
 
 Configure `.env` com credenciais fortes para PostgreSQL e uma tag de imagem,
 por exemplo `APP_VERSION=1.0.0`, e informe `FRONTEND_URL` com HTTPS, `RESEND_API_KEY` e
-`EMAIL_FROM` para habilitar confirmações por e-mail. Construa e inicie usando os arquivos explícitos
+`EMAIL_FROM` para habilitar confirmações por e-mail. Configure também
+`OUTBOX_ENCRYPTION_KEY` com um segredo aleatório independente de `JWT_SECRET`.
+Construa e inicie usando os arquivos explícitos
 de produção (isso não carrega o override de desenvolvimento):
 
 ```sh

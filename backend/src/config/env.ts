@@ -16,6 +16,14 @@ if (!jwtSecret || Buffer.byteLength(jwtSecret, 'utf8') < 32) {
 }
 
 const nodeEnv = process.env.NODE_ENV ?? 'development'
+const outboxEncryptionSecret = process.env.OUTBOX_ENCRYPTION_KEY
+if (nodeEnv === 'production' && !outboxEncryptionSecret) {
+  throw new Error('OUTBOX_ENCRYPTION_KEY deve ser definida em produção')
+}
+if (outboxEncryptionSecret && Buffer.byteLength(outboxEncryptionSecret, 'utf8') < 32) {
+  throw new Error('OUTBOX_ENCRYPTION_KEY deve conter pelo menos 32 bytes')
+}
+
 const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173'
 let frontendOrigin: string
 try {
@@ -38,6 +46,7 @@ try {
 export const env = {
   databaseUrl,
   jwtSecret,
+  outboxEncryptionSecret,
   port,
   frontendUrl: frontendOrigin,
   resendApiKey: process.env.RESEND_API_KEY,

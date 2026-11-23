@@ -300,7 +300,10 @@ export function createAdminCampaignListHandler(operations = defaultOperations): 
     }
     const result = await operations.list({ page, limit })
     response.status(200).json({
-      campanhas: result.campaigns.map(toAdminCampaign),
+      campanhas: result.campaigns.map((campaign) => ({
+        ...toAdminCampaign(campaign),
+        progressoMedio: result.progressById?.[campaign.id] ?? null,
+      })),
       pagina: page,
       limite: limit,
       total: result.total,

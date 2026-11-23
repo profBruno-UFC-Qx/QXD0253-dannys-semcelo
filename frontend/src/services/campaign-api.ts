@@ -169,7 +169,14 @@ function parseAdminPage(value: unknown): AdminCampaignPage {
   if (!isRecord(value) || !Array.isArray(value.campanhas) || !Number.isSafeInteger(value.pagina) || !Number.isSafeInteger(value.limite) || !Number.isSafeInteger(value.total) || (value.pagina as number) < 1 || (value.limite as number) < 1 || (value.limite as number) > 100 || (value.total as number) < 0 || value.campanhas.length > (value.limite as number)) throw new Error('Resposta inválida da API de campanhas.')
   const campaigns = value.campanhas.map(parseAdminCampaign)
   if (campaigns.some((campaign) => campaign === null)) throw new Error('Resposta inválida da API de campanhas.')
-  return { campaigns: campaigns as AdminCampaign[], page: value.pagina as number, limit: value.limite as number, total: value.total as number, totalPages: Math.ceil((value.total as number) / (value.limite as number)) }
+  const progressById: Record<string, number | null> = {}
+  for (const record of value.campanhas) {
+    if (!isRecord(record) || !(record.progressoMedio === null || (Number.isInteger(record.progressoMedio) && (record.progressoMedio as number) >= 0 && (record.progressoMedio as number) <= 100))) {
+      throw new Error('Resposta inválida da API de campanhas.')
+    }
+    progressById[record.id as string] = record.progressoMedio as number | null
+  }
+  return { campaigns: campaigns as AdminCampaign[], progressById, page: value.pagina as number, limit: value.limite as number, total: value.total as number, totalPages: Math.ceil((value.total as number) / (value.limite as number)) }
 }
 
 function parseAdminItems(value: unknown): AdminCampaignItem[] {

@@ -4,9 +4,10 @@ import type { AdminCampaign, AdminCampaignItem, AdminCampaignPage } from '../src
 
 describe('admin campaign pagination', () => {
   it('loads the last available page after campaigns were removed elsewhere', async () => {
-    const emptyPage: AdminCampaignPage = { campaigns: [], page: 3, limit: 20, total: 21, totalPages: 2 }
+    const emptyPage: AdminCampaignPage = { campaigns: [], progressById: {}, page: 3, limit: 20, total: 21, totalPages: 2 }
     const lastPage: AdminCampaignPage = {
       campaigns: [{ id: 'campaign-21' } as AdminCampaignPage['campaigns'][number]],
+      progressById: { 'campaign-21': 0 },
       page: 2, limit: 20, total: 21, totalPages: 2,
     }
     const fetchPage = vi.fn().mockResolvedValueOnce(emptyPage).mockResolvedValueOnce(lastPage)
@@ -16,7 +17,7 @@ describe('admin campaign pagination', () => {
   })
 
   it('keeps the empty state when no campaigns exist', async () => {
-    const emptyPage: AdminCampaignPage = { campaigns: [], page: 1, limit: 20, total: 0, totalPages: 0 }
+    const emptyPage: AdminCampaignPage = { campaigns: [], progressById: {}, page: 1, limit: 20, total: 0, totalPages: 0 }
     const fetchPage = vi.fn().mockResolvedValue(emptyPage)
 
     await expect(loadAvailableAdminCampaignPage('token', 1, 20, fetchPage)).resolves.toBe(emptyPage)

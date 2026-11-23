@@ -42,7 +42,7 @@ export type CampaignDetail = Campaign & {
 
 export type CampaignGoal = { itemId: string; itemName: string; unit: string; targetQuantity: string }
 export type AdminCampaign = Campaign & { administratorId: string; version: number; goals: CampaignGoal[] }
-export type AdminCampaignPage = Omit<CampaignPage, 'campaigns' | 'progressById'> & { campaigns: AdminCampaign[] }
+export type AdminCampaignPage = Omit<CampaignPage, 'campaigns'> & { campaigns: AdminCampaign[] }
 export type AdminCampaignItem = { id: string; name: string; unit: string; categoryId: string; categoryName: string; minimumQuantity?: string | null }
 
 export type CampaignInput = {

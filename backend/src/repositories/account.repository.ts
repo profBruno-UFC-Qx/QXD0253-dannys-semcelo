@@ -127,7 +127,7 @@ export async function completeEmailChange(tokenHash: string, now: Date) {
       await transaction.verificacaoEmailPendente.deleteMany({ where: { usuarioId: pending.usuarioId } })
       await transaction.emailOutbox.deleteMany({ where: { accountId: pending.usuarioId, kind: 'VERIFY_EMAIL', sentAt: null } })
 
-      await transaction.emailOutbox.create({ data: { kind: 'EMAIL_CHANGED', payload: encryptMessage({ kind: 'EMAIL_CHANGED', previousEmail: previousUser.email, email: pending.email }) } })
+      await transaction.emailOutbox.create({ data: { accountId: pending.usuarioId, kind: 'EMAIL_CHANGED', payload: encryptMessage({ kind: 'EMAIL_CHANGED', previousEmail: previousUser.email, email: pending.email }) } })
       return { email: pending.email, previousEmail: previousUser.email }
     })
   } catch (error) {

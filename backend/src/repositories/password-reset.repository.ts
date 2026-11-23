@@ -94,7 +94,7 @@ export async function consumeAndUpdatePassword(
     await transaction.verificacaoEmailPendente.deleteMany({ where: { usuarioId: pending.usuarioId } })
     await transaction.emailOutbox.deleteMany({ where: { accountId: pending.usuarioId, kind: { in: ['VERIFY_EMAIL', 'RESET_PASSWORD'] }, sentAt: null } })
 
-    await transaction.emailOutbox.create({ data: { kind: 'PASSWORD_CHANGED', payload: encryptMessage({ kind: 'PASSWORD_CHANGED', email: pending.usuario.email }) } })
+    await transaction.emailOutbox.create({ data: { accountId: pending.usuarioId, kind: 'PASSWORD_CHANGED', payload: encryptMessage({ kind: 'PASSWORD_CHANGED', email: pending.usuario.email }) } })
     return { email: pending.usuario.email }
   })
 }

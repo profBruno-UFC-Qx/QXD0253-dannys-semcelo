@@ -8,7 +8,6 @@ import {
   createAdminItem,
   createCampaign,
   deleteCampaign,
-  getPublicCampaignDetail,
   getAdminCampaign,
   listAdminCategories,
   listAdminItems,
@@ -19,7 +18,6 @@ import type { AdminCampaign, AdminCampaignItem, Campaign, CampaignCategory, Camp
 import { applyTextFormat, normalizeGoalQuantity, validateCampaignForm, type CampaignFormValues } from '../utils/campaign-admin-validation'
 import { formatCampaignDate } from '../utils/campaign-format'
 import { isCampaignUrgent } from '../utils/campaign-deadline'
-import { averageCampaignProgress } from './campaign-detail'
 import { useAppStore } from '../stores/app'
 import { addCampaignGoalOnce, adminCampaignCategories, filterAdminCampaigns, loadAvailableAdminCampaignPage } from './admin-campaigns'
 
@@ -77,22 +75,6 @@ function categoryLabel(campaign: AdminCampaign): string {
 
 function goalCountLabel(campaign: AdminCampaign): string {
   return `${campaign.goals.length} ${campaign.goals.length === 1 ? 'meta cadastrada' : 'metas cadastradas'}`
-}
-
-async function loadProgress(visible: AdminCampaign[], activeRequest: number): Promise<void> {
-  const active = visible.filter((campaign) => campaign.status === 'ATIVA')
-  for (let offset = 0; offset < active.length; offset += 4) {
-    await Promise.all(active.slice(offset, offset + 4).map(async (campaign) => {
-      try {
-        const detail = await getPublicCampaignDetail(campaign.id)
-        if (activeRequest !== listRequest) return
-        progressById.value = { ...progressById.value, [campaign.id]: averageCampaignProgress(detail.items) }
-      } catch {
-        if (activeRequest === listRequest) progressById.value = { ...progressById.value, [campaign.id]: null }
-      }
-    }))
-    if (activeRequest !== listRequest) return
-  }
 }
 
 const emptyForm = (): CampaignFormValues => ({ title: '', description: '', photoUrl: '', startsAt: '', endsAt: '', goals: [] })
@@ -154,8 +136,7 @@ async function loadCampaigns(requestedPage = page.value): Promise<boolean> {
     const result = await loadAvailableAdminCampaignPage(auth.token, requestedPage, limit.value)
     if (requestId !== listRequest) return false
     campaigns.value = result.campaigns
-    progressById.value = {}
-    void loadProgress(result.campaigns, requestId)
+    progressById.value = result.progressById
     page.value = result.page
     total.value = result.total
     return true

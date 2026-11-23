@@ -124,7 +124,10 @@ test('account changes verify email and revoke previous sessions', {
         server!.close((error) => error ? reject(error) : resolve())
       })
     }
-    if (userId) await prisma.usuario.deleteMany({ where: { id: userId } })
+    if (userId) {
+      await prisma.emailOutbox.deleteMany({ where: { accountId: userId } })
+      await prisma.usuario.deleteMany({ where: { id: userId } })
+    }
     await prisma.$disconnect()
   }
 })
