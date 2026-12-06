@@ -1,6 +1,13 @@
 import { nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
-import { canCancelSchedule, formatScheduleItemsSummary, useDonorHistory } from '../src/views/donor-history'
+import {
+  canCancelSchedule,
+  formatCompletedItemsSummary,
+  formatHistoryCardDate,
+  formatHistoryItemsSummary,
+  formatScheduleItemsSummary,
+  useDonorHistory,
+} from '../src/views/donor-history'
 import type { CreatedSchedule, ScheduleStatus } from '../src/types/schedule'
 const schedule = { id: 'id', status: 'PENDENTE', items: [{ name: 'Arroz', unit: 'kg', expectedQuantity: '3' }] } as CreatedSchedule
 async function settle() { await Promise.resolve(); await nextTick(); await Promise.resolve() }
@@ -29,6 +36,15 @@ describe('donor history', () => {
   it('permits cancellation only while pending and formats items', () => {
     for (const status of ['PENDENTE', 'CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'] as ScheduleStatus[]) expect(canCancelSchedule({ status })).toBe(status === 'PENDENTE')
     expect(formatScheduleItemsSummary(schedule.items)).toBe('3 kg de Arroz')
+    const completed = {
+      status: 'CONCLUIDO' as ScheduleStatus,
+      items: [{ itemId: '1', name: 'Arroz', unit: 'kg', expectedQuantity: '10', receivedQuantity: '8' }],
+    }
+    expect(formatCompletedItemsSummary(completed.items)).toBe('8 kg de Arroz')
+    expect(formatHistoryItemsSummary(completed)).toBe('8 kg de Arroz')
+    expect(formatHistoryItemsSummary({ ...completed, status: 'PENDENTE' })).toBe('10 kg de Arroz')
+    expect(formatHistoryCardDate('2026-07-12')).toBe('12 JUL 2026')
+    expect(formatHistoryCardDate('2026-05-05')).toBe('05 MAI 2026')
   })
   it('loads schedules, filters and removes a cancelled pending schedule', async () => {
     const list = vi.fn().mockResolvedValue({ schedules: [schedule], total: 1, totalPages: 1 })
