@@ -3,7 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CampaignDetail } from '../src/types/campaign'
 import type { UserProfile } from '../src/api/profile'
 import { CampaignApiError } from '../src/services/campaign-api'
-import { formatScheduleShift, formatScheduleStatus, formatZipCode, useScheduleCollection, validateScheduleDraft, type ScheduleDraft } from '../src/views/schedule-collection'
+import {
+  formatScheduleShift,
+  formatScheduleStatus,
+  formatZipCode,
+  normalizeScheduleQuantity,
+  useScheduleCollection,
+  validateScheduleDraft,
+  validateScheduleFields,
+  type ScheduleDraft,
+} from '../src/views/schedule-collection'
 
 const campaign: CampaignDetail = {
   id: 'c', title: 'Campanha', description: 'Descrição', photoUrl: null,
@@ -35,6 +44,78 @@ describe('schedule collection', () => {
     expect(formatScheduleShift('MANHA')).toBe('Manhã (08h às 12h)')
     expect(formatScheduleStatus('PENDENTE')).toBe('Aguardando Confirmação')
     expect(formatZipCode('63900000')).toBe('63900-000')
+  })
+
+  it('normalizes quantities with commas and leading zeros and validates individual fields', () => {
+    expect(normalizeScheduleQuantity('05')).toBe('5')
+    expect(normalizeScheduleQuantity('00,5')).toBe('0.5')
+    expect(normalizeScheduleQuantity('.75')).toBe('0.75')
+    expect(normalizeScheduleQuantity('0')).toBe('0')
+
+    const result = validateScheduleFields(
+      {
+        items: [{ itemId: 'i', quantity: '1.2345' }],
+        addressMode: 'new',
+        address: {
+          street: '',
+          number: '',
+          complement: '',
+          district: '',
+          city: '',
+          state: 'ZZ',
+          zipCode: '63900-',
+          reference: '',
+        },
+        collectionDate: '2026-11-10',
+        shift: '',
+        notes: 'a'.repeat(1001),
+      },
+      null,
+      campaign,
+      '2026-11-18',
+    )
+    expect(result.valid).toBe(false)
+    expect(result.errors.itemRows[0]?.quantity).toContain('quantidades positivas')
+    expect(result.errors.address.street).toBeTruthy()
+    expect(result.errors.address.district).toBeTruthy()
+    expect(result.errors.address.city).toBeTruthy()
+    expect(result.errors.address.state).toContain('UF válida')
+    expect(result.errors.address.zipCode).toContain('CEP válido')
+    expect(result.errors.collectionDate).toContain('anterior a hoje')
+    expect(result.errors.shift).toContain('turno')
+    expect(result.errors.notes).toContain('1000')
+  })
+
+  it('disables already chosen items in other rows and clears errors reactively after fix', async () => {
+    const multiItemCampaign: CampaignDetail = {
+      ...campaign,
+      items: [
+        { itemId: 'i1', name: 'Arroz', unit: 'kg', targetQuantity: '20', receivedQuantity: '0', percentage: 0 },
+        { itemId: 'i2', name: 'Feijão', unit: 'kg', targetQuantity: '20', receivedQuantity: '0', percentage: 0 },
+      ],
+    }
+    const state = useScheduleCollection(ref('c'), ref('token'), {
+      getCampaign: vi.fn().mockResolvedValue(multiItemCampaign),
+      getProfile: vi.fn().mockResolvedValue(profile),
+      create: vi.fn(),
+    } as never)
+    await settle()
+    state.addItem()
+    expect(state.draft.value.items[1].itemId).toBe('i2')
+    const optionsRow0 = state.getItemOptionsForRow(0)
+    expect(optionsRow0.find((opt) => opt.value === 'i2')?.disable).toBe(true)
+    expect(optionsRow0.find((opt) => opt.value === 'i1')?.disable).toBe(false)
+
+    expect(await state.submit()).toBe(false)
+    expect(state.fieldErrors.value.collectionDate).toBeTruthy()
+    expect(state.fieldErrors.value.shift).toBeTruthy()
+
+    state.draft.value.collectionDate = '2026-11-20'
+    state.draft.value.shift = 'MANHA'
+    await settle()
+    expect(state.fieldErrors.value.collectionDate).toBeUndefined()
+    expect(state.fieldErrors.value.shift).toBeUndefined()
+    expect(state.errorMessage.value).toBe('')
   })
 
   it('loads campaign and profile and submits without duplicating the profile address', async () => {
