@@ -120,3 +120,28 @@ Para novas alterações no schema, crie outra migration com `pnpm db:migrate --n
 - Sem `RESEND_API_KEY` fora de produção, mensagens são salvas em `/tmp/conecta-sertao-emails.log` (permissão 0600), ou no caminho `DEV_EMAIL_FILE`, para testar links de confirmação e recuperação localmente. Esse arquivo contém tokens: mantenha-o fora de diretórios públicos e apague-o ao terminar os testes.
 - O worker garante entrega com tentativas, mas o provedor pode receber uma duplicata se o processo cair após aceitar a mensagem e antes de confirmar a transação. Operações HTTP que criam recursos devem usar `Idempotency-Key` nas novas tentativas.
 - O contrato dos fluxos de estoque e agendamento está em `docs/api-contract.yaml`. A rota canônica é `/api/agendamentos`; atualização parcial do doador usa `PATCH /api/agendamentos/:id` e mudança de estado usa `PATCH /api/agendamentos/:id/status`.
+
+## Dados e roteiro para homologação manual
+
+O [roteiro completo](../docs/roteiro-testes-manuais.md) mapeia telas, perfis,
+fluxos integrados, validações e limitações atuais. Em banco descartável com as
+migrations aplicadas, execute:
+
+```bash
+SEED_TEST_DATA=1 pnpm db:seed:manual
+```
+
+Esse comando adicional cria contas fictícias dos três perfis, campanhas em
+situações diferentes, catálogo, coletas nos sete estados e movimentações
+conciliadas com os saldos. Não depende do bootstrap e não substitui o seed
+anterior. Recusa produção; repetir preserva o lote existente. Contas, senha,
+quantidades esperadas e instruções para repetir a homologação estão no roteiro.
+
+### Permissões do Prisma ao alternar entre Docker e execução local
+
+Os Composes de desenvolvimento mantêm `/app/src/generated` em volume próprio
+(`backend_generated`), para o contêiner não criar arquivos do Prisma com outro
+proprietário no código do host. Depois de atualizar essa configuração, recrie a
+API com `docker compose up -d --force-recreate api` no diretório do Compose usado.
+O cliente local é gerado por `pnpm build` ou `pnpm db:generate`. Evite executar
+esses comandos com `sudo`.
