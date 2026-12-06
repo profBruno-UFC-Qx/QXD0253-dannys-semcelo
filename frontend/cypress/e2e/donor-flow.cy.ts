@@ -137,11 +137,15 @@ function makeScheduleRecord(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function loginAsDonor(profileResponse = donorProfileWithAddress) {
+function loginAsDonor(profileResponse: object = donorProfileWithAddress) {
   cy.intercept('GET', '/auth/me', {
     statusCode: 200,
-    body: { usuario: { id: DONOR_ID, papel: 'DOADOR' } },
+    body: { usuario: { id: DONOR_ID, nome: 'Ana Doadora', papel: 'DOADOR' } },
   }).as('authMe')
+  cy.intercept('GET', '/auth/conta', {
+    statusCode: 200,
+    body: { conta: { nome: 'Ana Doadora', email: 'ana@teste.example', emailPendente: null } },
+  }).as('getAccount')
   cy.intercept('GET', '/auth/perfil', {
     statusCode: 200,
     body: profileResponse,

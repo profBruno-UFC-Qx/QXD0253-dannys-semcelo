@@ -9,6 +9,9 @@
     "test": "vitest run",
     "test:e2e": "cypress run",
     "test:e2e:open": "cypress open",
+    "test:e2e:full": "node scripts/run-e2e-full.mjs",
+    "test:e2e:real": "node scripts/run-e2e-full.mjs --spec cypress/e2e/real/**/*.cy.ts",
+    "test:e2e:mocked": "node scripts/run-e2e-full.mjs --spec cypress/e2e/mocked/**/*.cy.ts",
     "preview": "vite preview",
     "lint": "eslint src"
   },

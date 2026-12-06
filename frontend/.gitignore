@@ -16,6 +16,7 @@ dist-ssr
 cypress/downloads
 cypress/screenshots
 cypress/videos
+cypress/reports
 
 # Editor directories and files
 .vscode/*
