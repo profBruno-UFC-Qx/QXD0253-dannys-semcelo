@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "eslint src && vue-tsc -b && vite build",
     "test": "vitest run",
+    "test:e2e": "cypress run",
+    "test:e2e:open": "cypress open",
     "preview": "vite preview",
     "lint": "eslint src"
   },
@@ -23,6 +25,7 @@
     "@typescript-eslint/parser": "^8.71.0",
     "@vitejs/plugin-vue": "^6.0.8",
     "@vue/tsconfig": "^0.9.1",
+    "cypress": "^16.5.0",
     "eslint": "^10.11.0",
     "eslint-plugin-vue": "^10.11.1",
     "sass-embedded": "^1.105.1",
