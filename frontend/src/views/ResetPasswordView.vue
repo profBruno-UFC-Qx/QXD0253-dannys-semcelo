@@ -9,6 +9,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const rawToken = route.query.token
+const isInvite = route.query.convite === '1'
 const token = typeof rawToken === 'string' && /^[a-f\d]{64}$/i.test(rawToken) ? rawToken : null
 const newPassword = ref('')
 const confirmPassword = ref('')
@@ -56,9 +57,9 @@ async function submit() {
   <q-page class="recovery-page flex flex-center q-pa-md">
     <q-card class="recovery-card" flat bordered>
       <q-card-section class="text-center">
-        <q-icon name="lock_reset" class="brand-icon" aria-hidden="true" />
-        <h1>Redefinir senha</h1>
-        <p>Escolha uma nova senha para sua conta.</p>
+        <q-icon :name="isInvite ? 'how_to_reg' : 'lock_reset'" class="brand-icon" aria-hidden="true" />
+        <h1>{{ isInvite ? 'Ativar conta' : 'Redefinir senha' }}</h1>
+        <p>{{ isInvite ? 'Defina sua senha de acesso para começar a usar o Conecta Sertão.' : 'Escolha uma nova senha para sua conta.' }}</p>
       </q-card-section>
       <q-card-section>
         <q-banner v-if="!token" rounded class="bg-red-1 text-negative q-mb-md" role="alert">
@@ -111,7 +112,7 @@ async function submit() {
           <q-btn
             class="full-width submit-button q-mt-lg"
             color="primary"
-            label="Redefinir senha"
+            :label="isInvite ? 'Ativar conta e salvar senha' : 'Redefinir senha'"
             type="submit"
             :loading="submitting"
             :disable="submitting"

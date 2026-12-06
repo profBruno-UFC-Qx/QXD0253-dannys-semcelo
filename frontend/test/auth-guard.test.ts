@@ -14,6 +14,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, roles: ['ADMINISTRADOR'] },
   },
   {
+    path: '/admin/usuarios',
+    name: 'admin-users',
+    component: {},
+    meta: { requiresAuth: true, roles: ['ADMINISTRADOR'] },
+  },
+  {
     path: '/private',
     name: 'private',
     component: {},
@@ -52,8 +58,19 @@ describe('router authentication guard', () => {
     await router.push('/admin')
     expect(router.currentRoute.value.name).toBe('admin')
 
+    await router.push('/admin/usuarios')
+    expect(router.currentRoute.value.name).toBe('admin-users')
+
     await router.push('/')
     expect(router.currentRoute.value.name).toBe('home')
+  })
+
+  it('redirects volunteers away from the user management route', async () => {
+    const router = makeRouter({ id: 'volunteer-1', role: 'VOLUNTARIO' })
+
+    await router.push('/admin/usuarios')
+
+    expect(router.currentRoute.value.name).toBe('forbidden')
   })
 
   it('blocks a protected route after logout while keeping public routes accessible', async () => {
