@@ -123,6 +123,13 @@ test('rejects collection date after campaign closing date', async () => {
   await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, dataColeta: date }, fakeRepository('date-after-campaign')), /ultrapassar o encerramento/)
 })
 
+test('rejects past period on donor schedule update when repository reports past-period', async () => {
+  await assert.rejects(
+    () => updateDonorSchedule(campaignId, donorId, { turno: 'MANHA' }, donorRepository('past-period')),
+    /período selecionado para esta data já passou/,
+  )
+})
+
 test('validates schedule status identifiers and operational values', async () => {
   await assert.rejects(() => updateScheduleStatus('invalid', donorId, { status: 'CONFIRMADO' }), ScheduleValidationError)
   await assert.rejects(() => updateScheduleStatus(campaignId, 'invalid', { status: 'CONFIRMADO' }), ScheduleValidationError)

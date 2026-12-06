@@ -3,7 +3,7 @@ import { ScheduleValidationError } from '../errors/schedule.errors.js'
 import { prisma } from '../database/prisma.js'
 
 import type { CreateScheduleInput, ScheduleAddress } from '../types/schedule.js'
-import { getBusinessDate } from '../utils/business-date.js'
+import { getBusinessDate, isCollectionPeriodPast } from '../utils/business-date.js'
 import { randomUUID } from 'node:crypto'
 import { Prisma } from '../generated/prisma-client/client.ts'
 import type { UpdateDonorScheduleInput, UpdateScheduleStatusInput, ScheduleListFilters } from '../types/schedule.js'
@@ -367,6 +367,12 @@ export async function updateDonorSchedule(
       && new Date(`${input.dataColeta}T00:00:00.000Z`) > locked.appointment.doacao.campanha.encerraEm
     ) {
       return { kind: 'date-after-campaign' as const }
+    }
+
+    const effectiveDate = input.dataColeta ?? locked.appointment.dataColeta?.toISOString().slice(0, 10)
+    const effectiveShift = input.turno ?? (locked.appointment.turno as 'MANHA' | 'TARDE' | null)
+    if ((input.dataColeta !== undefined || input.turno !== undefined) && effectiveDate && isCollectionPeriodPast(effectiveDate, effectiveShift)) {
+      return { kind: 'past-period' as const }
     }
 
     if (input.itens !== undefined) {

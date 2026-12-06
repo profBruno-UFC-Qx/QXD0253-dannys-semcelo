@@ -16,7 +16,7 @@ import {
   ScheduleTransitionConflictError,
   ScheduleOwnershipError,
 } from '../errors/schedule.errors.js'
-import { getBusinessDate } from '../utils/business-date.js'
+import { getBusinessDate, isCollectionPeriodPast } from '../utils/business-date.js'
 import type {
   CreateScheduleInput,
   ScheduleAddress,
@@ -152,6 +152,9 @@ export async function createSchedule(
 
   const items = validateItems(input.itens)
   const collectionDate = parseCollectionDate(input.dataColeta)
+  if (collectionDate && isCollectionPeriodPast(collectionDate, input.turno)) {
+    throw new ScheduleValidationError('O período selecionado para esta data já passou. Escolha outro turno ou uma data futura.')
+  }
   const address = parseScheduleAddress(input.endereco, input.usarEnderecoPerfil)
   const notes = optionalString(input.observacoes, 'as observações', 1000)
   const normalizedInput: CreateScheduleInput = {
@@ -318,6 +321,9 @@ function mapDonorScheduleResult(result: { kind: string }): void {
   if (result.kind === 'date-after-campaign') {
     throw new ScheduleValidationError('A data da coleta não pode ultrapassar o encerramento da campanha.')
   }
+  if (result.kind === 'past-period') {
+    throw new ScheduleValidationError('O período selecionado para esta data já passou. Escolha outro turno ou uma data futura.')
+  }
 }
 
 export async function updateDonorSchedule(
@@ -349,6 +355,9 @@ export async function updateDonorSchedule(
 
   const updateInput: UpdateDonorScheduleInput = { ...input }
   if (input.dataColeta !== undefined) updateInput.dataColeta = parseCollectionDate(input.dataColeta)
+  if (updateInput.dataColeta && isCollectionPeriodPast(updateInput.dataColeta, input.turno)) {
+    throw new ScheduleValidationError('O período selecionado para esta data já passou. Escolha outro turno ou uma data futura.')
+  }
   if (input.itens !== undefined) updateInput.itens = validateItems(input.itens)
   if (input.endereco !== undefined) {
     updateInput.endereco = parseScheduleAddress(input.endereco, input.usarEnderecoPerfil)
