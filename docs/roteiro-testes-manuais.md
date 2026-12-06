@@ -62,7 +62,7 @@ Quatro coletas concluídas receberam 8 kg de arroz e 8 kg de feijão cada, ante 
 |---|---|---|
 | `/` | Mural, categorias e paginação | Público |
 | `/campanhas/:id` | Detalhe, metas, impacto e compartilhamento | Campanhas públicas |
-| `/sobre` | Sobre a ONG | Público; conteúdo provisório |
+| `/sobre` | Sobre a ONG | Público |
 | `/login` | Entrar e cadastrar doador | Público |
 | `/esqueci-senha` | Solicitar recuperação | Público |
 | `/redefinir-senha?token=…` | Trocar senha pelo link | Público, token necessário |
@@ -82,7 +82,7 @@ Quatro coletas concluídas receberam 8 kg de arroz e 8 kg de feijão cada, ante 
 | PUB-01 | Sem login, abrir `/`, selecionar Higiene [QA], depois Educação [QA] e Todas | Campanhas correspondentes; troca de categoria redefine página; mural não expõe rascunhos, encerradas, futuras ou vencidas |
 | PUB-02 | Em Todas, percorrer páginas, abrir Cesta do Sertão, voltar | Paginação utilizável; detalhe mostra descrição, unidades e 24% por meta; retorno mantém contexto previsto pela navegação |
 | PUB-03 | Abrir Higiene Solidária, compartilhar; abrir `/campanhas/00000000-0000-4000-8000-000000000000` | Metas zeradas; compartilhamento nativo ou cópia conforme navegador; inexistente exibe indisponibilidade e retorno |
-| PUB-04 | Conferir capas ausentes e abrir `/sobre` | Fallback de imagem sem quebrar card; Sobre contém apenas texto provisório, não conteúdo institucional completo |
+| PUB-04 | Conferir capas ausentes e abrir `/sobre` | Fallback de imagem sem quebrar card; Sobre exibe conteúdo institucional completo do Instituto Conecta Sertão, fluxo da plataforma, indicadores públicos (ou fallback) e ações de navegação |
 | AUT-01 | `/login`, alternar para cadastro; enviar vazio, e-mail inválido, senha fraca, confirmação diferente | Validações identificam erros; nenhuma conta criada |
 | AUT-02 | Cadastrar `nova@teste.example`, nome Nova Doadora, senha padrão; tentar cadastrar novamente | Primeiro cadastro permite entrar como DOADOR; duplicado rejeitado; não existe escolha de papel privilegiado |
 | AUT-03 | Entrar com Ana; recarregar página; sair | Sessão restaurada quando válida; saída remove acesso privado |
@@ -194,7 +194,7 @@ Corpos e nomes exatos: `backend/src/controllers`, `backend/src/types` e serviço
 ## 11. Achados da análise e limites da entrega
 
 - O recebimento implementado no repositório de agendamentos efetiva a doação, grava quantidades reais, movimenta saldo e permite calcular progresso. O README do backend ainda afirma que esse fluxo falta: está desatualizado.
-- A página Sobre é provisória. Não há telas para gerir usuários/papéis, auditorias, outbox, nem edição de agendamento pelo doador. Bootstrap de administrador é comando operacional; cadastro público só gera DOADOR. O seed fornece voluntário para permitir testar esse perfil sem inventar uma tela administrativa.
+- Não há telas para gerir usuários/papéis, auditorias, outbox, nem edição de agendamento pelo doador. Bootstrap de administrador é comando operacional; cadastro público só gera DOADOR. O seed fornece voluntário para permitir testar esse perfil sem inventar uma tela administrativa.
 - Histórico oferece filtro “Entregue” para COLETADO; CONCLUIDO e RECUSADO aparecem em Todos, mas não têm filtros próprios. Gestão também não oferece filtro exclusivo de CONCLUIDO. Isso merece revisão de consistência da interface.
 - Comprovante usa o resumo de quantidades previstas, embora a conferência registre recebidas diferentes. Nos fixtures, previsto 10 e recebido 8 permitem observar essa limitação. Não aprovar comprovante como prova das quantidades reais sem avaliar esse comportamento.
 - Datas de coleta e campanha usam data civil de Fortaleza; testar próximo da meia-noite se a apresentação ocorrer nessa faixa. Seed usa a mesma função de domínio.
