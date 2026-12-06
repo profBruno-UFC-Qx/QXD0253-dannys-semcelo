@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AppPagination from '../components/AppPagination.vue'
 import { useCampaignMural } from './campaign-mural'
 import { useAuthStore } from '../stores/auth'
 import { campaignDaysUntil, isCampaignUrgent } from '../utils/campaign-deadline'
@@ -14,12 +15,6 @@ const query = computed(() => ({ ...route.query }))
 const mural = useCampaignMural({
   query,
   navigate: (nextQuery, replace) => router[replace ? 'replace' : 'push']({ path: '/', query: nextQuery }),
-})
-const pageNumbers = computed(() => {
-  const start = Math.max(1, mural.page.value - 2)
-  const end = Math.min(mural.totalPages.value, start + 4)
-  const adjustedStart = Math.max(1, end - 4)
-  return Array.from({ length: end - adjustedStart + 1 }, (_, index) => adjustedStart + index)
 })
 
 function deadlineLabel(date: string | null): string {
@@ -165,30 +160,13 @@ onMounted(() => {
         : 'Não há campanhas ativas neste momento. Volte em breve para acompanhar novas iniciativas.' }}
     </q-banner>
 
-    <nav
-      v-if="!mural.errorMessage.value && mural.totalPages.value > 1"
-      class="row justify-center items-center q-gutter-xs q-mt-lg"
+    <AppPagination
+      v-if="!mural.errorMessage.value"
+      :page="mural.page.value"
+      :total-pages="mural.totalPages.value"
       aria-label="Paginação das campanhas"
-    >
-      <q-btn
-        flat round icon="chevron_left" aria-label="Página anterior"
-        :disable="mural.page.value <= 1" @click="mural.goToPage(mural.page.value - 1)"
-      />
-      <q-btn
-        v-for="number in pageNumbers"
-        :key="number"
-        :outline="number !== mural.page.value"
-        :color="number === mural.page.value ? 'primary' : 'grey-8'"
-        :label="String(number)"
-        :aria-label="`Página ${number}`"
-        :aria-current="number === mural.page.value ? 'page' : undefined"
-        @click="mural.goToPage(number)"
-      />
-      <q-btn
-        flat round icon="chevron_right" aria-label="Próxima página"
-        :disable="mural.page.value >= mural.totalPages.value" @click="mural.goToPage(mural.page.value + 1)"
-      />
-    </nav>
+      @update:page="mural.goToPage"
+    />
   </q-page>
 </template>
 
