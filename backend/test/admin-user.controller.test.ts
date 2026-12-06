@@ -173,3 +173,13 @@ test('audit list handler rejects unknown action filters', async () => {
   await handler({ query: { acao: 'DESCONHECIDA' } } as unknown as Request, invalid.response, () => {})
   assert.equal(invalid.state.status, 400)
 })
+
+test('admin changes report concurrent database conflicts as retryable HTTP 409', async () => {
+  for (const code of ['P2034', '40P01']) {
+    const handler = createAdminUserStatusUpdateHandler({ changeUserStatus: async () => { throw { code } } })
+    const { response, state } = createMockResponse()
+    await handler({ user: { id: randomUUID(), role: 'ADMINISTRADOR' }, params: { id: randomUUID() }, body: { ativo: false } } as unknown as Request, response, () => { assert.fail('unexpected internal error') })
+    assert.equal(state.status, 409)
+    assert.equal((state.body as { codigo: string }).codigo, 'USUARIO_CONCORRENTE')
+  }
+})

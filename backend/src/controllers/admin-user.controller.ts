@@ -1,3 +1,4 @@
+import { isConcurrentDatabaseError } from '../utils/database-error.js'
 import type { NextFunction, Request, RequestHandler, Response } from 'express'
 import {
   AdminUserConflictError,
@@ -153,6 +154,10 @@ function handleAdminUserError(error: unknown, response: Response, next: NextFunc
   }
   if (error instanceof AdminUserConflictError) {
     response.status(409).json({ erro: error.message, codigo: error.code })
+    return
+  }
+  if (isConcurrentDatabaseError(error)) {
+    response.status(409).json({ erro: 'Conflito ao alterar o usuário. Tente novamente.', codigo: 'USUARIO_CONCORRENTE' })
     return
   }
   next(error)

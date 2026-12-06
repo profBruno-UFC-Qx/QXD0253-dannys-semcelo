@@ -130,6 +130,9 @@ type LockedUserRow = {
 }
 
 async function lockUserRow(tx: Prisma.TransactionClient, userId: string): Promise<LockedUserRow | null> {
+  // Serialize administrative mutations before any target row lock. This keeps
+  // the last-active-administrator check from acquiring locks in opposite orders.
+  await tx.$queryRaw`WITH lock AS MATERIALIZED (SELECT pg_advisory_xact_lock(20261206, 1)) SELECT 1 AS locked FROM lock`
   const rows = await tx.$queryRaw<LockedUserRow[]>`
     SELECT id, nome, email, telefone, papel, desativado_em, versao_sessao
     FROM usuario

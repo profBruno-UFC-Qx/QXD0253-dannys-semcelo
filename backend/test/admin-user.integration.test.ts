@@ -201,3 +201,26 @@ test(
     }
   },
 )
+
+test('concurrent administrator demotions use a consistent lock order', {
+  skip: databaseUrl ? false : 'Configure TEST_DATABASE_URL para habilitar integração.',
+}, async () => {
+  assert.ok(databaseUrl)
+  assert.match(decodeURIComponent(new URL(databaseUrl).pathname.slice(1)), /(?:^|[-_])test$/i)
+  process.env.DATABASE_URL = databaseUrl
+  process.env.JWT_SECRET ??= 'admin-user-integration-secret-at-least-32-bytes'
+  const { prisma } = await import('../src/database/prisma.js')
+  const { updateUserRole } = await import('../src/repositories/admin-user.repository.js')
+  const ids = [randomUUID(), randomUUID(), randomUUID()]
+  try {
+    await prisma.usuario.createMany({ data: ids.map((id) => ({ id, nome: 'Admin concorrência', email: `${id}@example.test`, senhaHash: 'unused', papel: 'ADMINISTRADOR' })) })
+    await Promise.all(ids.slice(1).map((targetUserId) => updateUserRole({
+      administratorId: ids[0], targetUserId, role: 'VOLUNTARIO', reason: null, now: new Date(),
+    })))
+    assert.equal(await prisma.usuario.count({ where: { id: { in: ids }, papel: 'ADMINISTRADOR', desativadoEm: null } }), 1)
+  } finally {
+    await prisma.auditoriaUsuario.deleteMany({ where: { administradorId: { in: ids } } })
+    await prisma.usuario.deleteMany({ where: { id: { in: ids } } })
+    await prisma.$disconnect()
+  }
+})
