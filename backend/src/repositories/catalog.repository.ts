@@ -1,3 +1,4 @@
+import { openScheduleStatuses } from '../domain/schedule-policy.js'
 import { prisma } from '../database/prisma.js'
 import { Prisma } from '../generated/prisma-client/client.ts'
 
@@ -83,6 +84,11 @@ export async function deactivateItem(id: string): Promise<{ id: string }> {
       where: { itemId: id, campanha: { status: 'ATIVA' } }, select: { id: true },
     })
     if (activeCampaign) throw new Error('CATALOG_ACTIVE_CAMPAIGN')
+    const openDonation = await transaction.doacaoItem.findFirst({
+      where: { itemId: id, doacao: { agendamento: { is: { status: { in: openScheduleStatuses } } } } },
+      select: { id: true },
+    })
+    if (openDonation) throw new Error('CATALOG_OPEN_SCHEDULE')
     await transaction.item.update({ where: { id }, data: { ativo: false } })
     return { id }
   })

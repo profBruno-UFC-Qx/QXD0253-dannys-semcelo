@@ -1,6 +1,9 @@
+import { isConcurrentDatabaseError } from '../utils/database-error.js'
+import { buildCsv } from '../utils/csv.js'
 import { IdempotencyConflictError, IdempotencyValidationError } from '../repositories/idempotency.repository.js'
 import type { RequestHandler } from 'express'
 import {
+  exportSchedules,
   listScheduleCampaigns,
   cancelDonorSchedule,
   createSchedule,
@@ -183,7 +186,7 @@ export function createScheduleStatusUpdateHandler(operation = updateScheduleStat
         response.status(404).json({ erro: error.message })
       } else if (error instanceof ScheduleTransitionConflictError) {
         response.status(409).json({ erro: error.message, codigo: error.code })
-      } else if (['P2034', '40P01'].includes(getPrismaErrorCode(error) ?? '')) {
+      } else if (isConcurrentDatabaseError(error)) {
         response.status(409).json({ erro: 'Conflito ao atualizar o agendamento. Tente novamente.', codigo: 'AGENDAMENTO_CONCORRENTE' })
       } else if (error instanceof Error && error.message === 'SCHEDULE_INVENTORY_CAPACITY_EXCEEDED') {
         response.status(409).json({ erro: 'Limite do saldo de estoque excedido.', codigo: 'LIMITE_ESTOQUE_EXCEDIDO' })
@@ -232,7 +235,7 @@ export function createScheduleCreateHandler(operation = createSchedule): Request
         response.status(404).json({ erro: error.message })
       } else if (error instanceof ScheduleConflictError) {
         response.status(409).json({ erro: error.message, codigo: error.code })
-      } else if (['P2034', '40P01'].includes(getPrismaErrorCode(error) ?? '')) {
+      } else if (isConcurrentDatabaseError(error)) {
         response.status(409).json({
           erro: 'Conflito ao criar o agendamento. Tente novamente.',
           codigo: 'AGENDAMENTO_CONCORRENTE',
@@ -255,7 +258,7 @@ function sendDonorScheduleError(error: unknown, response: Parameters<RequestHand
     response.status(403).json({ erro: error.message })
   } else if (error instanceof ScheduleTransitionConflictError) {
     response.status(409).json({ erro: error.message, codigo: error.code })
-  } else if (['P2034', '40P01'].includes(getPrismaErrorCode(error) ?? '')) {
+  } else if (isConcurrentDatabaseError(error)) {
     response.status(409).json({ erro: 'Conflito ao atualizar o agendamento. Tente novamente.', codigo: 'AGENDAMENTO_CONCORRENTE' })
   } else if (['P2002', 'P2003', 'P2025'].includes(getPrismaErrorCode(error) ?? '')) {
     response.status(400).json({ erro: 'Os dados do agendamento não atendem às regras de integridade.' })
@@ -324,6 +327,36 @@ export function createScheduleCampaignListHandler(operation = listScheduleCampai
     } catch (error) {
       if (error instanceof ScheduleValidationError) response.status(400).json({ erro: error.message })
       else response.status(500).json({ erro: 'Não foi possível listar as campanhas dos agendamentos.' })
+    }
+  }
+}
+
+export function createScheduleExportHandler(operation = exportSchedules): RequestHandler {
+  return async (request, response, next) => {
+    try {
+      if (!request.user) { response.status(401).json({ erro: 'Autenticação obrigatória.' }); return }
+      if (Object.keys(request.query).some((field) => !['status', 'campanhaId', 'busca'].includes(field))) {
+        throw new ScheduleValidationError('Informe somente status, campanhaId e busca para exportar.')
+      }
+      const schedules = await operation(request.user, request.query as ScheduleListQuery)
+      const rows = schedules.map((record) => {
+        const item = toPublicSchedule({ agendamento: record })
+        return [item.id, item.dataColeta ?? '', item.turno ?? '', item.doador?.nome ?? '',
+          item.doador?.telefone ?? item.doador?.email ?? '',
+          item.endereco ? `${item.endereco.rua}, ${item.endereco.bairro}, ${item.endereco.cidade}/${item.endereco.uf}` : '',
+          item.campanha?.titulo ?? 'Doação Geral',
+          item.itens.map((entry) => `${entry.quantidadePrevista} ${entry.unidadeMedida} de ${entry.nome}`).join(', '),
+          item.status]
+      })
+      response.setHeader('Cache-Control', 'no-store')
+      response.setHeader('Content-Disposition', 'attachment; filename="agendamentos.csv"')
+      response.type('text/csv').send(buildCsv([
+        ['ID', 'Data da coleta', 'Turno', 'Doador', 'Contato', 'Endereço', 'Campanha', 'Itens', 'Status'],
+        ...rows,
+      ]))
+    } catch (error) {
+      if (error instanceof ScheduleValidationError) response.status(400).json({ erro: error.message })
+      else next(error)
     }
   }
 }

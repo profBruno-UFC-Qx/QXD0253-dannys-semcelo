@@ -28,9 +28,9 @@ test('idempotency and email outbox persist atomically', {
     ] })
     await prisma.categoria.create({ data: { id: categoryId, nome: `Categoria ${suffix}` } })
     await prisma.item.create({ data: { id: itemId, nome: 'Item', unidadeMedida: 'unidade', categoriaId: categoryId } })
-    await prisma.campanha.create({ data: { id: campaignId, administradorId: adminId, titulo: 'Teste', descricao: 'Teste', inicioEm: new Date('2020-01-01T00:00:00Z'), status: 'ATIVA' } })
+    await prisma.campanha.create({ data: { id: campaignId, administradorId: adminId, titulo: 'Teste', descricao: 'Teste', inicioEm: new Date('2020-01-01T00:00:00Z'), status: 'ATIVA', metas: { create: { itemId, quantidadeMeta: '100' } } } })
 
-    const scheduleInput = { campanhaId: campaignId, itens: [{ itemId, quantidadePrevista: '2' }] }
+    const scheduleInput = { campanhaId: campaignId, dataColeta: '2099-01-01', turno: 'MANHA' as const, endereco: { rua: 'Rua Teste', bairro: 'Centro', cidade: 'Quixadá', uf: 'CE', cep: '63900000' }, itens: [{ itemId, quantidadePrevista: '2' }] }
     const first = await createSchedule(userId, scheduleInput, 'schedule-test-123')
     const repeated = await createSchedule(userId, scheduleInput, 'schedule-test-123')
     assert.equal(first.kind, 'created')

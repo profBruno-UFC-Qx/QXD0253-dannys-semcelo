@@ -99,3 +99,10 @@ test('rejects deactivation while stock remains or an active campaign uses the it
     }), (error: unknown) => error instanceof CatalogConflictError && error.code === code)
   }
 })
+
+test('catalog maps open schedule conflicts to an actionable business error', async () => {
+  await assert.rejects(deactivateCatalogItem('30000000-0000-4000-8000-000000000001', {
+    ...repository,
+    deactivateItem: async () => { throw new Error('CATALOG_OPEN_SCHEDULE') },
+  }), (error: unknown) => error instanceof CatalogConflictError && error.code === 'ITEM_EM_COLETA_ABERTA')
+})

@@ -1,3 +1,4 @@
+import { isConcurrentDatabaseError } from '../utils/database-error.js'
 import { IdempotencyConflictError, IdempotencyValidationError } from '../repositories/idempotency.repository.js'
 import type { RequestHandler } from 'express'
 import { InventoryCapacityError, InventoryConflictError, InventoryNotFoundError, InventoryValidationError, registerMovement } from '../services/inventory.service.js'
@@ -26,8 +27,7 @@ export function createMovementHandler(): RequestHandler {
       else if (error instanceof InventoryNotFoundError) response.status(404).json({ erro: 'Item não encontrado ou inativo.' })
       else if (error instanceof InventoryConflictError) response.status(409).json({ erro: 'Estoque insuficiente.', codigo: 'ESTOQUE_INSUFICIENTE' })
       else if (error instanceof InventoryCapacityError) response.status(409).json({ erro: 'Limite do saldo de estoque excedido.', codigo: 'LIMITE_ESTOQUE_EXCEDIDO' })
-      else if (typeof error === 'object' && error !== null && 'code' in error
-        && ['P2034', '40P01'].includes(String(error.code))) {
+      else if (isConcurrentDatabaseError(error)) {
         response.status(409).json({ erro: 'Conflito de movimentação. Tente novamente.', codigo: 'MOVIMENTACAO_CONCORRENTE' })
       }
       else response.status(500).json({ erro: 'Não foi possível registrar a movimentação.' })

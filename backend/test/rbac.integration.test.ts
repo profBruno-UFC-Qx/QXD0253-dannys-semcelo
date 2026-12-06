@@ -27,7 +27,7 @@ test('all restricted routes enforce authentication and role authorization', { sk
     ['POST', '/api/admin/categorias', 'DOADOR'], ['POST', '/api/admin/itens', 'DOADOR'],
     ['POST', '/api/itens', 'DOADOR'], ['PUT', `/api/itens/${id}`, 'DOADOR'], ['DELETE', `/api/itens/${id}`, 'DOADOR'],
     ['GET', '/api/itens', 'DOADOR'], ['POST', `/api/itens/${id}/movimentacao`, 'DOADOR'],
-    ['GET', '/api/agendamentos/campanhas', 'DOADOR'], ['GET', '/api/agendamentos', 'DOADOR'],
+    ['GET', '/api/agendamentos/relatorio', 'DOADOR'], ['GET', '/api/agendamentos/campanhas', 'DOADOR'], ['GET', '/api/agendamentos', 'DOADOR'],
     ['POST', '/api/agendamentos', 'VOLUNTARIO'], ['PATCH', `/api/agendamentos/${id}`, 'VOLUNTARIO'],
     ['DELETE', `/api/agendamentos/${id}`, 'VOLUNTARIO'], ['PATCH', `/api/agendamentos/${id}/status`, 'DOADOR'],
     ['GET', '/api/admin/usuarios', 'VOLUNTARIO'], ['GET', '/api/admin/usuarios/auditoria', 'VOLUNTARIO'],

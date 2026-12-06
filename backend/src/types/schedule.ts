@@ -60,3 +60,10 @@ export type CreateScheduleInput = {
   itens?: ScheduleItemInput[]
   observacoes?: string | null
 }
+
+/** Validated transport data passed to persistence. Address source is checked by the service. */
+export type ValidatedCreateScheduleInput = CreateScheduleInput & {
+  dataColeta: string
+  turno: ScheduleShift
+  itens: ScheduleItemInput[]
+}

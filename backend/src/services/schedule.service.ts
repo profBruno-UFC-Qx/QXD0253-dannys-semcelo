@@ -1,4 +1,5 @@
 import {
+  exportSchedules as persistScheduleExport,
   listScheduleCampaigns as findScheduleCampaigns,
   createSchedule as persistSchedule,
   updateScheduleStatus as persistScheduleStatus,
@@ -19,6 +20,7 @@ import {
 import { getBusinessDate, isCollectionPeriodPast } from '../utils/business-date.js'
 import type {
   CreateScheduleInput,
+  ValidatedCreateScheduleInput,
   ScheduleAddress,
   ScheduleItemInput,
   UpdateScheduleStatusInput,
@@ -157,9 +159,16 @@ export async function createSchedule(
   }
   const address = parseScheduleAddress(input.endereco, input.usarEnderecoPerfil)
   const notes = optionalString(input.observacoes, 'as observações', 1000)
-  const normalizedInput: CreateScheduleInput = {
+  if (!items?.length) throw new ScheduleValidationError('Informe ao menos um item da doação.')
+  if (!collectionDate) throw new ScheduleValidationError('Informe a data da coleta.')
+  if (!input.turno) throw new ScheduleValidationError('Informe o turno da coleta.')
+  if (!input.usarEnderecoPerfil && !address) {
+    throw new ScheduleValidationError('Cadastre um endereço no perfil ou informe um endereço de coleta.')
+  }
+  const normalizedInput: ValidatedCreateScheduleInput = {
     ...input,
     dataColeta: collectionDate,
+    turno: input.turno,
     itens: items,
     endereco: address,
     observacoes: notes,
@@ -259,11 +268,10 @@ function parsePositiveInteger(value: unknown, field: string, fallback: number): 
   return parsedValue
 }
 
-export async function listSchedules(
+function parseScheduleListFilters(
   actor: { id: string; role: string },
   query: ScheduleListQuery,
-  repository: ScheduleRepository = defaultRepository,
-) {
+) : ScheduleListFilters {
   if (!UUID_PATTERN.test(actor.id)) throw new ScheduleValidationError('Informe um usuário válido.')
   const validStatuses = [
     'PENDENTE', 'CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO',
@@ -306,8 +314,25 @@ export async function listSchedules(
     page,
     limit,
   }
+  return filters
+}
+
+export async function listSchedules(
+  actor: { id: string; role: string },
+  query: ScheduleListQuery,
+  repository: ScheduleRepository = defaultRepository,
+) {
+  const filters = parseScheduleListFilters(actor, query)
   const result = await repository.listSchedules(filters)
-  return { ...result, page, limit, totalPaginas: Math.ceil(result.total / limit) }
+  return { ...result, page: filters.page, limit: filters.limit, totalPaginas: Math.ceil(result.total / filters.limit) }
+}
+
+export async function exportSchedules(
+  actor: { id: string; role: string },
+  query: ScheduleListQuery,
+  repository = { exportSchedules: persistScheduleExport },
+) {
+  return repository.exportSchedules(parseScheduleListFilters(actor, query))
 }
 
 function mapDonorScheduleResult(result: { kind: string }): void {

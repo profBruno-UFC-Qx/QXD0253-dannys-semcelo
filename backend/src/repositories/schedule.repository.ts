@@ -2,25 +2,18 @@ import { withIdempotency } from './idempotency.repository.js'
 import { ScheduleValidationError } from '../errors/schedule.errors.js'
 import { prisma } from '../database/prisma.js'
 
-import type { CreateScheduleInput, ScheduleAddress } from '../types/schedule.js'
+import type { ValidatedCreateScheduleInput, ScheduleAddress } from '../types/schedule.js'
 import { getBusinessDate, isCollectionPeriodPast } from '../utils/business-date.js'
 import { randomUUID } from 'node:crypto'
 import { Prisma } from '../generated/prisma-client/client.ts'
-import type { UpdateDonorScheduleInput, UpdateScheduleStatusInput, ScheduleListFilters } from '../types/schedule.js'
+import type { UpdateDonorScheduleInput, UpdateScheduleStatusInput, ScheduleListFilters, ScheduleStatus } from '../types/schedule.js'
 
-const allowedNextStatuses: Record<string, string[]> = {
-  PENDENTE: ['CONFIRMADO', 'CANCELADO', 'RECUSADO'],
-  CONFIRMADO: ['EM_ROTA', 'CANCELADO', 'RECUSADO'],
-  EM_ROTA: ['COLETADO', 'CANCELADO', 'RECUSADO'],
-  COLETADO: ['CONCLUIDO'],
-  CONCLUIDO: [],
-  CANCELADO: [],
-  RECUSADO: [],
-}
+import { allowedNextStatuses, donorEditableStatuses } from '../domain/schedule-policy.js'
 
 async function lockAcceptedItems(
   transaction: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
   itemIds: string[],
+  campaignId: string | null,
 ): Promise<boolean> {
   if (itemIds.length === 0) return true
   const items = await transaction.$queryRaw<Array<{ id: string; ativo: boolean; aceito: boolean }>>(Prisma.sql`
@@ -28,10 +21,13 @@ async function lockAcceptedItems(
     WHERE id IN (${Prisma.join(itemIds.map((id) => Prisma.sql`${id}::uuid`))})
     ORDER BY id ASC FOR SHARE
   `)
-  return items.length === itemIds.length && items.every((item) => item.ativo && item.aceito)
+  if (items.length !== itemIds.length || items.some((item) => !item.ativo || !item.aceito)) return false
+  if (!campaignId) return true
+  const goals = await transaction.campanhaItem.count({ where: { campanhaId: campaignId, itemId: { in: itemIds } } })
+  return goals === itemIds.length
 }
 
-export async function createSchedule(donorId: string, input: CreateScheduleInput, key?: string) {
+export async function createSchedule(donorId: string, input: ValidatedCreateScheduleInput, key?: string) {
   return withIdempotency(donorId, 'schedule-create', key, input, async (transaction) => {
     const lockedCampaign = await transaction.$queryRaw<Array<{ id: string }>>(Prisma.sql`
       SELECT id FROM campanha WHERE id = ${input.campanhaId}::uuid FOR SHARE
@@ -79,7 +75,7 @@ export async function createSchedule(donorId: string, input: CreateScheduleInput
     }
 
     const itemIds = input.itens?.map((item) => item.itemId) ?? []
-    if (!await lockAcceptedItems(transaction, itemIds)) return { kind: 'bad-items' as const }
+    if (!await lockAcceptedItems(transaction, itemIds, input.campanhaId)) return { kind: 'bad-items' as const }
 
     const addressSnapshot = address
       ? await transaction.endereco.create({
@@ -145,7 +141,7 @@ export async function updateScheduleStatus(
     `)
     const lockedSchedule = lockedSchedules[0]
     if (!lockedSchedule) return { kind: 'not-found' as const }
-    if (!allowedNextStatuses[lockedSchedule.status]?.includes(input.status)) {
+    if (!allowedNextStatuses[lockedSchedule.status as ScheduleStatus]?.includes(input.status)) {
       return { kind: 'invalid-transition' as const }
     }
 
@@ -234,8 +230,8 @@ export async function updateScheduleStatus(
   })
 }
 
-export async function listSchedules(filters: ScheduleListFilters) {
-  const where: Prisma.AgendamentoWhereInput = {
+function scheduleWhere(filters: ScheduleListFilters): Prisma.AgendamentoWhereInput {
+  return {
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.donorId || filters.campaignId
       ? {
@@ -284,6 +280,10 @@ export async function listSchedules(filters: ScheduleListFilters) {
       : {}),
   }
 
+}
+
+export async function listSchedules(filters: ScheduleListFilters) {
+  const where = scheduleWhere(filters)
   return prisma.$transaction(async (transaction) => {
     const schedules = await transaction.agendamento.findMany({
       where,
@@ -309,7 +309,13 @@ export async function listSchedules(filters: ScheduleListFilters) {
   }, { isolationLevel: 'RepeatableRead' })
 }
 
-const donorEditableStatuses = ['PENDENTE', 'CONFIRMADO']
+export async function exportSchedules(filters: ScheduleListFilters) {
+  return prisma.$transaction(async (transaction) => transaction.agendamento.findMany({
+    where: scheduleWhere(filters),
+    orderBy: [{ criadoEm: 'desc' }, { id: 'desc' }],
+    include: donorScheduleInclude(),
+  }), { isolationLevel: 'RepeatableRead' })
+}
 
 async function lockDonorSchedule(
   transaction: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
@@ -335,7 +341,7 @@ async function lockDonorSchedule(
   })
   if (!appointment) return { kind: 'not-found' as const }
   if (appointment.doacao.doadorId !== donorId) return { kind: 'forbidden' as const }
-  if (!donorEditableStatuses.includes(lockedRows[0].status)) return { kind: 'invalid-transition' as const }
+  if (!donorEditableStatuses.includes(lockedRows[0].status as ScheduleStatus)) return { kind: 'invalid-transition' as const }
   return { kind: 'locked' as const, appointment }
 }
 
@@ -377,7 +383,7 @@ export async function updateDonorSchedule(
 
     if (input.itens !== undefined) {
       const itemIds = input.itens.map((item) => item.itemId)
-      if (!await lockAcceptedItems(transaction, itemIds)) return { kind: 'bad-items' as const }
+      if (!await lockAcceptedItems(transaction, itemIds, locked.appointment.doacao.campanhaId)) return { kind: 'bad-items' as const }
     }
 
     let addressId: string | undefined

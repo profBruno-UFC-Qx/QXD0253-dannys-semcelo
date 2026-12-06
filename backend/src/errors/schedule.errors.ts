@@ -23,7 +23,7 @@ export class ScheduleConflictError extends Error {
 
 export class ScheduleUnacceptedItemError extends Error {
   constructor() {
-    super('Um ou mais itens informados não estão na lista de doações aceitas ou ativas.')
+    super('Um ou mais itens não estão ativos, aceitos ou vinculados à campanha.')
     this.name = 'ScheduleUnacceptedItemError'
   }
 }

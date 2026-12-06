@@ -50,11 +50,33 @@ paths:
           application/json:
             schema:
               type: object
-              required: [campanhaId]
+              required: [campanhaId, dataColeta, turno, itens]
+              anyOf:
+                - required: [usarEnderecoPerfil]
+                  properties: { usarEnderecoPerfil: { const: true } }
+                - required: [endereco]
               properties:
                 campanhaId: { type: string, format: uuid }
+                dataColeta: { type: string, format: date }
+                turno: { type: string, enum: [MANHA, TARDE] }
+                usarEnderecoPerfil: { type: boolean, default: false }
+                endereco:
+                  type: object
+                  description: Obrigatório quando usarEnderecoPerfil não for true.
+                  required: [rua, bairro, cidade, uf, cep]
+                  properties:
+                    rua: { type: string, maxLength: 255 }
+                    numero: { type: [string, 'null'], maxLength: 20 }
+                    complemento: { type: [string, 'null'], maxLength: 255 }
+                    bairro: { type: string, maxLength: 100 }
+                    cidade: { type: string, maxLength: 100 }
+                    uf: { type: string, pattern: '^[A-Z]{2}$' }
+                    cep: { type: string, pattern: '^[0-9]{8}$' }
+                    pontoReferencia: { type: [string, 'null'], maxLength: 255 }
+                observacoes: { type: [string, 'null'], maxLength: 1000 }
                 itens:
                   type: array
+                  minItems: 1
                   items:
                     type: object
                     required: [itemId, quantidadePrevista]
@@ -64,6 +86,22 @@ paths:
       responses:
         '201': { description: Agendamento criado ou resultado original da chave. }
         '409': { description: Conflito de campanha ou chave de idempotência. }
+  /api/agendamentos/relatorio:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Equipe exporta todas as coletas filtradas em uma leitura consistente.
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [PENDENTE, CONFIRMADO, EM_ROTA, COLETADO, CONCLUIDO, CANCELADO, RECUSADO] } }
+        - { name: campanhaId, in: query, schema: { type: string, format: uuid } }
+        - { name: busca, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: CSV com todas as linhas correspondentes aos filtros, sem paginação.
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { description: Filtros inválidos. }
+        '403': { description: Apenas administradores e voluntários. }
   /api/agendamentos/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     patch:
@@ -73,7 +111,7 @@ paths:
         '200': { description: Agendamento atualizado. }
     delete:
       security: [{ bearerAuth: [] }]
-      summary: Doador cancela seu agendamento.
+      summary: Doador cancela seu agendamento pendente ou confirmado.
       responses:
         '200': { description: Agendamento cancelado. }
   /api/agendamentos/{id}/status:

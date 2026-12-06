@@ -57,6 +57,7 @@ test('GET listing routes authenticate and apply the required role policies', asy
   const layers = (scheduleRouter as unknown as { stack: Layer[] }).stack
   const routes = [
     { path: '/agendamentos', allowed: ['DOADOR', 'ADMINISTRADOR', 'VOLUNTARIO'] },
+    { path: '/agendamentos/relatorio', allowed: ['ADMINISTRADOR', 'VOLUNTARIO'] },
     { path: '/agendamentos/campanhas', allowed: ['ADMINISTRADOR', 'VOLUNTARIO'] },
   ]
   for (const { path, allowed } of routes) {

@@ -131,6 +131,7 @@ export async function deactivateCatalogItem(id: unknown, repository: CatalogRepo
     if (error instanceof Error && error.message === 'CATALOG_STOCK_REMAINING') {
       throw new CatalogConflictError('O item ainda possui saldo em estoque.', 'ESTOQUE_REMANESCENTE')
     }
+    if (error instanceof Error && error.message === 'CATALOG_OPEN_SCHEDULE') throw new CatalogConflictError('O item possui coletas em andamento e não pode ser desativado.', 'ITEM_EM_COLETA_ABERTA')
     if (error instanceof Error && error.message === 'CATALOG_ACTIVE_CAMPAIGN') {
       throw new CatalogConflictError('O item pertence a uma campanha ativa.', 'ITEM_EM_CAMPANHA_ATIVA')
     }

@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import {
+  createScheduleExportHandler,
   createScheduleCampaignListHandler,
   createScheduleCreateHandler,
   createDonorScheduleCancelHandler,
@@ -10,6 +11,7 @@ import {
 import { authenticateToken } from '../middleware/authentication.middleware.js'
 import { authorizeRoles } from '../middleware/role.middleware.js'
 export const scheduleRouter = Router()
+scheduleRouter.get('/agendamentos/relatorio', authenticateToken, authorizeRoles('ADMINISTRADOR', 'VOLUNTARIO'), createScheduleExportHandler())
 scheduleRouter.get('/agendamentos/campanhas', authenticateToken, authorizeRoles('ADMINISTRADOR', 'VOLUNTARIO'), createScheduleCampaignListHandler())
 scheduleRouter.get(
   '/agendamentos',

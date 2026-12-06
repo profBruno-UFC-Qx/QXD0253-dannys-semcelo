@@ -23,6 +23,8 @@ const {
 const donorId = '550e8400-e29b-41d4-a716-446655440000'
 const campaignId = '550e8400-e29b-41d4-a716-446655440001'
 const itemId = '550e8400-e29b-41d4-a716-446655440002'
+const tomorrow = new Date(getBusinessDate().getTime() + 86400000).toISOString().slice(0, 10)
+const completeInput: CreateScheduleInput = { campanhaId: campaignId, dataColeta: tomorrow, turno: 'MANHA', usarEnderecoPerfil: true, itens: [{ itemId, quantidadePrevista: '1' }] }
 const validAddress = { rua: ' Rua Central ', bairro: ' Centro ', cidade: ' Quixadá ', uf: 'ce', cep: '63900-000' }
 const fakeRepository = (kind: string, capture?: (input: CreateScheduleInput) => void) => ({
   createSchedule: async (_donorId: string, input: CreateScheduleInput) => {
@@ -111,16 +113,16 @@ test('normalizes input and creates schedule for active campaign', async () => {
 })
 
 test('maps campaign, conflict, item and missing profile address outcomes', async () => {
-  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId }, fakeRepository('missing')), ScheduleCampaignNotFoundError)
-  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId }, fakeRepository('inactive')), ScheduleConflictError)
-  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId }, fakeRepository('bad-items')), ScheduleUnacceptedItemError)
-  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, usarEnderecoPerfil: true }, fakeRepository('no-address')), /Cadastre um endereço/)
+  await assert.rejects(() => createSchedule(donorId, completeInput, fakeRepository('missing')), ScheduleCampaignNotFoundError)
+  await assert.rejects(() => createSchedule(donorId, completeInput, fakeRepository('inactive')), ScheduleConflictError)
+  await assert.rejects(() => createSchedule(donorId, completeInput, fakeRepository('bad-items')), ScheduleUnacceptedItemError)
+  await assert.rejects(() => createSchedule(donorId, completeInput, fakeRepository('no-address')), /Cadastre um endereço/)
   await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, usarEnderecoPerfil: true, endereco: validAddress }), ScheduleValidationError)
 })
 
 test('rejects collection date after campaign closing date', async () => {
   const date = new Date(getBusinessDate().getTime() + 86400000).toISOString().slice(0, 10)
-  await assert.rejects(() => createSchedule(donorId, { campanhaId: campaignId, dataColeta: date }, fakeRepository('date-after-campaign')), /ultrapassar o encerramento/)
+  await assert.rejects(() => createSchedule(donorId, { ...completeInput, dataColeta: date }, fakeRepository('date-after-campaign')), /ultrapassar o encerramento/)
 })
 
 test('rejects past period on donor schedule update when repository reports past-period', async () => {
@@ -257,4 +259,14 @@ test('maps donor schedule ownership, missing and transition failures', async () 
     () => updateDonorSchedule(campaignId, donorId, { itens: [{ itemId, quantidadePrevista: '1' }] }, donorRepository('bad-items')),
     ScheduleUnacceptedItemError,
   )
+})
+
+test('requires all operational collection details before persistence', async () => {
+  let wrote = false
+  const repository = fakeRepository('created', () => { wrote = true })
+  for (const field of ['itens', 'dataColeta', 'turno'] as const) {
+    await assert.rejects(createSchedule(donorId, { ...completeInput, [field]: undefined }, repository), ScheduleValidationError)
+  }
+  await assert.rejects(createSchedule(donorId, { ...completeInput, usarEnderecoPerfil: false }, repository), /endereço/)
+  assert.equal(wrote, false)
 })
