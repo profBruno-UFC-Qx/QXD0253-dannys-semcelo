@@ -9,7 +9,7 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const isAuthenticationPage = computed(() => ['/login', '/esqueci-senha', '/redefinir-senha'].includes(route.path))
-const isAdminPage = computed(() => route.path.startsWith('/admin') || route.path === '/estoque' || route.path.startsWith('/agendamentos'))
+const isAdminPage = computed(() => route.name !== 'not-found' && (route.path.startsWith('/admin') || route.path === '/estoque' || route.path.startsWith('/agendamentos')))
 const isDetailPage = computed(() => route.name === 'campaign-detail' || route.name === 'campaign-schedule')
 
 onMounted(() => {
