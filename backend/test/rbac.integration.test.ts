@@ -30,6 +30,11 @@ test('all restricted routes enforce authentication and role authorization', { sk
     ['GET', '/api/agendamentos/campanhas', 'DOADOR'], ['GET', '/api/agendamentos', 'DOADOR'],
     ['POST', '/api/agendamentos', 'VOLUNTARIO'], ['PATCH', `/api/agendamentos/${id}`, 'VOLUNTARIO'],
     ['DELETE', `/api/agendamentos/${id}`, 'VOLUNTARIO'], ['PATCH', `/api/agendamentos/${id}/status`, 'DOADOR'],
+    ['GET', '/api/admin/usuarios', 'VOLUNTARIO'], ['GET', '/api/admin/usuarios/auditoria', 'VOLUNTARIO'],
+    ['GET', `/api/admin/usuarios/${id}`, 'DOADOR'], ['POST', '/api/admin/usuarios', 'VOLUNTARIO'],
+    ['PATCH', `/api/admin/usuarios/${id}`, 'VOLUNTARIO'], ['PATCH', `/api/admin/usuarios/${id}/papel`, 'VOLUNTARIO'],
+    ['PATCH', `/api/admin/usuarios/${id}/status`, 'VOLUNTARIO'], ['POST', `/api/admin/usuarios/${id}/revogar-sessoes`, 'VOLUNTARIO'],
+    ['POST', `/api/admin/usuarios/${id}/redefinir-senha`, 'DOADOR'],
   ]
   let server: ReturnType<typeof app.listen> | undefined
   try {

@@ -89,3 +89,12 @@ export function sendPasswordResetNotice(email: string): Promise<void> {
     html: '<p>A senha da sua conta foi redefinida. Todas as sessões anteriores foram encerradas.</p><p>Se você não fez essa alteração, entre em contato com o suporte.</p>',
   })
 }
+
+export function sendUserInviteEmail(email: string, name: string, roleLabel: string, url: string): Promise<void> {
+  return sendTransactionalEmail({
+    to: email,
+    subject: 'Você foi convidado para o Conecta Sertão',
+    text: `Olá, ${name}!\n\nUma conta com perfil de ${roleLabel} foi criada para você no Conecta Sertão. Defina sua senha de acesso em até 24 horas usando este link: ${url}\n\nSe você não esperava este convite, ignore esta mensagem.`,
+    html: `<p>Olá, <strong>${escapeHtml(name)}</strong>!</p><p>Uma conta com perfil de <strong>${escapeHtml(roleLabel)}</strong> foi criada para você no Conecta Sertão.</p><p><a href="${escapeHtml(url)}">Ativar conta e definir senha</a></p><p>O link expira em 24 horas. Se você não esperava este convite, ignore esta mensagem.</p>`,
+  })
+}

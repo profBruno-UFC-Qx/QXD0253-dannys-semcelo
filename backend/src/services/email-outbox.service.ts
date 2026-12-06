@@ -1,13 +1,14 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
 import { env } from '../config/env.js'
 import { prisma } from '../database/prisma.js'
-import { sendEmailChangedNotice, sendPasswordResetEmail, sendPasswordResetNotice, sendVerificationEmail } from './email.service.js'
+import { sendEmailChangedNotice, sendPasswordResetEmail, sendPasswordResetNotice, sendUserInviteEmail, sendVerificationEmail } from './email.service.js'
 
 type Message =
   | { kind: 'VERIFY_EMAIL'; email: string; url: string }
   | { kind: 'EMAIL_CHANGED'; previousEmail: string; email: string }
   | { kind: 'RESET_PASSWORD'; email: string; url: string }
   | { kind: 'PASSWORD_CHANGED'; email: string }
+  | { kind: 'USER_INVITE'; email: string; name: string; roleLabel: string; url: string }
 
 const key = createHash('sha256').update(env.outboxEncryptionSecret ?? env.jwtSecret).digest()
 const legacyKey = createHash('sha256').update(env.jwtSecret).digest()
@@ -37,6 +38,7 @@ async function deliver(message: Message): Promise<void> {
     case 'EMAIL_CHANGED': return sendEmailChangedNotice(message.previousEmail, message.email)
     case 'RESET_PASSWORD': return sendPasswordResetEmail(message.email, message.url)
     case 'PASSWORD_CHANGED': return sendPasswordResetNotice(message.email)
+    case 'USER_INVITE': return sendUserInviteEmail(message.email, message.name, message.roleLabel, message.url)
   }
 }
 
