@@ -587,7 +587,7 @@ function onStateInput(value: string | number | null) {
                 outlined
                 bg-color="white"
                 type="date"
-                :min="flow.today.value"
+                :min="flow.earliestDate.value"
                 :max="flow.campaign.value.endsAt ?? undefined"
                 :error="Boolean(flow.fieldErrors.value.collectionDate)"
                 :error-message="flow.fieldErrors.value.collectionDate"
@@ -613,11 +613,12 @@ function onStateInput(value: string | number | null) {
                     'shift-card--error': Boolean(flow.fieldErrors.value.shift),
                   }"
                   :aria-checked="flow.draft.value.shift === 'MANHA'"
+                  :disabled="flow.isShiftUnavailable('MANHA')"
                   data-cy="shift-manha"
                   @click="flow.draft.value.shift = 'MANHA'"
                 >
                   <q-icon name="light_mode" size="20px" aria-hidden="true" />
-                  <span>Manhã</span>
+                  <span>Manhã<small v-if="flow.isShiftUnavailable('MANHA')" class="shift-closed"> (encerrado)</small></span>
                 </button>
                 <button
                   type="button"
@@ -628,11 +629,12 @@ function onStateInput(value: string | number | null) {
                     'shift-card--error': Boolean(flow.fieldErrors.value.shift),
                   }"
                   :aria-checked="flow.draft.value.shift === 'TARDE'"
+                  :disabled="flow.isShiftUnavailable('TARDE')"
                   data-cy="shift-tarde"
                   @click="flow.draft.value.shift = 'TARDE'"
                 >
-                  <q-icon name="partly_cloudy_day" size="20px" aria-hidden="true" />
-                  <span>Tarde</span>
+                  <q-icon name="wb_twilight" size="20px" aria-hidden="true" />
+                  <span>Tarde<small v-if="flow.isShiftUnavailable('TARDE')" class="shift-closed"> (encerrado)</small></span>
                 </button>
               </div>
               <p v-if="flow.fieldErrors.value.shift" class="field-error-text" role="alert">
@@ -1031,6 +1033,7 @@ function onStateInput(value: string | number | null) {
 
 .shift-card {
   min-height: 48px;
+  padding: 0 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1046,9 +1049,26 @@ function onStateInput(value: string | number | null) {
   transition: all 150ms ease;
 }
 
-.shift-card:hover:not(.shift-card--active) {
+.shift-card .q-icon {
+  flex: none;
+}
+
+.shift-card:hover:not(.shift-card--active):not(:disabled) {
   background: #e6eeff;
   border-color: var(--q-primary);
+}
+
+.shift-card:disabled {
+  background: #eff4ff;
+  border-color: #d9e3f6;
+  color: #8b8d9c;
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.shift-closed {
+  font-weight: 400;
+  font-size: 12px;
 }
 
 .shift-card--active {

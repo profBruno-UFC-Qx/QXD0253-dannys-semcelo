@@ -96,13 +96,59 @@ export function normalizeScheduleQuantity(value: string): string {
   return cleaned
 }
 
-export function getFortalezaBusinessDate(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Fortaleza',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
+export const SHIFT_CUTOFF_HOUR = {
+  MANHA: 12,
+  TARDE: 17,
+} as const
+
+const fortalezaDateTimeFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Fortaleza',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+export function getFortalezaDateTime(now = new Date()): {
+  date: string
+  hour: number
+  minute: number
+} {
+  const parts = fortalezaDateTimeFormatter.formatToParts(now)
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '00'
+  const year = get('year')
+  const month = get('month')
+  const day = get('day')
+  const hour = Number(get('hour')) % 24
+  const minute = Number(get('minute'))
+  return { date: `${year}-${month}-${day}`, hour, minute }
+}
+
+export function getFortalezaBusinessDate(now = new Date()): string {
+  return getFortalezaDateTime(now).date
+}
+
+export function getEarliestAvailableDate(now = new Date()): string {
+  const current = getFortalezaDateTime(now)
+  if (current.hour < SHIFT_CUTOFF_HOUR.TARDE) return current.date
+  const next = new Date(`${current.date}T12:00:00Z`)
+  next.setUTCDate(next.getUTCDate() + 1)
+  return next.toISOString().slice(0, 10)
+}
+
+export function isShiftPastForDate(
+  collectionDate: string,
+  shift: ScheduleShift,
+  now = new Date(),
+): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(collectionDate)) return false
+  const current = getFortalezaDateTime(now)
+  if (collectionDate < current.date) return true
+  if (collectionDate > current.date) return false
+  return current.hour >= SHIFT_CUTOFF_HOUR[shift]
 }
 
 export function getCampaignScheduleUnavailability(
@@ -129,15 +175,18 @@ export function validateScheduleFields(
   draft: ScheduleDraft,
   profileAddress: UserProfile['address'],
   campaign: CampaignDetail | null,
-  today = getFortalezaBusinessDate(),
+  today?: string,
+  now = new Date(),
 ): ScheduleValidationResult {
+  const current = getFortalezaDateTime(now)
+  const referenceToday = today ?? current.date
   const errors = createEmptyFieldErrors()
   let firstError: string | null = null
   const recordError = (message: string) => {
     if (!firstError) firstError = message
   }
 
-  const unavailability = getCampaignScheduleUnavailability(campaign, today)
+  const unavailability = getCampaignScheduleUnavailability(campaign, referenceToday)
   if (unavailability) {
     errors.items = unavailability
     recordError(unavailability)
@@ -228,9 +277,13 @@ export function validateScheduleFields(
     if (
       !Number.isFinite(date.getTime())
       || date.toISOString().slice(0, 10) !== draft.collectionDate
-      || draft.collectionDate < today
+      || draft.collectionDate < referenceToday
     ) {
       const msg = 'A data de coleta não pode ser anterior a hoje.'
+      errors.collectionDate = msg
+      recordError(msg)
+    } else if (draft.collectionDate === referenceToday && current.hour >= SHIFT_CUTOFF_HOUR.TARDE) {
+      const msg = 'Os horários de coleta de hoje já foram encerrados. Escolha uma data a partir de amanhã.'
       errors.collectionDate = msg
       recordError(msg)
     } else if (campaign?.endsAt && draft.collectionDate > campaign.endsAt) {
@@ -242,6 +295,15 @@ export function validateScheduleFields(
 
   if (draft.shift !== 'MANHA' && draft.shift !== 'TARDE') {
     const msg = 'Selecione um turno para a coleta.'
+    errors.shift = msg
+    recordError(msg)
+  } else if (
+    draft.collectionDate === referenceToday
+    && current.hour >= SHIFT_CUTOFF_HOUR[draft.shift]
+  ) {
+    const msg = draft.shift === 'MANHA'
+      ? 'O turno da manhã de hoje já foi encerrado. Selecione o turno da tarde ou outra data.'
+      : 'O turno da tarde de hoje já foi encerrado. Selecione outra data.'
     errors.shift = msg
     recordError(msg)
   }
@@ -263,9 +325,10 @@ export function validateScheduleDraft(
   draft: ScheduleDraft,
   profileAddress: UserProfile['address'],
   campaign: CampaignDetail | null,
-  today = getFortalezaBusinessDate(),
+  today?: string,
+  now = new Date(),
 ): string | null {
-  return validateScheduleFields(draft, profileAddress, campaign, today).firstError
+  return validateScheduleFields(draft, profileAddress, campaign, today, now).firstError
 }
 
 export function formatScheduleShift(shift: ScheduleShift): string {
@@ -303,9 +366,14 @@ export function useScheduleCollection(
   const draft = ref<ScheduleDraft>(createEmptyDraft())
   const profileAddress = computed(() => profile.value?.address ?? null)
   const today = computed(() => getFortalezaBusinessDate())
+  const earliestDate = computed(() => getEarliestAvailableDate())
   const campaignUnavailableReason = computed(() =>
     getCampaignScheduleUnavailability(campaign.value, today.value),
   )
+
+  function isShiftUnavailable(shift: ScheduleShift): boolean {
+    return isShiftPastForDate(draft.value.collectionDate, shift)
+  }
 
   let request = 0
 
@@ -346,6 +414,16 @@ export function useScheduleCollection(
       if (request === current) loading.value = false
     }
   }, { immediate: true, flush: 'sync' })
+
+  // Se a data mudar para hoje após o encerramento do turno escolhido, limpa o turno inválido
+  watch(
+    () => draft.value.collectionDate,
+    (nextDate) => {
+      if (draft.value.shift && isShiftPastForDate(nextDate, draft.value.shift)) {
+        draft.value.shift = ''
+      }
+    },
+  )
 
   // Revalida em tempo real após primeira tentativa de envio para feedback imediato
   watch(
@@ -474,8 +552,10 @@ export function useScheduleCollection(
     fieldErrors,
     hasSubmitted,
     today,
+    earliestDate,
     campaignUnavailableReason,
     createdSchedule,
+    isShiftUnavailable,
     getItemOptionsForRow,
     addItem,
     removeItem,

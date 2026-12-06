@@ -512,4 +512,55 @@ describe('Fluxo E2E do Doador — Mural, Agendamento, Histórico e Comprovante',
     cy.get('[data-cy="receipt-close-btn"]').click()
     cy.get('[data-cy="receipt-modal"]').should('not.exist')
   })
+
+  it('bloqueia períodos já encerrados no dia atual e renderiza corretamente o ícone do turno Tarde sem sobreposição', () => {
+    // Fixa relógio em 15:55 horário de Fortaleza (18:55 UTC): Manhã encerrada, Tarde aberta
+    const fixedAfternoon = new Date('2026-12-06T18:55:00.000Z').getTime()
+    cy.clock(fixedAfternoon, ['Date'])
+
+    loginAsDonor(donorProfileWithAddress)
+    cy.intercept('GET', `/api/campanhas/${CAMPAIGN_ID}`, {
+      statusCode: 200,
+      body: {
+        campanha: {
+          ...campaignDetailResponse.campanha,
+          inicioEm: '2026-12-01',
+          encerraEm: '2026-12-31',
+        },
+      },
+    }).as('campaignDetail')
+
+    cy.visit(`/campanhas/${CAMPAIGN_ID}/agendar`, {
+      onBeforeLoad(win) {
+        win.localStorage.setItem('conecta-sertao-token', 'token-e2e')
+      },
+    })
+    cy.wait(['@authMe', '@campaignDetail', '@getProfile'])
+
+    // Seleciona hoje (2026-12-06): Manhã deve ficar desabilitada e Tarde habilitada
+    cy.get('#schedule-date').clear().type('2026-12-06')
+    cy.get('[data-cy="shift-manha"]').should('be.disabled').and('contain', 'encerrado')
+    cy.get('[data-cy="shift-tarde"]').should('not.be.disabled')
+
+    // Verifica que o ícone de Tarde usa ligatura válida (wb_twilight), sem overflow nem sobreposição ao texto "Tarde"
+    cy.get('[data-cy="shift-tarde"]').then(($btn) => {
+      const iconEl = $btn.children('.q-icon')[0]
+      const labelEl = $btn.children('span')[0]
+      expect(iconEl.textContent?.trim()).to.eq('wb_twilight')
+      expect(labelEl.textContent?.trim()).to.contain('Tarde')
+      const iconRect = iconEl.getBoundingClientRect()
+      const labelRect = labelEl.getBoundingClientRect()
+      expect(iconEl.scrollWidth).to.be.at.most(24)
+      expect(iconRect.width).to.be.at.most(24)
+      expect(iconRect.right).to.be.at.most(labelRect.left)
+    })
+
+    // Avança para 17:30 Fortaleza (20:30 UTC) e valida bloqueio de ambos os turnos para hoje
+    cy.tick(95 * 60 * 1000)
+    cy.get('#schedule-date').clear().type('2026-12-06')
+    cy.get('[data-cy="shift-manha"]').should('be.disabled')
+    cy.get('[data-cy="shift-tarde"]').should('be.disabled')
+    cy.get('[data-cy="submit-schedule"]').click()
+    cy.contains('Os horários de coleta de hoje já foram encerrados.').should('be.visible')
+  })
 })

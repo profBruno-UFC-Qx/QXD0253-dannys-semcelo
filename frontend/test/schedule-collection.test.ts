@@ -7,6 +7,8 @@ import {
   formatScheduleShift,
   formatScheduleStatus,
   formatZipCode,
+  getEarliestAvailableDate,
+  isShiftPastForDate,
   normalizeScheduleQuantity,
   useScheduleCollection,
   validateScheduleDraft,
@@ -116,6 +118,55 @@ describe('schedule collection', () => {
     expect(state.fieldErrors.value.collectionDate).toBeUndefined()
     expect(state.fieldErrors.value.shift).toBeUndefined()
     expect(state.errorMessage.value).toBe('')
+  })
+
+  it('blocks elapsed shifts on today and advances earliest date after 17:00 Fortaleza time', () => {
+    // 11:59 Fortaleza (14:59 UTC): both shifts open today
+    const beforeNoon = new Date('2026-11-18T14:59:00Z')
+    expect(isShiftPastForDate('2026-11-18', 'MANHA', beforeNoon)).toBe(false)
+    expect(isShiftPastForDate('2026-11-18', 'TARDE', beforeNoon)).toBe(false)
+    expect(getEarliestAvailableDate(beforeNoon)).toBe('2026-11-18')
+
+    // 15:55 Fortaleza (18:55 UTC): MANHA elapsed today, TARDE still open
+    const afternoon = new Date('2026-11-18T18:55:00Z')
+    expect(isShiftPastForDate('2026-11-18', 'MANHA', afternoon)).toBe(true)
+    expect(isShiftPastForDate('2026-11-18', 'TARDE', afternoon)).toBe(false)
+    expect(getEarliestAvailableDate(afternoon)).toBe('2026-11-18')
+
+    const morningResult = validateScheduleFields(
+      { ...baseDraft, collectionDate: '2026-11-18', shift: 'MANHA' },
+      profile.address,
+      campaign,
+      '2026-11-18',
+      afternoon,
+    )
+    expect(morningResult.valid).toBe(false)
+    expect(morningResult.errors.shift).toContain('turno da manhã de hoje já foi encerrado')
+
+    const afternoonResult = validateScheduleFields(
+      { ...baseDraft, collectionDate: '2026-11-18', shift: 'TARDE' },
+      profile.address,
+      campaign,
+      '2026-11-18',
+      afternoon,
+    )
+    expect(afternoonResult.valid).toBe(true)
+
+    // 17:00 Fortaleza (20:00 UTC): both shifts elapsed today, earliest date becomes tomorrow
+    const afterFive = new Date('2026-11-18T20:00:00Z')
+    expect(isShiftPastForDate('2026-11-18', 'MANHA', afterFive)).toBe(true)
+    expect(isShiftPastForDate('2026-11-18', 'TARDE', afterFive)).toBe(true)
+    expect(getEarliestAvailableDate(afterFive)).toBe('2026-11-19')
+
+    const closedTodayResult = validateScheduleFields(
+      { ...baseDraft, collectionDate: '2026-11-18', shift: 'TARDE' },
+      profile.address,
+      campaign,
+      '2026-11-18',
+      afterFive,
+    )
+    expect(closedTodayResult.valid).toBe(false)
+    expect(closedTodayResult.errors.collectionDate).toContain('horários de coleta de hoje já foram encerrados')
   })
 
   it('loads campaign and profile and submits without duplicating the profile address', async () => {
