@@ -415,6 +415,11 @@ export async function updateUserRole(input: {
       await ensureAnotherActiveAdminExists(tx)
     }
 
+    await tx.redefinicaoSenhaPendente.deleteMany({ where: { usuarioId: input.targetUserId } })
+    await tx.emailOutbox.deleteMany({
+      where: { accountId: input.targetUserId, sentAt: null, kind: { in: ['RESET_PASSWORD', 'USER_INVITE'] } },
+    })
+
     const updated = await tx.usuario.update({
       where: { id: input.targetUserId },
       data: {
@@ -471,6 +476,7 @@ export async function updateUserStatus(input: {
     if (!input.active) {
       await tx.verificacaoEmailPendente.deleteMany({ where: { usuarioId: input.targetUserId } })
       await tx.redefinicaoSenhaPendente.deleteMany({ where: { usuarioId: input.targetUserId } })
+      await tx.emailOutbox.deleteMany({ where: { accountId: input.targetUserId, sentAt: null } })
     }
 
     await recordAudit(tx, {
@@ -505,6 +511,11 @@ export async function revokeUserSessions(input: {
         'CONTA_DESATIVADA',
       )
     }
+
+    await tx.redefinicaoSenhaPendente.deleteMany({ where: { usuarioId: input.targetUserId } })
+    await tx.emailOutbox.deleteMany({
+      where: { accountId: input.targetUserId, sentAt: null, kind: { in: ['RESET_PASSWORD', 'USER_INVITE'] } },
+    })
 
     const updated = await tx.usuario.update({
       where: { id: input.targetUserId },

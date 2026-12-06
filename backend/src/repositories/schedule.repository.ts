@@ -442,6 +442,7 @@ export async function updateDonorSchedule(
       })
     }
 
+    const previousAddressId = locked.appointment.enderecoId
     const updatedAppointment = await transaction.agendamento.update({
       where: { id: scheduleId },
       data: {
@@ -453,6 +454,17 @@ export async function updateDonorSchedule(
       },
       include: donorScheduleInclude(),
     })
+
+    if (addressId && previousAddressId && previousAddressId !== addressId) {
+      const [userRefs, scheduleRefs] = await Promise.all([
+        transaction.usuario.count({ where: { enderecoId: previousAddressId } }),
+        transaction.agendamento.count({ where: { enderecoId: previousAddressId } }),
+      ])
+      if (userRefs === 0 && scheduleRefs === 0) {
+        await transaction.endereco.deleteMany({ where: { id: previousAddressId } })
+      }
+    }
+
     return { kind: 'updated' as const, agendamento: updatedAppointment }
   })
 }

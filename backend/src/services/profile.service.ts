@@ -39,6 +39,11 @@ function normalizePhone(value: string | null): string | null {
   return phone
 }
 
+const BRAZILIAN_STATES = new Set([
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG',
+  'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
+])
+
 function normalizeAddress(address: Profile['address']): Profile['address'] {
   if (address === null) return null
 
@@ -59,7 +64,7 @@ function normalizeAddress(address: Profile['address']): Profile['address'] {
     || (normalized.complement && normalized.complement.length > 255)
     || !normalized.district || normalized.district.length > 100
     || !normalized.city || normalized.city.length > 100
-    || !/^[A-Z]{2}$/.test(normalized.state)
+    || !BRAZILIAN_STATES.has(normalized.state)
     || !/^\d{8}$/.test(normalized.zipCode)
     || (normalized.reference && normalized.reference.length > 255)
   ) {

@@ -294,11 +294,23 @@ export function createAdminCampaignListHandler(operations = defaultOperations): 
     }
     const page = parsePagination(request.query.page, 1)
     const limit = parsePagination(request.query.limit, 20)
-    if (page === null || limit === null) {
+    const rawStatus = request.query.status
+    const rawSearch = request.query.busca
+    if (
+      page === null
+      || limit === null
+      || (rawStatus !== undefined && (typeof rawStatus !== 'string' || !isCampaignStatus(rawStatus)))
+      || (rawSearch !== undefined && typeof rawSearch !== 'string')
+    ) {
       response.status(400).json({ erro: 'Informe parâmetros de paginação válidos.' })
       return
     }
-    const result = await operations.list({ page, limit })
+    const result = await operations.list({
+      page,
+      limit,
+      ...(rawStatus ? { status: rawStatus } : {}),
+      ...(rawSearch?.trim() ? { search: rawSearch.trim() } : {}),
+    })
     response.status(200).json({
       campanhas: result.campaigns.map((campaign) => ({
         ...toAdminCampaign(campaign),

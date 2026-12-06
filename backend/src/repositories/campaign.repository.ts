@@ -1,6 +1,6 @@
 import { prisma } from '../database/prisma.js'
 import { Prisma } from '../generated/prisma-client/client.ts'
-import type { Campaign, CampaignInput, CampaignReplacementInput } from '../types/campaign.js'
+import type { Campaign, CampaignInput, CampaignReplacementInput, CampaignStatus } from '../types/campaign.js'
 import { CampaignConflictError, CampaignGoalItemError } from '../errors/campaign.errors.js'
 
 function toCampaign(record: {
@@ -154,8 +154,11 @@ export async function listCampaigns(options: {
   limit: number
   today: Date
   categoryId?: string
+  status?: CampaignStatus
+  search?: string
 }): Promise<{ campaigns: Campaign[]; total: number; receivedByCampaign: Record<string, Record<string, string>> }> {
-  const where = options.publicOnly
+  const trimmedSearch = options.search?.trim()
+  const where: Prisma.CampanhaWhereInput = options.publicOnly
     ? {
       status: 'ATIVA',
       inicioEm: { lte: options.today },
@@ -164,7 +167,17 @@ export async function listCampaigns(options: {
         metas: { some: { item: { categoriaId: options.categoryId } } },
       } : {}),
     }
-    : {}
+    : {
+      ...(options.status ? { status: options.status } : {}),
+      ...(trimmedSearch ? {
+        OR: [
+          { titulo: { contains: trimmedSearch, mode: 'insensitive' } },
+          { descricao: { contains: trimmedSearch, mode: 'insensitive' } },
+          { metas: { some: { item: { nome: { contains: trimmedSearch, mode: 'insensitive' } } } } },
+          { metas: { some: { item: { categoria: { nome: { contains: trimmedSearch, mode: 'insensitive' } } } } } },
+        ],
+      } : {}),
+    }
 
   return prisma.$transaction(async (transaction) => {
     const records = await transaction.campanha.findMany({

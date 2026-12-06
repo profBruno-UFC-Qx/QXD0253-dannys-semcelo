@@ -9,7 +9,7 @@ import {
   replaceCampaign as persistCampaignReplacement,
   updateCampaign as persistCampaignUpdate,
 } from '../repositories/campaign.repository.js'
-import type { Campaign, CampaignInput, CampaignReplacementInput } from '../types/campaign.js'
+import type { Campaign, CampaignInput, CampaignReplacementInput, CampaignStatus } from '../types/campaign.js'
 import { isCampaignStatus } from '../types/campaign.js'
 import { CampaignConflictError, CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
 import { getBusinessDate } from '../utils/business-date.js'
@@ -28,6 +28,8 @@ export type CampaignRepository = {
     limit: number
     today: Date
     categoryId?: string
+    status?: CampaignStatus
+    search?: string
   }) => Promise<{ campaigns: Campaign[]; total: number; receivedByCampaign?: Record<string, Record<string, string>> }>
   listActiveCategories: () => Promise<Array<{ id: string; name: string }>>
   listActiveItems: () => Promise<Array<{ id: string; name: string; unit: string; categoryId: string; categoryName: string }>>
@@ -141,7 +143,15 @@ export async function createCampaign(
 }
 
 export async function listCampaigns(
-  options: { publicOnly?: boolean; page?: number; limit?: number; today?: Date; categoryId?: string } = {},
+  options: {
+    publicOnly?: boolean
+    page?: number
+    limit?: number
+    today?: Date
+    categoryId?: string
+    status?: CampaignStatus
+    search?: string
+  } = {},
   repository: CampaignRepository = defaultRepository,
 ): Promise<{ campaigns: Campaign[]; total: number; progressById?: Record<string, number | null> }> {
   const page = options.page ?? 1
@@ -152,6 +162,9 @@ export async function listCampaigns(
   if (!Number.isSafeInteger((page - 1) * limit)) {
     throw new CampaignValidationError('A página solicitada excede o limite suportado.')
   }
+  if (options.search !== undefined && options.search.trim().length > 120) {
+    throw new CampaignValidationError('O termo de busca deve ter no máximo 120 caracteres.')
+  }
 
   const result = await repository.listCampaigns({
     publicOnly: options.publicOnly ?? false,
@@ -159,6 +172,8 @@ export async function listCampaigns(
     limit,
     today: options.today ?? getBusinessDate(),
     ...(options.publicOnly && options.categoryId ? { categoryId: options.categoryId } : {}),
+    ...(!options.publicOnly && options.status ? { status: options.status } : {}),
+    ...(!options.publicOnly && options.search?.trim() ? { search: options.search.trim() } : {}),
   })
   const progressById = Object.fromEntries(result.campaigns.map((campaign) => {
     if (campaign.goals.length === 0) return [campaign.id, null]

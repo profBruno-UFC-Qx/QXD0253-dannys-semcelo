@@ -31,7 +31,8 @@ app.use((request, response, next) => {
     response.setHeader('Access-Control-Allow-Origin', env.frontendUrl)
     response.setHeader('Vary', 'Origin')
     response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
-    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key')
+    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key, If-Match')
+    response.setHeader('Access-Control-Expose-Headers', 'ETag, X-Request-Id, RateLimit, RateLimit-Policy')
     if (request.method === 'OPTIONS') { response.sendStatus(204); return }
   }
   next()

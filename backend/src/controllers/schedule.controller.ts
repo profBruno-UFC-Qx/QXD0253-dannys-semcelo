@@ -345,7 +345,7 @@ export function createScheduleExportHandler(operation = exportSchedules): Reques
           item.doador?.telefone ?? item.doador?.email ?? '',
           item.endereco ? `${item.endereco.rua}, ${item.endereco.bairro}, ${item.endereco.cidade}/${item.endereco.uf}` : '',
           item.campanha?.titulo ?? 'Doação Geral',
-          item.itens.map((entry) => `${entry.quantidadePrevista} ${entry.unidadeMedida} de ${entry.nome}`).join(', '),
+          item.itens.map((entry) => `${item.status === 'CONCLUIDO' ? entry.quantidadeRecebida : entry.quantidadePrevista} ${entry.unidadeMedida} de ${entry.nome}`).join(', '),
           item.status]
       })
       response.setHeader('Cache-Control', 'no-store')
