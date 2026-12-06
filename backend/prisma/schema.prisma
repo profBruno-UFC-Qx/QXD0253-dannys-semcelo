@@ -43,12 +43,16 @@ model Usuario {
   redefinicaoSenhaPendente RedefinicaoSenhaPendente?
   campanhasAdministradas Campanha[] @relation("CampanhaAdministrador")
   auditoriasCampanha      AuditoriaCampanha[]
+  auditoriasUsuarioFeitas AuditoriaUsuario[] @relation("AuditoriaUsuarioAdministrador")
+  auditoriasUsuarioAlvo   AuditoriaUsuario[] @relation("AuditoriaUsuarioAlvo")
   doacoes                 Doacao[]
   movimentacoesEstoque    MovimentacaoEstoque[]
   criadoEm               DateTime   @default(now()) @map("criado_em") @db.Timestamp(3)
   desativadoEm           DateTime?  @map("desativado_em") @db.Timestamp(3)
 
   @@index([enderecoId])
+  @@index([papel, desativadoEm])
+  @@index([criadoEm])
   @@map("usuario")
 }
 
@@ -204,6 +208,23 @@ model AuditoriaCampanha {
 
   @@index([campanhaIdSnapshot, criadoEm])
   @@map("auditoria_campanha")
+}
+
+model AuditoriaUsuario {
+  id              String   @id @default(uuid()) @db.Uuid
+  administradorId String   @map("administrador_id") @db.Uuid
+  administrador   Usuario  @relation("AuditoriaUsuarioAdministrador", fields: [administradorId], references: [id], onDelete: Restrict)
+  usuarioAlvoId   String   @map("usuario_alvo_id") @db.Uuid
+  usuarioAlvo     Usuario  @relation("AuditoriaUsuarioAlvo", fields: [usuarioAlvoId], references: [id], onDelete: Restrict)
+  acao            String   @db.VarChar(40)
+  motivo          String?  @db.VarChar(500)
+  detalhes        Json     @db.JsonB
+  criadoEm        DateTime @default(now()) @map("criado_em") @db.Timestamp(3)
+
+  @@index([usuarioAlvoId, criadoEm])
+  @@index([administradorId, criadoEm])
+  @@index([acao, criadoEm])
+  @@map("auditoria_usuario")
 }
 
 model CampanhaItem {
