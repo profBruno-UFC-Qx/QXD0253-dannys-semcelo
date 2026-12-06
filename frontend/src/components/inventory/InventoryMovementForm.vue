@@ -5,7 +5,12 @@ import { filterMovementItems, inventoryLevel, isHighImpactEntry, validateMovemen
 
 const props = defineProps<{ items: InventoryItem[]; initialItemId?: string; busy: boolean; error: string; isAdmin: boolean; categories: Array<{ id: string; name: string }> }>()
 const emit = defineEmits<{ submit: [value: { itemId: string; type: MovementType; quantity: string; date: string; note: string }]; cancel: []; createItem: [] }>()
-const today = () => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
+const today = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Fortaleza',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+}).format(new Date())
 const type = ref<MovementType>('ENTRADA')
 const itemId = ref('')
 const search = ref('')

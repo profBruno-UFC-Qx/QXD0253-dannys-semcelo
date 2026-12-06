@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { CampaignApiError, createAdminItem, listAdminCategories, listPublicCampaignCategories } from '../services/campaign-api'
@@ -33,7 +33,14 @@ const movementItems = ref<InventoryItem[]>([])
 const movementItemsLoading = ref(false)
 const deleteTarget = ref<InventoryItem | null>(null)
 const editingId = ref('')
-const movement = ref({ itemId: '', type: 'ENTRADA' as 'ENTRADA' | 'SAIDA', quantity: '', date: new Date().toISOString().slice(0, 10), note: '' })
+const todayInFortaleza = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Fortaleza',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+}).format(new Date())
+const normalizeDecimalInput = (value: string) => value.trim().replace(',', '.')
+const movement = ref({ itemId: '', type: 'ENTRADA' as 'ENTRADA' | 'SAIDA', quantity: '', date: todayInFortaleza(), note: '' })
 const editor = ref({ name: '', unit: '', categoryId: '', minimumQuantity: '' })
 const newItem = ref({ name: '', unit: '', categoryId: '', minimumQuantity: '' })
 let requestVersion = 0
@@ -48,15 +55,16 @@ function openMovement(itemId = ''): void {
   const { itemId: _previousItemId, ...query } = route.query
   void router.push({ name: 'inventory', query: { ...query, acao: 'movimentar', ...(itemId ? { itemId } : {}) } })
   actionError.value = ''
-  movement.value = { itemId, type: 'ENTRADA', quantity: '', date: new Date().toISOString().slice(0, 10), note: '' }
+  movement.value = { itemId, type: 'ENTRADA', quantity: '', date: todayInFortaleza(), note: '' }
 }
 
 async function loadMovementItems(): Promise<void> {
   if (!movementView.value || !auth.token || movementItemsLoading.value) return
+  const session = auth.token
   movementItemsLoading.value = true
-  try { movementItems.value = await listAllInventoryItems(auth.token) }
-  catch (cause) { await handleActionError(cause) }
-  finally { movementItemsLoading.value = false }
+  try { const result = await listAllInventoryItems(session); if (auth.token === session) movementItems.value = result }
+  catch (cause) { await handleActionError(cause, session) }
+  finally { if (auth.token === session) movementItemsLoading.value = false }
 }
 
 function closeMovement(): void {
@@ -77,37 +85,42 @@ function openCreateItem(): void {
   createItemOpen.value = true
 }
 
-async function handleActionError(cause: unknown): Promise<void> {
-  if ((cause instanceof InventoryApiError || cause instanceof CampaignApiError) && cause.status === 401) { auth.logout(); await router.replace({ name: 'login', query: { returnTo: '/estoque' } }); return }
+async function handleActionError(cause: unknown, session: string | null = auth.token): Promise<void> {
+  if (auth.token !== session) return
+  if ((cause instanceof InventoryApiError || cause instanceof CampaignApiError) && cause.status === 401) { return }
   if ((cause instanceof InventoryApiError || cause instanceof CampaignApiError) && cause.status === 403) { await router.replace({ name: 'forbidden' }); return }
   actionError.value = cause instanceof Error ? cause.message : 'Não foi possível concluir a operação.'
 }
 
 async function saveMovement(): Promise<void> {
   if (!auth.token || actionBusy.value) return
+  const session = auth.token
   actionBusy.value = true
   actionError.value = ''
   try {
-    const result = await registerMovement(auth.token, movement.value.itemId, movement.value)
+    const result = await registerMovement(session, movement.value.itemId, movement.value)
+    if (auth.token !== session) return
     const updateBalance = (list: InventoryItem[]) => list.map((item) => item.id === result.itemId ? { ...item, currentQuantity: result.currentQuantity } : item)
     items.value = updateBalance(items.value)
     movementItems.value = updateBalance(movementItems.value)
     closeMovement()
     await load()
-  } catch (cause) { await handleActionError(cause) }
-  finally { actionBusy.value = false }
+  } catch (cause) { await handleActionError(cause, session) }
+  finally { if (auth.token === session) actionBusy.value = false }
 }
 
 async function saveEdit(): Promise<void> {
   if (!auth.token || actionBusy.value) return
+  const session = auth.token
   actionBusy.value = true
   actionError.value = ''
   try {
-    await updateInventoryItem(auth.token, editingId.value, { ...editor.value, name: editor.value.name.trim(), unit: editor.value.unit.trim(), minimumQuantity: editor.value.minimumQuantity.trim() || null })
+    await updateInventoryItem(session, editingId.value, { ...editor.value, name: editor.value.name.trim(), unit: editor.value.unit.trim(), minimumQuantity: normalizeDecimalInput(editor.value.minimumQuantity) || null })
+    if (auth.token !== session) return
     editOpen.value = false
     await load()
-  } catch (cause) { await handleActionError(cause) }
-  finally { actionBusy.value = false }
+  } catch (cause) { await handleActionError(cause, session) }
+  finally { if (auth.token === session) actionBusy.value = false }
 }
 
 async function removeItem(item: InventoryItem): Promise<void> {
@@ -120,19 +133,22 @@ async function removeItem(item: InventoryItem): Promise<void> {
 async function confirmRemoveItem(): Promise<void> {
   const item = deleteTarget.value
   if (!auth.token || actionBusy.value || !item) return
+  const session = auth.token
   actionBusy.value = true
   error.value = ''
-  try { await deactivateInventoryItem(auth.token, item.id); deleteOpen.value = false; if (items.value.length === 1 && page.value > 1) page.value -= 1; await load() }
-  catch (cause) { await handleActionError(cause); error.value = actionError.value }
-  finally { actionBusy.value = false }
+  try { await deactivateInventoryItem(session, item.id); if (auth.token !== session) return; deleteOpen.value = false; if (items.value.length === 1 && page.value > 1) page.value -= 1; await load() }
+  catch (cause) { if (auth.token !== session) return; await handleActionError(cause, session) }
+  finally { if (auth.token === session) actionBusy.value = false }
 }
 
 async function saveNewItem(): Promise<void> {
   if (!auth.token || actionBusy.value) return
+  const session = auth.token
   actionBusy.value = true
   createItemError.value = ''
   try {
-    const created = await createAdminItem(auth.token, { ...newItem.value, name: newItem.value.name.trim(), unit: newItem.value.unit.trim(), minimumQuantity: newItem.value.minimumQuantity.trim() })
+    const created = await createAdminItem(session, { ...newItem.value, name: newItem.value.name.trim(), unit: newItem.value.unit.trim(), minimumQuantity: normalizeDecimalInput(newItem.value.minimumQuantity) })
+    if (auth.token !== session) return
     movementItems.value = [...movementItems.value.filter((item) => item.id !== created.id), {
       id: created.id, name: created.name, unit: created.unit,
       category: { id: created.categoryId, name: created.categoryName },
@@ -143,25 +159,26 @@ async function saveNewItem(): Promise<void> {
     createItemOpen.value = false
     newItem.value = { name: '', unit: '', categoryId: '', minimumQuantity: '' }
     await load()
-    void listAllInventoryItems(auth.token).then((stock) => { movementItems.value = stock }).catch((cause: unknown) => { void handleActionError(cause) })
-  } catch (cause) { await handleActionError(cause); createItemError.value = actionError.value; actionError.value = '' }
-  finally { actionBusy.value = false }
+    void listAllInventoryItems(session).then((stock) => { if (auth.token === session) movementItems.value = stock }).catch((cause: unknown) => { void handleActionError(cause, session) })
+  } catch (cause) { if (auth.token !== session) return; await handleActionError(cause, session); createItemError.value = actionError.value; actionError.value = '' }
+  finally { if (auth.token === session) actionBusy.value = false }
 }
 
 async function load(): Promise<void> {
   if (!auth.token) return
+  const session = auth.token
   const request = ++requestVersion
   loading.value = true
   error.value = ''
   try {
-    const result = await listInventory(auth.token, { search: search.value, categoryId: categoryId.value || undefined, campaignId: campaignId.value || undefined, page: page.value })
-    if (request !== requestVersion) return
+    const result = await listInventory(session, { search: search.value, categoryId: categoryId.value || undefined, campaignId: campaignId.value || undefined, page: page.value })
+    if (request !== requestVersion || auth.token !== session) return
     items.value = result.items
     total.value = result.total
     totalPages.value = result.totalPages
   } catch (cause) {
-    if (request !== requestVersion) return
-    if (cause instanceof InventoryApiError && cause.status === 401) { auth.logout(); await router.replace({ name: 'login', query: { returnTo: '/estoque' } }); return }
+    if (request !== requestVersion || auth.token !== session) return
+    if (cause instanceof InventoryApiError && cause.status === 401) { return }
     if (cause instanceof InventoryApiError && cause.status === 403) { await router.replace({ name: 'forbidden' }); return }
     error.value = cause instanceof Error ? cause.message : 'Não foi possível carregar o inventário.'
   } finally {
@@ -177,11 +194,32 @@ watch(categoryId, () => { page.value = 1; void load() })
 watch(campaignId, () => { page.value = 1; void load() })
 watch(movementView, (active) => { if (active) void loadMovementItems() }, { immediate: true })
 
-onMounted(() => {
-  const categoryRequest = auth.user?.role === 'ADMINISTRADOR' && auth.token ? listAdminCategories(auth.token) : listPublicCampaignCategories()
-  void categoryRequest.then((result) => { categories.value = result }).catch((cause: unknown) => { void handleActionError(cause) })
+let categoryRequestVersion = 0
+watch(() => [auth.token, auth.user?.role] as const, ([session, role]) => {
+  requestVersion += 1
+  const current = ++categoryRequestVersion
+  items.value = []
+  movementItems.value = []
+  categories.value = []
+  total.value = 0
+  totalPages.value = 0
+  page.value = 1
+  loading.value = false
+  actionBusy.value = false
+  movementItemsLoading.value = false
+  editOpen.value = false
+  deleteOpen.value = false
+  createItemOpen.value = false
+  actionError.value = ''
+  error.value = ''
+  if (!session || !role) return
+  const categoryRequest = role === 'ADMINISTRADOR' ? listAdminCategories(session) : listPublicCampaignCategories()
+  void categoryRequest.then((result) => {
+    if (current === categoryRequestVersion && auth.token === session) categories.value = result
+  }).catch((cause: unknown) => { void handleActionError(cause, session) })
   void load()
-})
+  void loadMovementItems()
+}, { immediate: true })
 onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 1 })
 </script>
 
@@ -190,11 +228,11 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
     <InventoryMovementForm v-if="movementView" :items="movementItems" :initial-item-id="movement.itemId || initialMovementItemId" :busy="actionBusy" :error="actionError" :categories="categories" :is-admin="auth.user?.role === 'ADMINISTRADOR'" @submit="movement = $event; void saveMovement()" @cancel="closeMovement" @create-item="openCreateItem" />
     <template v-else>
     <header class="inventory-heading">
-      <div><p class="inventory-eyebrow">{{ roleLabel }} · Gestão Quixadá</p><h1>Inventário de Estoque</h1><p>Visão geral e controle de suprimentos do Conecta Sertão.</p></div>
+      <div><p class="inventory-eyebrow">{{ roleLabel }} · Gestão Central</p><h1>Inventário de Estoque</h1><p>Visão geral e controle de suprimentos do Conecta Sertão.</p></div>
     </header>
     <section class="inventory-filters" aria-label="Filtros do inventário">
       <div v-if="campaignId" class="campaign-filter" role="status">Filtrando itens vinculados à campanha <button type="button" @click="(() => { const { campanhaId: _id, ...query } = route.query; void router.replace({ name: 'inventory', query }) })()">Limpar filtro de campanha</button></div>
-      <q-input v-model="searchInput" outlined clearable clear-value="" aria-label="Buscar por item, categoria ou ID" placeholder="Buscar por item, categoria ou ID..." class="inventory-search"><template #prepend><q-icon name="search" /></template></q-input>
+      <q-input v-model="searchInput" data-cy="inventory-search" outlined clearable clear-value="" aria-label="Buscar por item, categoria ou ID" placeholder="Buscar por item, categoria ou ID..." class="inventory-search"><template #prepend><q-icon name="search" /></template></q-input>
       <div class="category-chips" role="group" aria-label="Filtrar por categoria">
         <button class="category-chip" :class="{ selected: !categoryId }" :aria-pressed="!categoryId" type="button" @click="categoryId = ''">Todos</button>
         <button v-for="category in categories" :key="category.id" class="category-chip" :class="{ selected: categoryId === category.id }" :aria-pressed="categoryId === category.id" type="button" @click="categoryId = category.id">{{ category.name }}</button>
@@ -205,7 +243,7 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
     <div v-if="loading && !items.length" class="inventory-message" role="status"><q-spinner color="primary" size="2rem" /> Carregando itens do estoque…</div>
     <div v-else-if="!items.length && !error" class="inventory-message">{{ search || categoryId || campaignId ? 'Nenhum item encontrado para esses filtros.' : 'O inventário ainda não possui itens.' }}</div>
     <div v-else-if="items.length" class="inventory-grid" :aria-busy="loading">
-      <article v-for="item in cards" :key="item.id" class="stock-card" :class="`level-${item.level.toLowerCase()}`">
+      <article v-for="item in cards" :key="item.id" :data-cy="`inventory-card-${item.name}`" class="stock-card" :class="`level-${item.level.toLowerCase()}`">
         <header class="stock-card-heading"><span class="stock-icon"><q-icon name="inventory_2" /></span><div class="stock-name"><h2>{{ item.name }}</h2><span>{{ item.category.name }}</span></div><q-badge class="level-badge"><span class="badge-dot" aria-hidden="true" />{{ statusLabel[item.level] }}</q-badge></header>
         <div class="stock-quantity"><span>Quantidade Atual</span><strong>{{ Number(item.currentQuantity).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} <small>{{ item.unit }}</small></strong></div>
         <q-linear-progress v-if="item.level !== 'SEM_MINIMO'" rounded size="8px" :value="levelBar[item.level]" :color="levelColor[item.level]" track-color="blue-1" :aria-label="`Nível de estoque: ${statusLabel[item.level]}`" />
@@ -214,10 +252,10 @@ onBeforeUnmount(() => { if (debounce) clearTimeout(debounce); requestVersion += 
     </div>
     <footer v-if="total" class="inventory-pagination"><span>{{ total }} {{ total === 1 ? 'item' : 'itens' }}</span><q-pagination v-if="totalPages > 1" v-model="page" :max="totalPages" direction-links @update:model-value="load" /></footer>
     </template>
-    <q-btn v-if="!movementView" class="inventory-fab" icon="add" color="secondary" aria-label="Registrar nova movimentação" @click="openMovement()" />
-    <q-dialog v-model="editOpen"><q-card class="inventory-dialog"><q-card-section><h2>Editar item</h2></q-card-section><q-card-section><q-banner v-if="actionError" class="bg-red-1 text-negative q-mb-md" role="alert">{{ actionError }}</q-banner><q-form class="dialog-form" @submit.prevent="saveEdit"><label>Nome<input v-model="editor.name" required maxlength="150" /></label><label>Unidade<input v-model="editor.unit" required maxlength="40" /></label><label>Categoria<select v-model="editor.categoryId" required><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label><label>Quantidade mínima<input v-model="editor.minimumQuantity" inputmode="decimal" placeholder="Opcional" /></label><div class="dialog-actions"><q-btn flat label="Cancelar" v-close-popup :disable="actionBusy" /><q-btn color="primary" type="submit" :loading="actionBusy" label="Salvar item" /></div></q-form></q-card-section></q-card></q-dialog>
-    <q-dialog v-model="deleteOpen"><q-card class="inventory-dialog"><q-card-section><h2>Desativar item</h2><p>Deseja desativar <strong>{{ deleteTarget?.name }}</strong>? A operação pode ser bloqueada se houver saldo ou campanha ativa.</p><q-banner v-if="actionError" class="bg-red-1 text-negative q-mt-md" role="alert">{{ actionError }}</q-banner></q-card-section><q-card-actions align="right"><q-btn flat label="Cancelar" :disable="actionBusy" v-close-popup /><q-btn color="negative" label="Desativar item" :loading="actionBusy" @click="confirmRemoveItem" /></q-card-actions></q-card></q-dialog>
-    <q-dialog v-model="createItemOpen"><q-card class="inventory-dialog"><q-card-section><h2>Cadastrar item</h2><p>O item ficará disponível no catálogo para esta movimentação.</p></q-card-section><q-card-section><q-banner v-if="createItemError" class="bg-red-1 text-negative q-mb-md" role="alert">{{ createItemError }}</q-banner><q-form class="dialog-form" @submit.prevent="saveNewItem"><label>Nome<input v-model="newItem.name" required maxlength="150" /></label><label>Unidade<input v-model="newItem.unit" required maxlength="40" /></label><label>Categoria<select v-model="newItem.categoryId" required><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label><label>Mínimo de estoque<input v-model="newItem.minimumQuantity" inputmode="decimal" /></label><div class="dialog-actions"><q-btn flat label="Cancelar" v-close-popup :disable="actionBusy" /><q-btn color="primary" type="submit" label="Cadastrar item" :loading="actionBusy" /></div></q-form></q-card-section></q-card></q-dialog>
+    <q-btn v-if="!movementView" data-cy="inventory-new-movement" class="inventory-fab" icon="add" color="secondary" aria-label="Registrar nova movimentação" @click="openMovement()" />
+    <q-dialog v-model="editOpen"><q-card data-cy="inventory-edit-dialog" class="inventory-dialog"><q-card-section><h2>Editar item</h2></q-card-section><q-card-section><q-banner v-if="actionError" class="bg-red-1 text-negative q-mb-md" role="alert">{{ actionError }}</q-banner><q-form class="dialog-form" @submit.prevent="saveEdit"><label>Nome<input v-model="editor.name" required maxlength="150" /></label><label>Unidade<input v-model="editor.unit" required maxlength="40" /></label><label>Categoria<select v-model="editor.categoryId" required><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label><label>Quantidade mínima<input v-model="editor.minimumQuantity" inputmode="decimal" placeholder="Opcional" /></label><div class="dialog-actions"><q-btn flat label="Cancelar" v-close-popup :disable="actionBusy" /><q-btn color="primary" type="submit" :loading="actionBusy" label="Salvar item" /></div></q-form></q-card-section></q-card></q-dialog>
+    <q-dialog v-model="deleteOpen"><q-card data-cy="inventory-delete-dialog" class="inventory-dialog"><q-card-section><h2>Desativar item</h2><p>Deseja desativar <strong>{{ deleteTarget?.name }}</strong>? A operação pode ser bloqueada se houver saldo ou campanha ativa.</p><q-banner v-if="actionError" class="bg-red-1 text-negative q-mt-md" role="alert">{{ actionError }}</q-banner></q-card-section><q-card-actions align="right"><q-btn flat label="Cancelar" :disable="actionBusy" v-close-popup /><q-btn color="negative" label="Desativar item" :loading="actionBusy" @click="confirmRemoveItem" /></q-card-actions></q-card></q-dialog>
+    <q-dialog v-model="createItemOpen"><q-card data-cy="inventory-create-item-dialog" class="inventory-dialog"><q-card-section><h2>Cadastrar item</h2><p>O item ficará disponível no catálogo para esta movimentação.</p></q-card-section><q-card-section><q-banner v-if="createItemError" class="bg-red-1 text-negative q-mb-md" role="alert">{{ createItemError }}</q-banner><q-form class="dialog-form" @submit.prevent="saveNewItem"><label>Nome<input v-model="newItem.name" required maxlength="150" /></label><label>Unidade<input v-model="newItem.unit" required maxlength="40" /></label><label>Categoria<select v-model="newItem.categoryId" required><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label><label>Mínimo de estoque<input v-model="newItem.minimumQuantity" inputmode="decimal" /></label><div class="dialog-actions"><q-btn flat label="Cancelar" v-close-popup :disable="actionBusy" /><q-btn color="primary" type="submit" label="Cadastrar item" :loading="actionBusy" /></div></q-form></q-card-section></q-card></q-dialog>
   </q-page>
 </template>
 

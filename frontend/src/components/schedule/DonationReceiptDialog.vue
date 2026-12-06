@@ -95,7 +95,7 @@ async function copyAuthenticityCode() {
           <q-icon name="verified" size="32px" aria-hidden="true" />
           <h2 id="receipt-dialog-title">Comprovante de Doação</h2>
         </div>
-        <p class="receipt-header-subtitle">Emitido pelo sistema Quero Doar - Conecta Sertão</p>
+        <p class="receipt-header-subtitle">Emitido pelo sistema Doação Central - Conecta Sertão</p>
       </div>
 
       <!-- Ticket Body -->

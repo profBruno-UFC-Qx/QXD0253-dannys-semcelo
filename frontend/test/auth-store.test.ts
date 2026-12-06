@@ -22,7 +22,7 @@ describe('authentication store', () => {
     const persistent = new Map<string, string>()
     const fetchMock = vi.fn().mockResolvedValue(createResponse(200, {
       token: 'jwt-token',
-      usuario: { id: 'donor-1', papel: 'DOADOR' },
+      usuario: { id: 'donor-1', nome: 'Ana Doadora', papel: 'DOADOR' },
     }))
     vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('window', {
@@ -42,13 +42,14 @@ describe('authentication store', () => {
     const user = await auth.login('doador@example.com', 'senha')
 
     expect(fetchMock).toHaveBeenCalledWith('/auth/login', {
+      signal: expect.any(AbortSignal),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'doador@example.com', senha: 'senha' }),
     })
     expect(persistent.get('conecta-sertao-token')).toBe('jwt-token')
     expect(session.has('conecta-sertao-token')).toBe(false)
-    expect(user).toEqual({ id: 'donor-1', role: 'DOADOR' })
+    expect(user).toEqual({ id: 'donor-1', name: 'Ana Doadora', role: 'DOADOR' })
     expect(auth.user).toEqual(user)
   })
 
@@ -104,6 +105,7 @@ describe('authentication store', () => {
     const registeredUser = await auth.register(' Ana Silva ', ' ANA@EXAMPLE.COM ', 'Senha-forte-123!')
 
     expect(fetchMock).toHaveBeenCalledWith('/auth/cadastro', {
+      signal: expect.any(AbortSignal),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -167,6 +169,7 @@ describe('authentication store', () => {
     const auth = useAuthStore()
     expect(await auth.restoreSession()).toEqual({ id: 'admin-1', role: 'ADMINISTRADOR' })
     expect(fetchMock).toHaveBeenCalledWith('/auth/me', {
+      signal: expect.any(AbortSignal),
       headers: { Authorization: 'Bearer expired-token' },
     })
 
@@ -212,6 +215,7 @@ describe('authentication store', () => {
     await expect(auth.refreshSession()).resolves.toBeNull()
 
     expect(fetchMock).toHaveBeenLastCalledWith('/auth/me', {
+      signal: expect.any(AbortSignal),
       headers: { Authorization: 'Bearer revoked-token' },
     })
     expect(auth.user).toBeNull()
@@ -281,4 +285,18 @@ describe('authentication store', () => {
     expect(auth.user).toBeNull()
     expect(auth.sessionInvalidation).toBe(1)
   })
+})
+
+it('bounds authentication requests and reports session restoration timeouts', async () => {
+  setActivePinia(createPinia())
+  const persistent = new Map<string, string>([['conecta-sertao-token', 'slow-session']])
+  const storage = { getItem: (key: string) => persistent.get(key) ?? null, setItem: (key: string, value: string) => persistent.set(key, value), removeItem: (key: string) => persistent.delete(key) }
+  vi.stubGlobal('window', { localStorage: storage, sessionStorage: { getItem: () => null, removeItem: () => undefined } })
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('timeout', 'TimeoutError')))
+  try {
+    const auth = useAuthStore()
+    await expect(auth.restoreSession()).rejects.toThrow('A requisição demorou demais.')
+    expect(auth.sessionUnavailable).toBe(true)
+    await expect(auth.login('a@example.test', 'password')).rejects.toThrow('A requisição demorou demais.')
+  } finally { vi.unstubAllGlobals() }
 })

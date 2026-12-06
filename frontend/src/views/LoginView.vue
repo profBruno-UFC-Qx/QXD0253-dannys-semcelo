@@ -110,6 +110,7 @@ async function submitForm() {
         <q-card-section class="mode-section">
           <div class="mode-switch row q-pa-xs" role="group" aria-label="Ação de autenticação">
             <q-btn
+              data-cy="auth-tab-login"
               class="mode-button col"
               no-caps
               :class="{ 'mode-button-active': mode === 'login' }"
@@ -119,6 +120,7 @@ async function submitForm() {
               @click="setMode('login')"
             />
             <q-btn
+              data-cy="auth-tab-register"
               class="mode-button col"
               no-caps
               :class="{ 'mode-button-active': mode === 'register' }"
@@ -128,6 +130,12 @@ async function submitForm() {
               @click="setMode('register')"
             />
           </div>
+        </q-card-section>
+
+        <q-card-section v-if="route.query.reason === 'expired'">
+          <q-banner rounded class="bg-orange-1 text-orange-10 status-banner" role="status">
+            Sua sessão expirou ou foi encerrada. Entre novamente para continuar.
+          </q-banner>
         </q-card-section>
 
         <q-card-section v-if="route.query.reason === 'unavailable' || auth.sessionUnavailable">
@@ -152,7 +160,8 @@ async function submitForm() {
             <div v-if="mode === 'register'" class="field-group">
               <label for="auth-name">Nome Completo</label>
               <q-input
-                input-id="auth-name"
+                data-cy="auth-name"
+                for="auth-name"
                 v-model="name"
                 class="auth-input"
                 outlined
@@ -171,7 +180,8 @@ async function submitForm() {
             <div class="field-group">
               <label for="auth-email">E-mail</label>
               <q-input
-                input-id="auth-email"
+                data-cy="auth-email"
+                for="auth-email"
                 v-model="email"
                 class="auth-input"
                 outlined
@@ -191,7 +201,8 @@ async function submitForm() {
             <div class="field-group">
               <label for="auth-password">Senha</label>
               <q-input
-                input-id="auth-password"
+                data-cy="auth-password"
+                for="auth-password"
                 v-model="password"
                 class="auth-input"
                 outlined
@@ -232,7 +243,8 @@ async function submitForm() {
             <div v-if="mode === 'register'" class="field-group">
               <label for="auth-confirm-password">Confirmar senha</label>
               <q-input
-                input-id="auth-confirm-password"
+                data-cy="auth-confirm-password"
+                for="auth-confirm-password"
                 v-model="confirmPassword"
                 class="auth-input"
                 outlined
@@ -284,6 +296,7 @@ async function submitForm() {
             </div>
 
             <q-btn
+              data-cy="auth-submit"
               class="full-width submit-button"
               color="orange-10"
               text-color="white"

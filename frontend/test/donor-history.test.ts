@@ -22,7 +22,7 @@ describe('donor history', () => {
       list, cancel: vi.fn().mockImplementation(() => new Promise((resolve) => { finishCancel = resolve })),
     })
     await settle()
-    const cancellation = history.cancelPendingSchedule('id')
+    const cancellation = history.cancelOwnSchedule('id')
     history.setStatusFilter('PENDENTE')
     finishCancel({ ...schedule, status: 'CANCELADO' })
     expect(await cancellation).toBe(true)
@@ -33,8 +33,8 @@ describe('donor history', () => {
     expect(history.total.value).toBe(0)
     expect(list).toHaveBeenCalledTimes(3)
   })
-  it('permits cancellation only while pending and formats items', () => {
-    for (const status of ['PENDENTE', 'CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'] as ScheduleStatus[]) expect(canCancelSchedule({ status })).toBe(status === 'PENDENTE')
+  it('permits cancellation while pending or confirmed and formats items', () => {
+    for (const status of ['PENDENTE', 'CONFIRMADO', 'EM_ROTA', 'COLETADO', 'CONCLUIDO', 'CANCELADO', 'RECUSADO'] as ScheduleStatus[]) expect(canCancelSchedule({ status })).toBe(status === 'PENDENTE' || status === 'CONFIRMADO')
     expect(formatScheduleItemsSummary(schedule.items)).toBe('3 kg de Arroz')
     const completed = {
       status: 'CONCLUIDO' as ScheduleStatus,
@@ -54,21 +54,22 @@ describe('donor history', () => {
     history.setStatusFilter('PENDENTE')
     await settle()
     expect(list).toHaveBeenLastCalledWith('token', { page: 1, limit: 20, status: 'PENDENTE' })
-    expect(await history.cancelPendingSchedule('id')).toBe(true)
+    list.mockResolvedValueOnce({ schedules: [], total: 0, totalPages: 0 })
+    expect(await history.cancelOwnSchedule('id')).toBe(true)
     expect(history.schedules.value).toEqual([])
     expect(history.total.value).toBe(0)
-    expect(await history.cancelPendingSchedule('id')).toBe(false)
+    expect(await history.cancelOwnSchedule('id')).toBe(false)
     expect(cancel).toHaveBeenCalledTimes(1)
   })
   it('keeps cancelled items in the unfiltered view and rejects nonpending items', async () => {
-    const confirmed = { ...schedule, id: 'confirmed', status: 'CONFIRMADO' } as CreatedSchedule
+    const confirmed = { ...schedule, id: 'confirmed', status: 'EM_ROTA' } as CreatedSchedule
     const list = vi.fn().mockResolvedValue({ schedules: [schedule, confirmed], total: 2, totalPages: 1 })
     const cancel = vi.fn().mockResolvedValue({ ...schedule, status: 'CANCELADO' })
     const history = useDonorHistory(ref('token'), { list, cancel })
     await settle()
-    expect(await history.cancelPendingSchedule('confirmed')).toBe(false)
+    expect(await history.cancelOwnSchedule('confirmed')).toBe(false)
     expect(cancel).not.toHaveBeenCalled()
-    expect(await history.cancelPendingSchedule('id')).toBe(true)
+    expect(await history.cancelOwnSchedule('id')).toBe(true)
     expect(history.schedules.value[0].status).toBe('CANCELADO')
     expect(history.schedules.value).toHaveLength(2)
   })
@@ -95,7 +96,7 @@ describe('donor history', () => {
     await settle()
     expect(history.errorMessage.value).toBe('Lista indisponível')
     await history.load()
-    expect(await history.cancelPendingSchedule('id')).toBe(false)
+    expect(await history.cancelOwnSchedule('id')).toBe(false)
     expect(history.cancelErrorMessage.value).toBe('Falha ao cancelar')
     history.setStatusFilter('PENDENTE')
     expect(history.cancelErrorMessage.value).toBe('')
@@ -112,7 +113,7 @@ describe('donor history', () => {
     await settle()
     history.setPage(2)
     await settle()
-    expect(await history.cancelPendingSchedule('id')).toBe(true)
+    expect(await history.cancelOwnSchedule('id')).toBe(true)
     await settle()
     expect(history.page.value).toBe(1)
     expect(list).toHaveBeenLastCalledWith('token', { page: 1, limit: 20, status: 'PENDENTE' })

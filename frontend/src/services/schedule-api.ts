@@ -117,3 +117,13 @@ export async function updateScheduleStatus(token: string, scheduleId: string, in
   if (!schedule) throw new Error('Resposta inválida da API de agendamentos.')
   return schedule
 }
+
+export async function exportScheduleReport(token: string, options: { status?: ScheduleStatus; campaignId?: string; search?: string }): Promise<Blob> {
+  const params = new URLSearchParams()
+  if (options.status) params.set('status', options.status)
+  if (options.campaignId) params.set('campanhaId', options.campaignId)
+  if (options.search?.trim()) params.set('busca', options.search.trim())
+  const response = await fetch(`/api/agendamentos/relatorio?${params}`, { headers: { Authorization: `Bearer ${token}` } })
+  if (!response.ok) throw new ScheduleApiError('Não foi possível exportar o relatório. Tente novamente.', response.status)
+  return response.blob()
+}

@@ -46,7 +46,7 @@ onMounted(async () => {
         <q-icon v-else name="error_outline" class="confirmation-icon text-negative" aria-hidden="true" />
         <h1>{{ loading ? 'Confirmando seu e-mail' : errorMessage ? 'Não foi possível confirmar' : 'E-mail confirmado' }}</h1>
         <p v-if="loading">Aguarde enquanto validamos o link de confirmação.</p>
-        <p v-else-if="errorMessage">{{ errorMessage }}</p>
+        <p v-else-if="errorMessage" role="alert">{{ errorMessage }}</p>
         <p v-else>Seu novo endereço de e-mail já está ativo.</p>
         <q-btn
           v-if="!loading && errorMessage"

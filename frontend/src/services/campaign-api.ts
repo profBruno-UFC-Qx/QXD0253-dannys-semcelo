@@ -265,8 +265,15 @@ export async function getPublicCampaignDetail(id: string): Promise<CampaignDetai
   return detail
 }
 
-export async function listAdminCampaigns(token: string, page = 1, limit = 20): Promise<AdminCampaignPage> {
+export async function listAdminCampaigns(
+  token: string,
+  page = 1,
+  limit = 20,
+  filters?: { status?: CampaignStatus; search?: string },
+): Promise<AdminCampaignPage> {
   const query = new URLSearchParams({ page: String(page), limit: String(limit) })
+  if (filters?.status) query.set('status', filters.status)
+  if (filters?.search?.trim()) query.set('busca', filters.search.trim())
   return parseAdminPage(await sendRequest(`/api/admin/campanhas?${query.toString()}`, token))
 }
 

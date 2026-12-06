@@ -304,6 +304,9 @@ async function submitEditUser(payload: { name: string; phone: string; reason: st
   modalError.value = ''
   try {
     const result = await updateAdminUserData(auth.token, target.id, payload)
+    if (target.id === auth.user?.id && auth.user) {
+      auth.user.name = payload.name.trim()
+    }
     editOpen.value = false
     await refreshAfterMutation(result.message, target.id)
   } catch (error) {
@@ -353,6 +356,15 @@ function exportCsv() {
   link.download = `usuarios-conecta-sertao-${new Date().toISOString().slice(0, 10)}.csv`
   link.click()
   URL.revokeObjectURL(url)
+}
+
+function selectRoleFilter(role: UserRole | '') {
+  roleFilter.value = role
+  if (role === '') {
+    statusFilter.value = 'TODOS'
+  } else if (statusFilter.value === 'TODOS') {
+    statusFilter.value = 'ATIVOS'
+  }
 }
 
 function resetFilters() {
@@ -462,6 +474,7 @@ onBeforeUnmount(() => {
           @click="refreshActiveTab"
         />
         <q-btn
+          data-cy="users-invite-btn"
           unelevated
           no-caps
           color="secondary"
@@ -485,6 +498,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         role="tab"
+        data-cy="users-tab-directory"
         :aria-selected="activeTab === 'users'"
         :class="{ active: activeTab === 'users' }"
         @click="activeTab = 'users'"
@@ -495,6 +509,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         role="tab"
+        data-cy="users-tab-audit"
         :aria-selected="activeTab === 'audit'"
         :class="{ active: activeTab === 'audit' }"
         @click="activeTab = 'audit'"
@@ -510,6 +525,7 @@ onBeforeUnmount(() => {
           <q-icon name="search" size="1.25rem" aria-hidden="true" />
           <input
             v-model="searchInput"
+            data-cy="users-search"
             type="search"
             aria-label="Buscar usuários por nome, e-mail ou telefone"
             placeholder="Buscar por nome, e-mail ou telefone..."
@@ -521,7 +537,7 @@ onBeforeUnmount(() => {
             type="button"
             :class="{ active: roleFilter === '' }"
             :aria-pressed="roleFilter === ''"
-            @click="roleFilter = ''"
+            @click="selectRoleFilter('')"
           >
             Todos ({{ summary?.total ?? 0 }})
           </button>
@@ -529,7 +545,7 @@ onBeforeUnmount(() => {
             type="button"
             :class="{ active: roleFilter === 'ADMINISTRADOR' }"
             :aria-pressed="roleFilter === 'ADMINISTRADOR'"
-            @click="roleFilter = 'ADMINISTRADOR'"
+            @click="selectRoleFilter('ADMINISTRADOR')"
           >
             Admins ({{ summary?.byRole.ADMINISTRADOR ?? 0 }})
           </button>
@@ -537,7 +553,7 @@ onBeforeUnmount(() => {
             type="button"
             :class="{ active: roleFilter === 'VOLUNTARIO' }"
             :aria-pressed="roleFilter === 'VOLUNTARIO'"
-            @click="roleFilter = 'VOLUNTARIO'"
+            @click="selectRoleFilter('VOLUNTARIO')"
           >
             Voluntários ({{ summary?.byRole.VOLUNTARIO ?? 0 }})
           </button>
@@ -545,7 +561,7 @@ onBeforeUnmount(() => {
             type="button"
             :class="{ active: roleFilter === 'DOADOR' }"
             :aria-pressed="roleFilter === 'DOADOR'"
-            @click="roleFilter = 'DOADOR'"
+            @click="selectRoleFilter('DOADOR')"
           >
             Doadores ({{ summary?.byRole.DOADOR ?? 0 }})
           </button>
@@ -590,7 +606,7 @@ onBeforeUnmount(() => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="user in users" :key="user.id" :class="{ 'row-inactive': !user.active }">
+              <tr v-for="user in users" :key="user.id" :data-cy="`user-row-${user.email}`" :class="{ 'row-inactive': !user.active }">
                 <td>
                   <div class="table-user">
                     <div class="table-avatar" :class="`avatar-${user.role.toLowerCase()}`" aria-hidden="true">

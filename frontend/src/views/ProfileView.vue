@@ -58,6 +58,7 @@ function applyProfile(profile: UserProfile) {
 }
 
 function applyAccount(account: AccountDetails) {
+  if (auth.user) auth.user.name = account.name
   accountName.value = account.name
   accountEmail.value = account.email
   pendingEmail.value = account.pendingEmail
@@ -154,6 +155,11 @@ async function submitEmailChange() {
   }
 }
 
+const BRAZILIAN_STATES = new Set([
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG',
+  'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
+])
+
 async function saveProfile() {
   errorMessage.value = ''
   successMessage.value = ''
@@ -164,11 +170,22 @@ async function saveProfile() {
 
   if (hasAddress.value && submittedProfile.address) {
     const location = submittedProfile.address
+    const normalizedState = location.state.trim().toUpperCase()
+    const zipDigits = location.zipCode.replace(/\D/g, '')
     if (!location.street.trim() || !location.district.trim() || !location.city.trim()
-      || !location.state.trim() || !location.zipCode.trim()) {
+      || !normalizedState || !zipDigits) {
       errorMessage.value = 'Preencha rua, bairro, cidade, estado e CEP para salvar o endereço.'
       return
     }
+    if (!BRAZILIAN_STATES.has(normalizedState)) {
+      errorMessage.value = 'Informe uma UF válida (ex.: CE).'
+      return
+    }
+    if (zipDigits.length !== 8) {
+      errorMessage.value = 'Informe um CEP válido com 8 dígitos.'
+      return
+    }
+    location.state = normalizedState
   }
 
   saving.value = true
@@ -217,7 +234,7 @@ onMounted(loadProfile)
         <span>Carregando seus dados...</span>
       </div>
 
-      <div v-else class="profile-sections">
+      <div v-else-if="!loadFailed" class="profile-sections">
         <q-card flat bordered class="profile-card">
           <q-card-section>
             <div class="section-heading">
@@ -240,6 +257,7 @@ onMounted(loadProfile)
 
             <div class="account-field">
               <q-input
+                data-cy="profile-account-name"
                 v-model="accountName"
                 outlined
                 label="Nome completo"
@@ -248,6 +266,7 @@ onMounted(loadProfile)
                 :disable="accountBusy"
               />
               <q-btn
+                data-cy="profile-save-name"
                 class="account-action"
                 color="primary"
                 label="Salvar nome"
@@ -262,6 +281,7 @@ onMounted(loadProfile)
             <div class="email-change-fields">
               <q-input :model-value="accountEmail" outlined label="E-mail atual" readonly />
               <q-btn
+                data-cy="profile-open-email-dialog"
                 class="account-action"
                 color="primary"
                 label="Alterar e-mail"
@@ -274,7 +294,7 @@ onMounted(loadProfile)
         </q-card>
 
         <q-dialog v-model="emailDialogOpen" :persistent="accountBusy" @hide="resetEmailChangeDialog">
-          <q-card class="email-change-dialog">
+          <q-card data-cy="profile-email-dialog" class="email-change-dialog">
             <q-card-section class="row items-center q-pb-none">
               <div>
                 <h2>Alterar e-mail</h2>
@@ -298,6 +318,7 @@ onMounted(loadProfile)
               </q-banner>
               <q-form class="email-dialog-form" @submit.prevent="submitEmailChange">
                 <q-input
+                  data-cy="profile-new-email"
                   v-model="newEmail"
                   outlined
                   label="Novo e-mail"
@@ -307,6 +328,7 @@ onMounted(loadProfile)
                   :disable="accountBusy"
                 />
                 <q-input
+                  data-cy="profile-email-password"
                   v-model="emailCurrentPassword"
                   outlined
                   label="Confirme sua senha atual"
@@ -317,6 +339,7 @@ onMounted(loadProfile)
                 <div class="email-dialog-actions">
                   <q-btn v-close-popup flat no-caps label="Cancelar" :disable="accountBusy" />
                   <q-btn
+                    data-cy="profile-email-submit"
                     color="primary"
                     label="Enviar confirmação"
                     icon="mark_email_read"
@@ -341,6 +364,7 @@ onMounted(loadProfile)
               </div>
             </div>
             <q-input
+              data-cy="profile-phone"
               v-model="phone"
               outlined
               label="Telefone (WhatsApp)"
@@ -365,6 +389,7 @@ onMounted(loadProfile)
               </div>
             </div>
             <q-toggle
+              data-cy="profile-has-address"
               v-model="hasAddress"
               label="Quero informar meu endereço"
               color="primary"
@@ -412,6 +437,7 @@ onMounted(loadProfile)
                 :disable="saving"
               />
               <q-input
+                data-cy="profile-addr-state"
                 v-model="address.state"
                 outlined
                 label="Estado (UF)"
@@ -420,6 +446,7 @@ onMounted(loadProfile)
                 :disable="saving"
               />
               <q-input
+                data-cy="profile-addr-zip"
                 v-model="address.zipCode"
                 outlined
                 label="CEP"

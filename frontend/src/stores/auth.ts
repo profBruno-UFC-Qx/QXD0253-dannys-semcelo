@@ -1,3 +1,4 @@
+import { fetchWithTimeout as fetch } from '../services/http-client'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { isUserRole, type AuthUser, type RegisteredUser } from '../types/auth'
@@ -16,7 +17,8 @@ function parseUser(value: unknown): AuthUser | null {
     return null
   }
 
-  return { id, role }
+  const name = 'nome' in value ? value.nome : undefined
+  return { id, role, ...(typeof name === 'string' ? { name } : {}) }
 }
 
 function parseRegisteredUser(value: unknown): RegisteredUser | null {

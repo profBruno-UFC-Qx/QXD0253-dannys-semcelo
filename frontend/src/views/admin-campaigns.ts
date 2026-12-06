@@ -42,10 +42,11 @@ export async function loadAvailableAdminCampaignPage(
   requestedPage: number,
   limit: number,
   fetchPage: typeof listAdminCampaigns = listAdminCampaigns,
+  filters?: { status?: CampaignStatus; search?: string },
 ): Promise<AdminCampaignPage> {
   let page = requestedPage
   while (true) {
-    const result = await fetchPage(token, page, limit)
+    const result = filters ? await fetchPage(token, page, limit, filters) : await fetchPage(token, page, limit)
     if (result.total === 0 || result.campaigns.length > 0 || page <= result.totalPages) return result
     page = result.totalPages
   }

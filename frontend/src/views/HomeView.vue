@@ -47,7 +47,6 @@ onMounted(() => {
         <div class="hero-actions">
           <a href="#campaign-results-title" class="hero-anchor">Quero Doar</a>
           <router-link v-if="!auth.user" to="/login" class="hero-login">Entrar / Cadastrar</router-link>
-          <router-link v-else to="/perfil" class="hero-login">Meu perfil</router-link>
         </div>
       </div>
       <div class="mural-impact" aria-label="Panorama das campanhas">
@@ -70,6 +69,7 @@ onMounted(() => {
       <h2 id="category-filter-title">Explorar Campanhas</h2>
       <div class="category-chips" role="group" aria-label="Categorias de campanhas">
         <q-btn
+          data-cy="category-filter-all"
           no-caps unelevated class="category-chip"
           :class="{ 'category-chip-active': !mural.selectedCategory.value }"
           label="Todas"
@@ -80,6 +80,7 @@ onMounted(() => {
         <q-btn
           v-for="category in mural.categories.value"
           :key="category.id"
+          :data-cy="`category-filter-${category.name}`"
           no-caps unelevated class="category-chip"
           :class="{ 'category-chip-active': mural.selectedCategory.value?.id === category.id }"
           :label="category.name"
@@ -123,6 +124,7 @@ onMounted(() => {
       <div v-for="campaign in mural.campaigns.value" :key="campaign.id" class="col-12 col-sm-6 col-lg-4">
         <router-link
           :to="{ name: 'campaign-detail', params: { id: campaign.id }, query: route.query }"
+          data-cy="campaign-card-link"
           class="campaign-card-link"
           :aria-label="`Ver detalhes da campanha ${campaign.title}`"
         >

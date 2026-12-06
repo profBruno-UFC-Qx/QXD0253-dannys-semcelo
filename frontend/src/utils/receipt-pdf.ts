@@ -201,7 +201,7 @@ export function buildReceiptPdfBytes(
     COLORS.primary,
   )
   drawText(
-    'Emitido pelo sistema Quero Doar - Conecta Sertão',
+    'Emitido pelo sistema Doação Central - Conecta Sertão',
     MARGIN_X,
     66,
     11,

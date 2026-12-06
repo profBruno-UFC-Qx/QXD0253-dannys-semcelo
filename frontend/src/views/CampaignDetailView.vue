@@ -68,8 +68,8 @@ onMounted(() => window.scrollTo({ top: 0 }))
   <q-page class="campaign-page detail-page">
     <header class="detail-topbar">
       <div class="detail-topbar-inner">
-        <q-btn flat round icon="arrow_back" aria-label="Voltar ao mural" :to="returnLocation" />
-        <q-btn v-if="detail.campaign.value" flat round icon="share" aria-label="Compartilhar campanha" @click="shareCampaign" />
+        <q-btn data-cy="detail-back-btn" flat round icon="arrow_back" aria-label="Voltar ao mural" :to="returnLocation" />
+        <q-btn v-if="detail.campaign.value" data-cy="detail-share-btn" flat round icon="share" aria-label="Compartilhar campanha" @click="shareCampaign" />
       </div>
     </header>
 
@@ -170,7 +170,7 @@ onMounted(() => window.scrollTo({ top: 0 }))
           <section class="detail-panel campaign-surface sidebar-action">
             <h2>Faça a Diferença Hoje</h2>
             <p>Conheça os itens necessários e acompanhe o que ainda falta arrecadar.</p>
-            <q-btn v-if="canSchedule && detail.campaign.value" unelevated color="primary" class="full-width q-mb-md" label="Quero Doar / Agendar Coleta" :to="{ name: 'campaign-schedule', params: { id: detail.campaign.value.id } }" />
+            <q-btn v-if="canSchedule && detail.campaign.value" data-cy="campaign-donate-cta" unelevated color="primary" class="full-width q-mb-md" label="Quero Doar / Agendar Coleta" :to="{ name: 'campaign-schedule', params: { id: detail.campaign.value.id } }" />
             <a href="#campaign-items-title" class="donate-link"><q-icon name="volunteer_activism" aria-hidden="true" /> Ver itens necessários</a>
           </section>
           <section class="detail-panel campaign-surface organization-panel">

@@ -9,7 +9,7 @@ const SHORT_MONTHS_PT = [
 ]
 
 export function canCancelSchedule(schedule: Pick<CreatedSchedule, 'status'>): boolean {
-  return schedule.status === 'PENDENTE'
+  return schedule.status === 'PENDENTE' || schedule.status === 'CONFIRMADO'
 }
 
 export function formatScheduleItemsSummary(items: CreatedSchedule['items']): string {
@@ -60,25 +60,33 @@ export function useDonorHistory(
   async function load() {
     const request = ++requestId
     cancelErrorMessage.value = ''
-    if (!token.value) {
+    const sessionToken = token.value
+    if (!sessionToken) {
       schedules.value = []
+      total.value = 0
+      totalPages.value = 0
       loading.value = false
       return
     }
     loading.value = true
     errorMessage.value = ''
     try {
-      const result = await dependencies.list(token.value, {
+      const result = await dependencies.list(sessionToken, {
         page: page.value,
         limit: 20,
         ...(statusFilter.value ? { status: statusFilter.value } : {}),
       })
-      if (request !== requestId) return
+      if (request !== requestId || token.value !== sessionToken) return
+      if (page.value > Math.max(1, result.totalPages)) {
+        page.value = Math.max(1, result.totalPages)
+        void load()
+        return
+      }
       schedules.value = result.schedules
       total.value = result.total
       totalPages.value = result.totalPages
     } catch (error) {
-      if (request === requestId) {
+      if (request === requestId && token.value === sessionToken) {
         errorMessage.value = error instanceof Error
           ? error.message
           : 'Não foi possível carregar seu histórico.'
@@ -89,9 +97,11 @@ export function useDonorHistory(
   }
 
   watch(token, () => {
+    schedules.value = []
+    cancellingId.value = null
     page.value = 1
     void load()
-  }, { immediate: true })
+  }, { immediate: true, flush: 'sync' })
 
   function setStatusFilter(status: '' | ScheduleStatus) {
     statusFilter.value = status
@@ -104,7 +114,7 @@ export function useDonorHistory(
     void load()
   }
 
-  async function cancelPendingSchedule(id: string): Promise<boolean> {
+  async function cancelOwnSchedule(id: string): Promise<boolean> {
     const target = schedules.value.find((schedule) => schedule.id === id)
     if (!target || !canCancelSchedule(target) || cancellingId.value || !token.value) return false
     const sessionToken = token.value
@@ -116,7 +126,7 @@ export function useDonorHistory(
       const hadPendingListing = loading.value
       const mutationVersion = ++requestId
       loading.value = false
-      if (statusFilter.value === 'PENDENTE' && schedules.value.some((schedule) => schedule.id === id)) {
+      if (statusFilter.value && statusFilter.value !== updated.status && schedules.value.some((schedule) => schedule.id === id)) {
         schedules.value = schedules.value.filter((schedule) => schedule.id !== id)
         total.value = Math.max(0, total.value - 1)
         totalPages.value = Math.ceil(total.value / 20)
@@ -124,15 +134,16 @@ export function useDonorHistory(
       } else {
         schedules.value = schedules.value.map((schedule) => (schedule.id === id ? updated : schedule))
       }
-      if (hadPendingListing && requestId === mutationVersion) void load()
+      if (requestId === mutationVersion && (hadPendingListing || (statusFilter.value && statusFilter.value !== updated.status))) void load()
       return true
     } catch (error) {
+      if (token.value !== sessionToken) return false
       cancelErrorMessage.value = error instanceof Error
         ? error.message
         : 'Não foi possível cancelar o agendamento.'
       return false
     } finally {
-      cancellingId.value = null
+      if (token.value === sessionToken) cancellingId.value = null
     }
   }
 
@@ -148,7 +159,7 @@ export function useDonorHistory(
     cancelErrorMessage,
     setStatusFilter,
     setPage,
-    cancelPendingSchedule,
+    cancelOwnSchedule,
     load,
   }
 }

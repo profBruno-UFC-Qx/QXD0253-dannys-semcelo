@@ -13,7 +13,7 @@ export function setUnauthorizedHandler(handler: (authorization: string) => void)
   onUnauthorized = handler
 }
 
-export async function httpFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const timeout = AbortSignal.timeout(15_000)
   const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
   let response: Response
@@ -26,6 +26,11 @@ export async function httpFetch(input: RequestInfo | URL, init: RequestInit = {}
     if (error instanceof TypeError) throw new ApiError('Não foi possível conectar ao servidor. Verifique sua conexão.')
     throw error
   }
+  return response
+}
+
+export async function httpFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const response = await fetchWithTimeout(input, init)
   const authorization = new Headers(init.headers).get('Authorization')
   if (response.status === 401 && authorization) onUnauthorized?.(authorization)
   return response

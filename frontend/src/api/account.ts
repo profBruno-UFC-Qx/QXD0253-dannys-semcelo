@@ -1,4 +1,4 @@
-import { ApiError, httpFetch as fetch, readJson } from '../services/http-client'
+import { ApiError, fetchWithTimeout, httpFetch as fetch, readJson } from '../services/http-client'
 export type AccountDetails = {
   name: string
   email: string
@@ -73,7 +73,9 @@ export async function requestEmailChange(
   newEmail: string,
   currentPassword: string,
 ): Promise<EmailChangeRequest> {
-  const response = await fetch('/auth/conta/email', {
+  // Uses fetchWithTimeout so a 401 caused by an incorrect current password
+  // does not trigger global session logout via httpFetch's onUnauthorized handler.
+  const response = await fetchWithTimeout('/auth/conta/email', {
     method: 'POST',
     headers: authenticatedHeaders(token, true),
     body: JSON.stringify({ novoEmail: newEmail, senhaAtual: currentPassword }),

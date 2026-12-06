@@ -84,3 +84,13 @@ describe('schedule API', () => {
   expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PATCH', body: JSON.stringify({ status: 'CONFIRMADO', observacoes: 'ok' }) })
   })
 })
+
+it('exports all matching schedules through a single authenticated snapshot request', async () => {
+  const { exportScheduleReport } = await import('../src/services/schedule-api')
+  const fetchMock = vi.fn().mockResolvedValue(new Response('ID;Status\r\n1;PENDENTE', { headers: { 'Content-Type': 'text/csv' } }))
+  vi.stubGlobal('fetch', fetchMock)
+  const report = await exportScheduleReport('token', { status: 'PENDENTE', campaignId: 'campaign', search: ' Ana ' })
+  expect(await report.text()).toContain('1;PENDENTE')
+  expect(fetchMock).toHaveBeenCalledOnce()
+  expect(fetchMock).toHaveBeenCalledWith('/api/agendamentos/relatorio?status=PENDENTE&campanhaId=campaign&busca=Ana', expect.objectContaining({ headers: { Authorization: 'Bearer token' } }))
+})

@@ -4,6 +4,7 @@ export type UserRole = (typeof userRoles)[number]
 
 export type AuthUser = {
   id: string
+  name?: string
   role: UserRole
 }
 

@@ -64,7 +64,7 @@ function requestCancel(schedule: CreatedSchedule) {
 async function confirmCancel() {
   if (!cancelTarget.value) return
   const targetId = cancelTarget.value.id
-  const cancelled = await history.cancelPendingSchedule(targetId)
+  const cancelled = await history.cancelOwnSchedule(targetId)
   if (cancelled) cancelTarget.value = null
 }
 </script>

@@ -7,6 +7,7 @@ import {
   createAdminCategory,
   createAdminItem,
   createCampaign,
+  createLinkedCampaignItem,
   deleteCampaign,
   getAdminCampaign,
   listAdminCategories,
@@ -68,6 +69,7 @@ const deleteError = ref('')
 const conflict = ref(false)
 let listRequest = 0
 let formRequest = 0
+let searchDebounce: ReturnType<typeof setTimeout> | undefined
 
 function categoryLabel(campaign: AdminCampaign): string {
   return adminCampaignCategories(campaign, items.value).join(', ')
@@ -133,7 +135,17 @@ async function loadCampaigns(requestedPage = page.value): Promise<boolean> {
   loading.value = true
   errorMessage.value = ''
   try {
-    const result = await loadAvailableAdminCampaignPage(auth.token, requestedPage, limit.value)
+    const activeFilters = {
+      ...(statusFilter.value !== 'TODAS' ? { status: statusFilter.value } : {}),
+      ...(searchTerm.value.trim() ? { search: searchTerm.value.trim() } : {}),
+    }
+    const result = await loadAvailableAdminCampaignPage(
+      auth.token,
+      requestedPage,
+      limit.value,
+      undefined,
+      Object.keys(activeFilters).length > 0 ? activeFilters : undefined,
+    )
     if (requestId !== listRequest) return false
     campaigns.value = result.campaigns
     progressById.value = result.progressById
@@ -209,12 +221,39 @@ async function saveItem() {
       itemError.value = 'Informe uma meta positiva com até três casas decimais.'
       return
     }
-    const item: AdminCampaignItem = await createAdminItem(auth.token, {
-      name: itemForm.name.trim(),
-      unit: itemForm.unit.trim(),
-      categoryId: itemForm.categoryId,
-      minimumQuantity: normalizeGoalQuantity(itemForm.minimumQuantity),
-    })
+    let item: AdminCampaignItem
+    if (formOpen.value && editId.value && targetQuantity) {
+      const linked = await createLinkedCampaignItem(auth.token, editVersion.value, {
+        campaignId: editId.value,
+        categoryId: itemForm.categoryId,
+        name: itemForm.name.trim(),
+        unit: itemForm.unit.trim(),
+        targetQuantity,
+      })
+      editVersion.value = linked.campaignVersion
+      const categoryName = categories.value.find((c) => c.id === linked.item.categoryId)?.name ?? ''
+      item = {
+        id: linked.item.id,
+        name: linked.item.name,
+        unit: linked.item.unit,
+        categoryId: linked.item.categoryId,
+        categoryName,
+      }
+      campaigns.value = campaigns.value.map((campaign) => campaign.id === editId.value
+        ? {
+          ...campaign,
+          version: linked.campaignVersion,
+          goals: [...campaign.goals, { itemId: item.id, itemName: item.name, unit: item.unit, targetQuantity: linked.item.targetQuantity }],
+        }
+        : campaign)
+    } else {
+      item = await createAdminItem(auth.token, {
+        name: itemForm.name.trim(),
+        unit: itemForm.unit.trim(),
+        categoryId: itemForm.categoryId,
+        minimumQuantity: normalizeGoalQuantity(itemForm.minimumQuantity),
+      })
+    }
     items.value = [...items.value, item].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
     if (formOpen.value) {
       const selectedTarget = targetQuantity || form.goals.find((goal) => !goal.itemId)?.targetQuantity || ''
@@ -444,6 +483,19 @@ function closeForm() {
 watch(() => app.createCampaignRequest, () => { void openCreate() })
 watch(() => app.focusAdminSearchRequest, async () => { if (formOpen.value) closeForm(); await nextTick(); searchInput.value?.focus() })
 
+watch(statusFilter, () => {
+  page.value = 1
+  void loadCampaigns(1)
+})
+
+watch(searchTerm, () => {
+  if (searchDebounce) clearTimeout(searchDebounce)
+  searchDebounce = setTimeout(() => {
+    page.value = 1
+    void loadCampaigns(1)
+  }, 250)
+})
+
 onMounted(() => {
   void loadCampaigns()
   void loadCatalog()
@@ -461,7 +513,7 @@ onMounted(() => {
       </div>
       <div class="admin-heading-actions">
         <q-btn unelevated icon="refresh" label="Atualizar" no-caps class="admin-secondary-action" :loading="loading" @click="loadCampaigns()" />
-        <q-btn unelevated color="secondary" icon="add_circle" label="Nova Campanha" no-caps @click="openCreate" />
+        <q-btn data-cy="admin-campaign-new" unelevated color="secondary" icon="add_circle" label="Nova Campanha" no-caps @click="openCreate" />
       </div>
     </header>
 
@@ -477,7 +529,7 @@ onMounted(() => {
 
     <section class="admin-list-section" aria-label="Campanhas cadastradas">
       <div class="admin-controls campaign-surface">
-        <label class="admin-search"><q-icon name="search" size="1.25rem" aria-hidden="true" /><input ref="searchInput" v-model="searchTerm" type="search" aria-label="Buscar campanhas nesta página" placeholder="Buscar nesta página por título ou item..." /></label>
+        <label class="admin-search"><q-icon name="search" size="1.25rem" aria-hidden="true" /><input ref="searchInput" v-model="searchTerm" data-cy="admin-campaign-search" type="search" aria-label="Buscar campanhas nesta página" placeholder="Buscar nesta página por título ou item..." /></label>
         <div class="admin-filters" role="group" aria-label="Filtrar campanhas da página atual por status">
           <button type="button" :class="{ active: statusFilter === 'TODAS' }" :aria-pressed="statusFilter === 'TODAS'" @click="statusFilter = 'TODAS'">Todas ({{ campaigns.length }})</button>
           <button type="button" :class="{ active: statusFilter === 'ATIVA' }" :aria-pressed="statusFilter === 'ATIVA'" @click="statusFilter = 'ATIVA'">Ativas ({{ activeOnPage }})</button>
@@ -548,7 +600,7 @@ onMounted(() => {
           <div class="admin-table-footer-actions"><label>Mostrar: <select v-model.number="limit" aria-label="Campanhas por página" @change="changePageSize"><option :value="10">10 por página</option><option :value="20">20 por página</option><option :value="50">50 por página</option></select></label><q-pagination v-if="totalPages > 1" v-model="page" :max="totalPages" :max-pages="5" boundary-numbers direction-links @update:model-value="loadCampaigns" /></div>
         </div>
       </div>
-      <div class="admin-catalog-action"><q-btn flat color="primary" icon="inventory_2" label="Gerenciar catálogo de itens" no-caps @click="openCatalog" /></div>
+      <div class="admin-catalog-action"><q-btn data-cy="admin-open-catalog" flat color="primary" icon="inventory_2" label="Gerenciar catálogo de itens" no-caps @click="openCatalog" /></div>
     </section>
 
     </div>
@@ -567,22 +619,22 @@ onMounted(() => {
             {{ catalogError }}
             <q-btn flat dense label="Tentar carregar catálogo" @click="loadCatalog(true)" />
           </q-banner>
-          <q-banner v-if="conflict" rounded class="bg-orange-1 text-orange-10 q-mb-md" role="alert">
+          <q-banner v-if="conflict" data-cy="admin-campaign-conflict-banner" rounded class="bg-orange-1 text-orange-10 q-mb-md" role="alert">
             A campanha mudou desde a leitura. Seus campos foram preservados.
-            <q-btn flat dense label="Recarregar dados atuais" class="q-ml-sm" @click="reloadEditingCampaign" />
+            <q-btn data-cy="admin-campaign-reload" flat dense label="Recarregar dados atuais" class="q-ml-sm" @click="reloadEditingCampaign" />
           </q-banner>
-          <q-banner v-if="formError" rounded class="bg-red-1 text-negative q-mb-md" role="alert" aria-live="assertive">{{ formError }}</q-banner>
+          <q-banner v-if="formError" data-cy="admin-campaign-form-error" rounded class="bg-red-1 text-negative q-mb-md" role="alert" aria-live="assertive">{{ formError }}</q-banner>
           <q-form id="campaign-form" class="campaign-editor" @submit.prevent="submitForm(false)">
             <div class="campaign-editor-main">
               <section class="editor-section campaign-surface" aria-labelledby="basic-info-title">
                 <div class="editor-section-heading"><span class="editor-icon"><q-icon name="info" aria-hidden="true" /></span><div><h2 id="basic-info-title">1. Informações Básicas da Campanha</h2><p>Identificação pública e período de arrecadação</p></div><small>Obrigatório</small></div>
                 <div class="form-fields">
-                  <label class="form-field form-field-wide"><span>Título da Campanha <small>Exibido no portal cidadão</small></span><input v-model="form.title" maxlength="255" required :disabled="saving" placeholder="Ex: Campanha de Alimentos Quixadá Solidário" /></label>
+                  <label class="form-field form-field-wide"><span>Título da Campanha <small>Exibido no portal cidadão</small></span><input v-model="form.title" data-cy="campaign-title" maxlength="255" required :disabled="saving" placeholder="Ex: Campanha de Alimentos Quixadá Solidário" /></label>
                   <div class="form-field"><span>Categoria Principal</span><div class="form-readonly" title="A categoria vem dos itens cadastrados nas metas">{{ primaryCategory }}</div></div>
                   <div class="form-field"><span>Itens do catálogo</span><button class="form-catalog-link" type="button" :disabled="saving" @click="openCatalog"><q-icon name="inventory_2" /> Gerenciar catálogo de itens</button></div>
-                  <label class="form-field"><span>Data de Início</span><input v-model="form.startsAt" type="date" required :disabled="saving" /></label>
-                  <label class="form-field"><span>Data de Término Estimada</span><input v-model="form.endsAt" type="date" :disabled="saving" /></label>
-                  <label class="form-field form-field-wide"><span>Descrição e Apelo da Campanha <small>{{ form.description.length }} / 10000 caracteres</small></span><div class="description-toolbar" aria-label="Formatação visual simplificada"><span>Formatação visual simplificada</span><button type="button" aria-label="Negrito" :disabled="saving" @click="formatDescription('bold')"><q-icon name="format_bold" /></button><button type="button" aria-label="Itálico" :disabled="saving" @click="formatDescription('italic')"><q-icon name="format_italic" /></button><button type="button" aria-label="Lista de marcadores" :disabled="saving" @click="formatDescription('list')"><q-icon name="format_list_bulleted" /></button></div><textarea ref="descriptionInput" v-model="form.description" rows="5" maxlength="10000" required :disabled="saving" placeholder="Descreva as motivações, famílias impactadas e como a doação fará a diferença..."></textarea></label>
+                  <label class="form-field"><span>Data de Início</span><input v-model="form.startsAt" data-cy="campaign-starts-at" type="date" required :disabled="saving" /></label>
+                  <label class="form-field"><span>Data de Término Estimada</span><input v-model="form.endsAt" data-cy="campaign-ends-at" type="date" :disabled="saving" /></label>
+                  <label class="form-field form-field-wide"><span>Descrição e Apelo da Campanha <small>{{ form.description.length }} / 10000 caracteres</small></span><div class="description-toolbar" aria-label="Formatação visual simplificada"><span>Formatação visual simplificada</span><button type="button" aria-label="Negrito" :disabled="saving" @click="formatDescription('bold')"><q-icon name="format_bold" /></button><button type="button" aria-label="Itálico" :disabled="saving" @click="formatDescription('italic')"><q-icon name="format_italic" /></button><button type="button" aria-label="Lista de marcadores" :disabled="saving" @click="formatDescription('list')"><q-icon name="format_list_bulleted" /></button></div><textarea ref="descriptionInput" v-model="form.description" data-cy="campaign-description" rows="5" maxlength="10000" required :disabled="saving" placeholder="Descreva as motivações, famílias impactadas e como a doação fará a diferença..."></textarea></label>
                 </div>
               </section>
               <section class="editor-section campaign-surface" aria-labelledby="goals-title">
@@ -597,7 +649,7 @@ onMounted(() => {
               <section class="editor-section campaign-surface" aria-labelledby="cover-title">
                 <div class="side-heading"><h2 id="cover-title"><q-icon name="image" aria-hidden="true" /> Capa da Campanha</h2><small>Proporção 16:9</small></div>
                 <div class="cover-preview"><q-img v-if="form.photoUrl" :src="form.photoUrl" alt="Prévia da capa da campanha" fit="cover" /><div class="cover-overlay"><q-icon name="link" size="1.75rem" /><strong>{{ form.photoUrl ? 'Imagem de capa selecionada' : 'Adicione uma imagem de capa' }}</strong><span>Informe uma URL pública abaixo</span></div></div>
-                <label class="form-field cover-url"><span>URL da imagem (opcional)</span><input v-model="form.photoUrl" type="url" :disabled="saving" placeholder="https://exemplo.com/capa.jpg" /></label>
+                <label class="form-field cover-url"><span>URL da imagem (opcional)</span><input v-model="form.photoUrl" data-cy="campaign-photo-url" type="url" :disabled="saving" placeholder="https://exemplo.com/capa.jpg" /></label>
                 <div class="cover-foot"><span><q-icon name="aspect_ratio" /> Proporção ideal 16:9</span><button type="button" :disabled="saving || !form.photoUrl" @click="form.photoUrl = ''"><q-icon name="delete" /> Remover</button></div>
               </section>
               <section class="editor-section campaign-surface" aria-labelledby="collection-title"><div class="side-heading"><h2 id="collection-title"><q-icon name="warehouse" aria-hidden="true" /> Ponto de Triagem</h2><small>Central</small></div><p class="collection-copy">As informações de ponto de entrega ainda não são configuráveis neste cadastro.</p><div class="collection-preview"><q-icon name="location_on" /> Quixadá, Ceará</div></section>
@@ -606,12 +658,12 @@ onMounted(() => {
               </section>
             </aside>
           </q-form>
-          <div class="form-actions"><p><span /> Alterações não salvas serão perdidas ao sair.</p><div><q-btn flat label="Cancelar" no-caps :disable="saving" @click="closeForm" /><q-btn unelevated icon="save" :label="saveLabel" no-caps :loading="saving" :disable="saving" @click="submitForm(false)" /><q-btn v-if="editingCampaign?.status !== 'ATIVA'" class="publish-action" unelevated icon="send" label="Salvar e Publicar Campanha" no-caps :loading="saving" :disable="saving" @click="submitForm(true)" /></div></div>
+          <div class="form-actions"><p><span /> Alterações não salvas serão perdidas ao sair.</p><div><q-btn data-cy="campaign-cancel-btn" flat label="Cancelar" no-caps :disable="saving" @click="closeForm" /><q-btn data-cy="campaign-save-btn" unelevated icon="save" :label="saveLabel" no-caps :loading="saving" :disable="saving" @click="submitForm(false)" /><q-btn v-if="editingCampaign?.status !== 'ATIVA'" data-cy="campaign-publish-btn" class="publish-action" unelevated icon="send" label="Salvar e Publicar Campanha" no-caps :loading="saving" :disable="saving" @click="submitForm(true)" /></div></div>
       </div>
     </section>
 
     <q-dialog v-model="catalogOpen" persistent>
-      <q-card class="campaign-form-dialog">
+      <q-card data-cy="admin-catalog-dialog" class="campaign-form-dialog">
         <q-card-section>
           <div class="text-h6">Catálogo de itens</div>
           <p class="q-mb-none q-mt-sm">Cadastre categorias e itens para usar nas metas das campanhas.</p>
@@ -653,7 +705,7 @@ onMounted(() => {
     </q-dialog>
 
     <q-dialog v-model="deleteOpen" persistent>
-      <q-card class="admin-delete-dialog">
+      <q-card data-cy="admin-delete-dialog" class="admin-delete-dialog">
         <q-card-section>
           <div class="delete-warning-icon"><q-icon name="warning" size="1.75rem" aria-hidden="true" /></div>
           <div class="text-h6">Excluir Campanha</div>
