@@ -1,16 +1,21 @@
 /** Fixture aditiva e atômica para homologação; não altera registros preexistentes. */
 import 'dotenv/config'
 import { hash } from 'bcryptjs'
-import { prisma } from '../database/prisma.js'
+import { PrismaPg } from '@prisma/adapter-pg'
+import { PrismaClient } from '../generated/prisma-client/client.ts'
 import { getBusinessDate } from '../utils/business-date.js'
 
+if (process.env.NODE_ENV === 'production' || process.env.SEED_TEST_DATA !== '1') {
+  throw new Error('Use somente em banco de desenvolvimento/homologação com SEED_TEST_DATA=1 e NODE_ENV diferente de production.')
+}
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL não foi definida')
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, options: '-c timezone=UTC' }),
+})
 const password = 'Sertao@Teste2026!'
 const day = (offset: number) => new Date(getBusinessDate().getTime() + offset * 86_400_000)
 
 async function main() {
-  if (process.env.NODE_ENV === 'production' || process.env.SEED_TEST_DATA !== '1') {
-    throw new Error('Use somente em banco de desenvolvimento/homologação com SEED_TEST_DATA=1 e NODE_ENV diferente de production.')
-  }
   const senhaHash = await hash(password, 12)
   const result = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(20261205, 253)`

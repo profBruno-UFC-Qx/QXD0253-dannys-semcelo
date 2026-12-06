@@ -4,7 +4,7 @@ Análise do código em 05/12/2026. Este roteiro descreve a implementação atual
 
 ## 1. Preparação e seed
 
-Requisitos: Node >=22.12, pnpm, PostgreSQL acessível e migrations aplicadas. Configure `backend/.env` conforme `.env.example`, com `DATABASE_URL` apontando para banco exclusivo de homologação, `JWT_SECRET` válido e `FRONTEND_URL=http://localhost:5173`. Para testar links sem envio real, deixe `RESEND_API_KEY` ausente: os links aparecem no log da API. Não use dados reais.
+Requisitos: Node >=22.12, pnpm, PostgreSQL acessível e migrations aplicadas. Configure `backend/.env` conforme `.env.example`, com `DATABASE_URL` apontando para banco exclusivo de homologação, `JWT_SECRET` válido e `FRONTEND_URL=http://localhost:5173`. O seed exige apenas `DATABASE_URL`; para iniciar a API, gere um segredo de pelo menos 32 bytes com `openssl rand -base64 32` e coloque o resultado em `JWT_SECRET` no arquivo `.env`. Para testar links sem envio real, deixe `RESEND_API_KEY` ausente: as mensagens ficam em `/tmp/conecta-sertao-emails.log` ou no arquivo indicado por `DEV_EMAIL_FILE`. Não use dados reais.
 
 Na raiz, pode iniciar apenas o PostgreSQL com `docker compose up -d db` (porta padrão 5433). Crie/configure um banco separado para esta execução. Dentro de `backend`:
 
