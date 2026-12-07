@@ -1,0 +1,6 @@
+allowBuilds:
+  '@parcel/watcher': false
+  cypress: true
+overrides:
+  source-map-js: '>=1.2.2'
+  minimatch: '>=11.0.1'

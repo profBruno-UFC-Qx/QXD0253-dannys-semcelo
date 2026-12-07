@@ -1,0 +1,41 @@
+{
+  "name": "frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "eslint src && vue-tsc -b && vite build",
+    "test": "vitest run",
+    "test:e2e": "cypress run",
+    "test:e2e:open": "cypress open",
+    "test:e2e:full": "node scripts/run-e2e-full.mjs",
+    "test:e2e:real": "node scripts/run-e2e-full.mjs --spec cypress/e2e/real/**/*.cy.ts",
+    "test:e2e:mocked": "node scripts/run-e2e-full.mjs --spec cypress/e2e/mocked/**/*.cy.ts",
+    "preview": "vite preview",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@quasar/extras": "^2.1.0",
+    "pinia": "^4.0.3",
+    "quasar": "^2.34.0",
+    "vue": "^3.5.42",
+    "vue-router": "^5.3.1"
+  },
+  "devDependencies": {
+    "@quasar/vite-plugin": "^2.0.2",
+    "@types/node": "^24.13.3",
+    "@typescript-eslint/parser": "^8.71.0",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "@vue/tsconfig": "^0.9.1",
+    "cypress": "^16.5.0",
+    "eslint": "^10.11.0",
+    "eslint-plugin-vue": "^10.11.1",
+    "sass-embedded": "^1.105.1",
+    "typescript": "~6.0.2",
+    "vite": "^8.3.3",
+    "vitest": "^5.0.4",
+    "vue-tsc": "^3.3.11"
+  },
+  "packageManager": "pnpm@12.8.1"
+}

@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true
+  },
+  "include": [
+    "src/**/*.ts",
+    "test/catalog.controller.test.ts",
+    "test/catalog.routes.test.ts",
+    "test/catalog.service.test.ts",
+    "test/campaign-item.service.test.ts",
+    "test/inventory-list.service.test.ts",
+    "test/inventory.routes.test.ts",
+    "test/inventory.service.test.ts"
+  ]
+}

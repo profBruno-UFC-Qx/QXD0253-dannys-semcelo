@@ -1,0 +1,81 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  --q-primary: #00288e;
+  --q-secondary: #9d4300;
+  --campaign-surface: #f8f9ff;
+  --campaign-surface-low: #eff4ff;
+  --campaign-text: #121c2a;
+  --campaign-muted: #444653;
+  --campaign-border: #d9e3f6;
+  --campaign-shadow: 0 4px 12px rgb(0 40 142 / 15%);
+}
+
+body {
+  margin: 0;
+  font-family: Inter, sans-serif;
+  color: var(--campaign-text);
+  background: var(--campaign-surface);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.q-page.campaign-page {
+  width: min(100%, 1280px);
+  margin: 0 auto;
+  padding: 32px;
+}
+
+.q-page.campaign-page.detail-page {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+}
+
+.q-page.campaign-page.admin-page {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 40px 32px 64px;
+}
+
+.campaign-surface {
+  border: 1px solid var(--campaign-border);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--campaign-shadow);
+}
+
+.campaign-eyebrow {
+  color: var(--q-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.campaign-section-title {
+  margin: 0;
+  font-size: clamp(1.4rem, 2.5vw, 2rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.campaign-page .q-btn {
+  min-height: 48px;
+  border-radius: 8px;
+}
+
+.campaign-page .q-field__control {
+  border-radius: 8px;
+}
+
+.campaign-page :focus-visible {
+  outline: 3px solid #9d4300;
+  outline-offset: 2px;
+}
+
+@media (max-width: 599px) {
+  .q-page.campaign-page { padding: 20px 16px 32px; }
+  .q-page.campaign-page.admin-page { padding: 24px 16px 48px; }
+}
