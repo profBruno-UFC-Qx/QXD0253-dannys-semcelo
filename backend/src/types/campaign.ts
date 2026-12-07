@@ -23,6 +23,14 @@ export type CampaignGoal = {
   targetQuantity: string
 }
 
+export type AdminCampaignSummary = {
+  total: number
+  active: number
+  draft: number
+  closed: number
+  urgent: number
+}
+
 export type CampaignDetailItem = {
   itemId: string
   name: string

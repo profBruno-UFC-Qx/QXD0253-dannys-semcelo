@@ -215,6 +215,34 @@ test('public listing forwards a category filter to the repository', async () => 
   })
 })
 
+test('admin listing forwards status and search filters while preserving the global summary', async () => {
+  let criteria: unknown
+  const summary = { total: 12, active: 5, draft: 4, closed: 3, urgent: 2 }
+  const result = await listCampaigns({
+    page: 1,
+    limit: 20,
+    today,
+    status: 'ATIVA',
+    search: '  alimentos  ',
+  }, repository({
+    listCampaigns: async (options) => {
+      criteria = options
+      return { campaigns: [{ ...campaign, status: 'ATIVA' }], total: 5, summary }
+    },
+  }))
+
+  assert.deepEqual(criteria, {
+    publicOnly: false,
+    page: 1,
+    limit: 20,
+    today,
+    status: 'ATIVA',
+    search: 'alimentos',
+  })
+  assert.equal(result.total, 5)
+  assert.deepEqual(result.summary, summary)
+})
+
 test('public category catalogue returns only categories with active items', async () => {
   const { listPublicCampaignCategories } = await import('../src/services/campaign.service.js')
   let called = false

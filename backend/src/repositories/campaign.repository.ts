@@ -1,7 +1,10 @@
 import { prisma } from '../database/prisma.js'
 import { Prisma } from '../generated/prisma-client/client.ts'
-import type { Campaign, CampaignInput, CampaignReplacementInput, CampaignStatus } from '../types/campaign.js'
+import type { AdminCampaignSummary, Campaign, CampaignInput, CampaignReplacementInput, CampaignStatus } from '../types/campaign.js'
 import { CampaignConflictError, CampaignGoalItemError } from '../errors/campaign.errors.js'
+
+const URGENT_DEADLINE_DAYS = 5
+const DAY_IN_MS = 86_400_000
 
 function toCampaign(record: {
   id: string
@@ -156,7 +159,12 @@ export async function listCampaigns(options: {
   categoryId?: string
   status?: CampaignStatus
   search?: string
-}): Promise<{ campaigns: Campaign[]; total: number; receivedByCampaign: Record<string, Record<string, string>> }> {
+}): Promise<{
+  campaigns: Campaign[]
+  total: number
+  receivedByCampaign: Record<string, Record<string, string>>
+  summary?: AdminCampaignSummary
+}> {
   const trimmedSearch = options.search?.trim()
   const where: Prisma.CampanhaWhereInput = options.publicOnly
     ? {
@@ -190,6 +198,34 @@ export async function listCampaigns(options: {
       take: options.limit,
     })
     const total = await transaction.campanha.count({ where })
+    let summary: AdminCampaignSummary | undefined
+    if (!options.publicOnly) {
+      const statusRows = await transaction.campanha.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      })
+      const urgentLimitDate = new Date(options.today.getTime() + URGENT_DEADLINE_DAYS * DAY_IN_MS)
+      const urgent = await transaction.campanha.count({
+        where: {
+          status: 'ATIVA',
+          encerraEm: {
+            gte: options.today,
+            lte: urgentLimitDate,
+          },
+        },
+      })
+      const countsByStatus = new Map(statusRows.map((row) => [row.status, row._count._all]))
+      const active = countsByStatus.get('ATIVA') ?? 0
+      const draft = countsByStatus.get('RASCUNHO') ?? 0
+      const closed = countsByStatus.get('ENCERRADA') ?? 0
+      summary = {
+        total: active + draft + closed,
+        active,
+        draft,
+        closed,
+        urgent,
+      }
+    }
     const receivedByCampaign: Record<string, Record<string, string>> = {}
     if (records.length > 0) {
       const received = await transaction.$queryRaw<Array<{ campaignId: string; itemId: string; quantity: Prisma.Decimal }>>(Prisma.sql`
@@ -207,7 +243,12 @@ export async function listCampaigns(options: {
       }
     }
 
-    return { campaigns: records.map(toCampaign), total, receivedByCampaign }
+    return {
+      campaigns: records.map(toCampaign),
+      total,
+      receivedByCampaign,
+      ...(summary ? { summary } : {}),
+    }
   }, { isolationLevel: 'RepeatableRead' })
 }
 

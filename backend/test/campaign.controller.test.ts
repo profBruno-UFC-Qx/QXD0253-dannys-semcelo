@@ -40,7 +40,11 @@ function operations(overrides: Partial<CampaignOperations> = {}): CampaignOperat
     delete: async () => undefined,
     getPublicDetail: async () => ({ campaign, items: [] }),
     getAdminCampaign: async () => campaign,
-    list: async () => ({ campaigns: [campaign], total: 1 }),
+    list: async () => ({
+      campaigns: [campaign],
+      total: 1,
+      summary: { total: 1, active: 0, draft: 1, closed: 0, urgent: 0 },
+    }),
     listCategories: async () => [],
     listItems: async () => [],
     update: async () => campaign,
@@ -417,12 +421,47 @@ test('admin list, update, delete and public detail delegate to campaign operatio
   const publicDetail = await callHandler(createPublicCampaignDetailHandler(api), { params: { id: campaign.id } })
 
   assert.equal(adminList.status, 200)
+  assert.deepEqual((adminList.body as { resumo: unknown }).resumo, {
+    total: 1,
+    ativas: 0,
+    rascunhos: 1,
+    encerradas: 0,
+    prazosProximos: 0,
+  })
   assert.equal(updated.status, 200)
   assert.equal(updatedId, campaign.id)
   assert.equal(deleted.status, 204)
   assert.equal(deleted.ended, true)
   assert.equal(deletedId, campaign.id)
   assert.equal(publicDetail.status, 200)
+})
+
+test('admin campaign listing preserves global summary counts independent of active filters', async () => {
+  let capturedOptions: unknown
+  const response = await callHandler(createAdminCampaignListHandler(operations({
+    list: async (options) => {
+      capturedOptions = options
+      return {
+        campaigns: [{ ...campaign, status: 'ATIVA' }],
+        total: 3,
+        summary: { total: 10, active: 3, draft: 4, closed: 3, urgent: 1 },
+      }
+    },
+  })), {
+    user: { id: 'admin-42', role: 'ADMINISTRADOR' },
+    query: { page: '1', limit: '20', status: 'ATIVA', busca: 'alimentos' },
+  })
+
+  assert.equal(response.status, 200)
+  assert.deepEqual(capturedOptions, { page: 1, limit: 20, status: 'ATIVA', search: 'alimentos' })
+  assert.equal((response.body as { total: number }).total, 3)
+  assert.deepEqual((response.body as { resumo: unknown }).resumo, {
+    total: 10,
+    ativas: 3,
+    rascunhos: 4,
+    encerradas: 3,
+    prazosProximos: 1,
+  })
 })
 
 test('PATCH rejects missing or malformed campaign versions before writing', async () => {

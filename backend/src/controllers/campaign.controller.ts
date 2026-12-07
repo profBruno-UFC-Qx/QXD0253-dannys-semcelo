@@ -16,6 +16,7 @@ import {
 import { CampaignGoalItemError } from '../errors/campaign.errors.js'
 import {
   isCampaignStatus,
+  type AdminCampaignSummary,
   type Campaign,
   type CampaignInput,
   type CampaignGoalInput,
@@ -70,6 +71,16 @@ function toAdminCampaign(campaign: Campaign) {
       unidadeMedida: goal.unit,
       quantidadeMeta: goal.targetQuantity,
     })),
+  }
+}
+
+function toAdminCampaignSummary(summary: AdminCampaignSummary) {
+  return {
+    total: summary.total,
+    ativas: summary.active,
+    rascunhos: summary.draft,
+    encerradas: summary.closed,
+    prazosProximos: summary.urgent,
   }
 }
 
@@ -311,11 +322,19 @@ export function createAdminCampaignListHandler(operations = defaultOperations): 
       ...(rawStatus ? { status: rawStatus } : {}),
       ...(rawSearch?.trim() ? { search: rawSearch.trim() } : {}),
     })
+    const summary: AdminCampaignSummary = result.summary ?? {
+      total: result.total,
+      active: result.campaigns.filter((campaign) => campaign.status === 'ATIVA').length,
+      draft: result.campaigns.filter((campaign) => campaign.status === 'RASCUNHO').length,
+      closed: result.campaigns.filter((campaign) => campaign.status === 'ENCERRADA').length,
+      urgent: 0,
+    }
     response.status(200).json({
       campanhas: result.campaigns.map((campaign) => ({
         ...toAdminCampaign(campaign),
         progressoMedio: result.progressById?.[campaign.id] ?? null,
       })),
+      resumo: toAdminCampaignSummary(summary),
       pagina: page,
       limite: limit,
       total: result.total,

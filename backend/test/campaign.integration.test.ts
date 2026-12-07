@@ -467,8 +467,43 @@ test('campaign API protects administration by role and publishes active records'
     assert.equal(publicListBody.campanhas.find((campaign) => campaign.id === campaignId)?.progressoMedio, expectedProgress)
     const adminProgressList = await fetch(`${baseUrl}/api/admin/campanhas?limit=100`, { headers: { Authorization: `Bearer ${adminToken}` } })
     assert.equal(adminProgressList.status, 200)
-    const adminProgressBody = await adminProgressList.json() as { campanhas: Array<{ id: string; progressoMedio: number | null }> }
+    const adminProgressBody = await adminProgressList.json() as {
+      campanhas: Array<{ id: string; progressoMedio: number | null }>
+      total: number
+      resumo: { total: number; ativas: number; rascunhos: number; encerradas: number; prazosProximos: number }
+    }
     assert.equal(adminProgressBody.campanhas.find((campaign) => campaign.id === campaignId)?.progressoMedio, expectedProgress)
+    assert.equal(adminProgressBody.resumo.total, adminProgressBody.total)
+    assert.equal(
+      adminProgressBody.resumo.ativas + adminProgressBody.resumo.rascunhos + adminProgressBody.resumo.encerradas,
+      adminProgressBody.resumo.total,
+    )
+    assert.ok(adminProgressBody.resumo.ativas >= 1)
+    assert.ok(adminProgressBody.resumo.encerradas >= 1)
+
+    const adminActiveOnly = await fetch(`${baseUrl}/api/admin/campanhas?status=ATIVA&limit=100`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    })
+    assert.equal(adminActiveOnly.status, 200)
+    const adminActiveOnlyBody = await adminActiveOnly.json() as {
+      total: number
+      resumo: { total: number; ativas: number; rascunhos: number; encerradas: number; prazosProximos: number }
+    }
+    assert.equal(adminActiveOnlyBody.total, adminProgressBody.resumo.ativas)
+    assert.deepEqual(adminActiveOnlyBody.resumo, adminProgressBody.resumo)
+
+    const adminClosedOnly = await fetch(`${baseUrl}/api/admin/campanhas?status=ENCERRADA&busca=sem-resultados-xyz`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    })
+    assert.equal(adminClosedOnly.status, 200)
+    const adminClosedOnlyBody = await adminClosedOnly.json() as {
+      campanhas: unknown[]
+      total: number
+      resumo: { total: number; ativas: number; rascunhos: number; encerradas: number; prazosProximos: number }
+    }
+    assert.deepEqual(adminClosedOnlyBody.campanhas, [])
+    assert.equal(adminClosedOnlyBody.total, 0)
+    assert.deepEqual(adminClosedOnlyBody.resumo, adminProgressBody.resumo)
 
     const deletion = await fetch(`${baseUrl}/api/admin/campanhas/${campaignId}`, {
       method: 'DELETE',

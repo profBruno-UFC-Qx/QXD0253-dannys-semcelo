@@ -9,7 +9,7 @@ import {
   replaceCampaign as persistCampaignReplacement,
   updateCampaign as persistCampaignUpdate,
 } from '../repositories/campaign.repository.js'
-import type { Campaign, CampaignInput, CampaignReplacementInput, CampaignStatus } from '../types/campaign.js'
+import type { AdminCampaignSummary, Campaign, CampaignInput, CampaignReplacementInput, CampaignStatus } from '../types/campaign.js'
 import { isCampaignStatus } from '../types/campaign.js'
 import { CampaignConflictError, CampaignNotFoundError, CampaignValidationError } from '../errors/campaign.errors.js'
 import { getBusinessDate } from '../utils/business-date.js'
@@ -30,7 +30,12 @@ export type CampaignRepository = {
     categoryId?: string
     status?: CampaignStatus
     search?: string
-  }) => Promise<{ campaigns: Campaign[]; total: number; receivedByCampaign?: Record<string, Record<string, string>> }>
+  }) => Promise<{
+    campaigns: Campaign[]
+    total: number
+    receivedByCampaign?: Record<string, Record<string, string>>
+    summary?: AdminCampaignSummary
+  }>
   listActiveCategories: () => Promise<Array<{ id: string; name: string }>>
   listActiveItems: () => Promise<Array<{ id: string; name: string; unit: string; categoryId: string; categoryName: string }>>
   updateCampaign: (id: string, input: Partial<CampaignInput>, expectedVersion: number, administratorId: string) => Promise<Campaign | null>
@@ -153,7 +158,12 @@ export async function listCampaigns(
     search?: string
   } = {},
   repository: CampaignRepository = defaultRepository,
-): Promise<{ campaigns: Campaign[]; total: number; progressById?: Record<string, number | null> }> {
+): Promise<{
+  campaigns: Campaign[]
+  total: number
+  progressById?: Record<string, number | null>
+  summary?: AdminCampaignSummary
+}> {
   const page = options.page ?? 1
   const limit = options.limit ?? 20
   if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
