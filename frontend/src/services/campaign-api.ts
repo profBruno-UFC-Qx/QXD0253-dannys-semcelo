@@ -5,6 +5,7 @@ import {
   type AdminCampaign,
   type AdminCampaignItem,
   type AdminCampaignPage,
+  type AdminCampaignSummary,
   type CampaignCategory,
   type CampaignDetail,
   type CampaignDetailItem,
@@ -165,8 +166,34 @@ function parseAdminCampaign(value: unknown): AdminCampaign | null {
   return { ...campaign, administratorId: value.administradorId, version: value.versao as number, goals: goals as AdminCampaign['goals'] }
 }
 
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0
+}
+
+function parseAdminSummary(value: unknown): AdminCampaignSummary | null {
+  if (!isRecord(value)) return null
+  if (
+    !isNonNegativeSafeInteger(value.total)
+    || !isNonNegativeSafeInteger(value.ativas)
+    || !isNonNegativeSafeInteger(value.rascunhos)
+    || !isNonNegativeSafeInteger(value.encerradas)
+    || !isNonNegativeSafeInteger(value.prazosProximos)
+  ) {
+    return null
+  }
+  return {
+    total: value.total,
+    active: value.ativas,
+    draft: value.rascunhos,
+    closed: value.encerradas,
+    urgent: value.prazosProximos,
+  }
+}
+
 function parseAdminPage(value: unknown): AdminCampaignPage {
   if (!isRecord(value) || !Array.isArray(value.campanhas) || !Number.isSafeInteger(value.pagina) || !Number.isSafeInteger(value.limite) || !Number.isSafeInteger(value.total) || (value.pagina as number) < 1 || (value.limite as number) < 1 || (value.limite as number) > 100 || (value.total as number) < 0 || value.campanhas.length > (value.limite as number)) throw new Error('Resposta inválida da API de campanhas.')
+  const summary = parseAdminSummary(value.resumo)
+  if (!summary) throw new Error('Resposta inválida da API de campanhas.')
   const campaigns = value.campanhas.map(parseAdminCampaign)
   if (campaigns.some((campaign) => campaign === null)) throw new Error('Resposta inválida da API de campanhas.')
   const progressById: Record<string, number | null> = {}
@@ -176,7 +203,15 @@ function parseAdminPage(value: unknown): AdminCampaignPage {
     }
     progressById[record.id as string] = record.progressoMedio as number | null
   }
-  return { campaigns: campaigns as AdminCampaign[], progressById, page: value.pagina as number, limit: value.limite as number, total: value.total as number, totalPages: Math.ceil((value.total as number) / (value.limite as number)) }
+  return {
+    campaigns: campaigns as AdminCampaign[],
+    summary,
+    progressById,
+    page: value.pagina as number,
+    limit: value.limite as number,
+    total: value.total as number,
+    totalPages: Math.ceil((value.total as number) / (value.limite as number)),
+  }
 }
 
 function parseAdminItems(value: unknown): AdminCampaignItem[] {

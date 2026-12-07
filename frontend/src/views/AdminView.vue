@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import {
@@ -15,12 +15,12 @@ import {
   replaceCampaign,
   updateCampaign,
 } from '../services/campaign-api'
-import type { AdminCampaign, AdminCampaignItem, Campaign, CampaignCategory, CampaignInput } from '../types/campaign'
+import type { AdminCampaign, AdminCampaignItem, AdminCampaignSummary, Campaign, CampaignCategory, CampaignInput } from '../types/campaign'
 import { applyTextFormat, normalizeGoalQuantity, validateCampaignForm, type CampaignFormValues } from '../utils/campaign-admin-validation'
 import { formatCampaignDate } from '../utils/campaign-format'
 import { isCampaignUrgent } from '../utils/campaign-deadline'
 import { useAppStore } from '../stores/app'
-import { addCampaignGoalOnce, adminCampaignCategories, filterAdminCampaigns, loadAvailableAdminCampaignPage } from './admin-campaigns'
+import { addCampaignGoalOnce, adminCampaignCategories, loadAvailableAdminCampaignPage } from './admin-campaigns'
 
 const auth = useAuthStore()
 const app = useAppStore()
@@ -35,12 +35,9 @@ const totalPages = computed(() => Math.ceil(total.value / limit.value))
 const searchInput = ref<HTMLInputElement | null>(null)
 const searchTerm = ref('')
 const statusFilter = ref<Campaign['status'] | 'TODAS'>('TODAS')
+const summary = ref<AdminCampaignSummary | null>(null)
 const progressById = ref<Record<string, number | null>>({})
-const activeOnPage = computed(() => campaigns.value.filter((campaign) => campaign.status === 'ATIVA').length)
-const draftsOnPage = computed(() => campaigns.value.filter((campaign) => campaign.status === 'RASCUNHO').length)
-const closedOnPage = computed(() => campaigns.value.filter((campaign) => campaign.status === 'ENCERRADA').length)
-const urgentOnPage = computed(() => campaigns.value.filter((campaign) => campaign.status === 'ATIVA' && isCampaignUrgent(campaign.endsAt)).length)
-const visibleCampaigns = computed(() => filterAdminCampaigns(campaigns.value, statusFilter.value, searchTerm.value, items.value))
+const hasActiveFilters = computed(() => statusFilter.value !== 'TODAS' || searchTerm.value.trim().length > 0)
 const loading = ref(true)
 const catalogLoading = ref(false)
 const catalogLoaded = ref(false)
@@ -148,6 +145,7 @@ async function loadCampaigns(requestedPage = page.value): Promise<boolean> {
     )
     if (requestId !== listRequest) return false
     campaigns.value = result.campaigns
+    summary.value = result.summary
     progressById.value = result.progressById
     page.value = result.page
     total.value = result.total
@@ -500,6 +498,10 @@ onMounted(() => {
   void loadCampaigns()
   void loadCatalog()
 })
+
+onBeforeUnmount(() => {
+  if (searchDebounce) clearTimeout(searchDebounce)
+})
 </script>
 
 <template>
@@ -521,27 +523,27 @@ onMounted(() => {
     <q-banner v-if="successMessage" rounded class="bg-green-1 text-positive q-mb-md" role="status" aria-live="polite">{{ successMessage }}</q-banner>
 
     <section class="admin-kpis" aria-label="Resumo das campanhas" aria-live="polite">
-      <div class="admin-kpi campaign-surface"><div><span>Total de Campanhas</span><strong>{{ loading ? '—' : total }}</strong></div><div class="kpi-icon"><q-icon name="flag" size="1.5rem" aria-hidden="true" /></div><small>Em todas as páginas</small></div>
-      <div class="admin-kpi campaign-surface"><div><span>Ativas</span><strong>{{ loading ? '—' : activeOnPage }}</strong></div><div class="kpi-icon"><q-icon name="volunteer_activism" size="1.5rem" aria-hidden="true" /></div><small>Nesta página</small></div>
-      <div class="admin-kpi campaign-surface"><div><span>Em planejamento</span><strong>{{ loading ? '—' : draftsOnPage }}</strong></div><div class="kpi-icon"><q-icon name="edit_note" size="1.5rem" aria-hidden="true" /></div><small>Rascunhos nesta página</small></div>
-      <div class="admin-kpi campaign-surface"><div><span>Prazos próximos</span><strong>{{ loading ? '—' : urgentOnPage }}</strong></div><div class="kpi-icon kpi-icon-alert"><q-icon name="notification_important" size="1.5rem" aria-hidden="true" /></div><small>Até 5 dias, nesta página</small></div>
+      <div class="admin-kpi campaign-surface" data-cy="admin-kpi-total"><div><span>Total de Campanhas</span><strong>{{ summary ? summary.total : '—' }}</strong></div><div class="kpi-icon"><q-icon name="flag" size="1.5rem" aria-hidden="true" /></div><small>Em todas as páginas</small></div>
+      <div class="admin-kpi campaign-surface" data-cy="admin-kpi-active"><div><span>Ativas</span><strong>{{ summary ? summary.active : '—' }}</strong></div><div class="kpi-icon"><q-icon name="volunteer_activism" size="1.5rem" aria-hidden="true" /></div><small>Em andamento</small></div>
+      <div class="admin-kpi campaign-surface" data-cy="admin-kpi-draft"><div><span>Em planejamento</span><strong>{{ summary ? summary.draft : '—' }}</strong></div><div class="kpi-icon"><q-icon name="edit_note" size="1.5rem" aria-hidden="true" /></div><small>Rascunhos cadastrados</small></div>
+      <div class="admin-kpi campaign-surface" data-cy="admin-kpi-urgent"><div><span>Prazos próximos</span><strong>{{ summary ? summary.urgent : '—' }}</strong></div><div class="kpi-icon kpi-icon-alert"><q-icon name="notification_important" size="1.5rem" aria-hidden="true" /></div><small>Ativas com término em até 5 dias</small></div>
     </section>
 
     <section class="admin-list-section" aria-label="Campanhas cadastradas">
       <div class="admin-controls campaign-surface">
-        <label class="admin-search"><q-icon name="search" size="1.25rem" aria-hidden="true" /><input ref="searchInput" v-model="searchTerm" data-cy="admin-campaign-search" type="search" aria-label="Buscar campanhas nesta página" placeholder="Buscar nesta página por título ou item..." /></label>
-        <div class="admin-filters" role="group" aria-label="Filtrar campanhas da página atual por status">
-          <button type="button" :class="{ active: statusFilter === 'TODAS' }" :aria-pressed="statusFilter === 'TODAS'" @click="statusFilter = 'TODAS'">Todas ({{ campaigns.length }})</button>
-          <button type="button" :class="{ active: statusFilter === 'ATIVA' }" :aria-pressed="statusFilter === 'ATIVA'" @click="statusFilter = 'ATIVA'">Ativas ({{ activeOnPage }})</button>
-          <button type="button" :class="{ active: statusFilter === 'RASCUNHO' }" :aria-pressed="statusFilter === 'RASCUNHO'" @click="statusFilter = 'RASCUNHO'">Planejamento ({{ draftsOnPage }})</button>
-          <button type="button" :class="{ active: statusFilter === 'ENCERRADA' }" :aria-pressed="statusFilter === 'ENCERRADA'" @click="statusFilter = 'ENCERRADA'">Encerradas ({{ closedOnPage }})</button>
+        <label class="admin-search"><q-icon name="search" size="1.25rem" aria-hidden="true" /><input ref="searchInput" v-model="searchTerm" data-cy="admin-campaign-search" type="search" aria-label="Buscar campanhas por título, descrição, item ou categoria" placeholder="Buscar por título, item ou categoria..." /></label>
+        <div class="admin-filters" role="group" aria-label="Filtrar campanhas por status">
+          <button type="button" data-cy="admin-filter-all" :class="{ active: statusFilter === 'TODAS' }" :aria-pressed="statusFilter === 'TODAS'" @click="statusFilter = 'TODAS'">Todas ({{ summary ? summary.total : '—' }})</button>
+          <button type="button" data-cy="admin-filter-active" :class="{ active: statusFilter === 'ATIVA' }" :aria-pressed="statusFilter === 'ATIVA'" @click="statusFilter = 'ATIVA'">Ativas ({{ summary ? summary.active : '—' }})</button>
+          <button type="button" data-cy="admin-filter-draft" :class="{ active: statusFilter === 'RASCUNHO' }" :aria-pressed="statusFilter === 'RASCUNHO'" @click="statusFilter = 'RASCUNHO'">Planejamento ({{ summary ? summary.draft : '—' }})</button>
+          <button type="button" data-cy="admin-filter-closed" :class="{ active: statusFilter === 'ENCERRADA' }" :aria-pressed="statusFilter === 'ENCERRADA'" @click="statusFilter = 'ENCERRADA'">Encerradas ({{ summary ? summary.closed : '—' }})</button>
         </div>
       </div>
 
       <div class="admin-table-shell campaign-surface">
         <div v-if="loading" class="admin-table-state" role="status"><q-spinner color="primary" size="2.5rem" aria-label="Carregando campanhas" /></div>
-        <div v-else-if="campaigns.length === 0" class="admin-table-state" role="status">Ainda não há campanhas cadastradas.</div>
-        <div v-else-if="visibleCampaigns.length === 0" class="admin-table-state" role="status">Nenhuma campanha corresponde aos filtros nesta página.</div>
+        <div v-else-if="(summary?.total ?? 0) === 0 && !hasActiveFilters" class="admin-table-state" role="status">Ainda não há campanhas cadastradas.</div>
+        <div v-else-if="campaigns.length === 0" class="admin-table-state" role="status">Nenhuma campanha corresponde aos filtros aplicados.</div>
         <div v-else class="admin-table-scroll">
           <table class="admin-table">
             <caption class="sr-only">Campanhas da página {{ page }}</caption>
@@ -555,7 +557,7 @@ onMounted(() => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="campaign in visibleCampaigns" :key="campaign.id">
+              <tr v-for="campaign in campaigns" :key="campaign.id">
                 <td>
                   <div class="table-campaign">
                     <div class="table-campaign-icon"><q-icon name="volunteer_activism" size="1.5rem" aria-hidden="true" /></div>
@@ -596,7 +598,7 @@ onMounted(() => {
           </table>
         </div>
         <div v-if="!loading && total > 0" class="admin-table-footer">
-          <div><span v-if="statusFilter !== 'TODAS' || searchTerm">{{ visibleCampaigns.length }} {{ visibleCampaigns.length === 1 ? 'resultado' : 'resultados' }} nesta página · </span>Exibindo {{ (page - 1) * limit + 1 }} a {{ Math.min(page * limit, total) }} de {{ total }} campanhas</div>
+          <div>Exibindo {{ (page - 1) * limit + 1 }} a {{ Math.min(page * limit, total) }} de {{ total }} campanhas</div>
           <div class="admin-table-footer-actions"><label>Mostrar: <select v-model.number="limit" aria-label="Campanhas por página" @change="changePageSize"><option :value="10">10 por página</option><option :value="20">20 por página</option><option :value="50">50 por página</option></select></label><q-pagination v-if="totalPages > 1" v-model="page" :max="totalPages" :max-pages="5" boundary-numbers direction-links @update:model-value="loadCampaigns" /></div>
         </div>
       </div>

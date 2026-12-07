@@ -61,12 +61,28 @@ describe('campaign API client', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/itens', expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer jwt', 'Content-Type': 'application/json', 'If-Match': '"3"' }, body: JSON.stringify({ campanhaId: 'campaign-1', categoriaId: 'category-1', nome: 'Feijão', unidadeMedida: 'kg', quantidadeMeta: '20.000' }) }))
   })
 
-  it('loads paginated admin campaigns with goals and versions', async () => {
+  it('loads paginated admin campaigns with goals, versions and global summary', async () => {
     const campaign = { ...campaignResponse, administradorId: 'admin-1', versao: 3, metas: [{ itemId: 'item-1', itemNome: 'Arroz', unidadeMedida: 'kg', quantidadeMeta: '4' }], progressoMedio: 25 }
-    const fetchMock = vi.fn().mockResolvedValue(response(200, { campanhas: [campaign], pagina: 2, limite: 20, total: 21 }))
+    const resumo = { total: 27, ativas: 10, rascunhos: 8, encerradas: 9, prazosProximos: 2 }
+    const fetchMock = vi.fn().mockResolvedValue(response(200, { campanhas: [campaign], resumo, pagina: 2, limite: 20, total: 21 }))
     vi.stubGlobal('fetch', fetchMock)
-    await expect(listAdminCampaigns('admin', 2, 20)).resolves.toMatchObject({ page: 2, total: 21, totalPages: 2, progressById: { [campaign.id]: 25 }, campaigns: [{ version: 3, goals: [{ itemId: 'item-1', targetQuantity: '4' }] }] })
-    expect(fetchMock).toHaveBeenCalledWith('/api/admin/campanhas?page=2&limit=20', { signal: expect.any(AbortSignal), headers: { Authorization: 'Bearer admin' } })
+    await expect(listAdminCampaigns('admin', 2, 20, { status: 'ATIVA', search: 'arroz' })).resolves.toMatchObject({
+      page: 2,
+      total: 21,
+      totalPages: 2,
+      summary: { total: 27, active: 10, draft: 8, closed: 9, urgent: 2 },
+      progressById: { [campaign.id]: 25 },
+      campaigns: [{ version: 3, goals: [{ itemId: 'item-1', targetQuantity: '4' }] }],
+    })
+    expect(fetchMock).toHaveBeenCalledWith('/api/admin/campanhas?page=2&limit=20&status=ATIVA&busca=arroz', { signal: expect.any(AbortSignal), headers: { Authorization: 'Bearer admin' } })
+  })
+
+  it('rejects admin campaign pages with missing or invalid summary counters', async () => {
+    const campaign = { ...campaignResponse, administradorId: 'admin-1', versao: 1, metas: [], progressoMedio: null }
+    for (const resumo of [undefined, { total: -1, ativas: 0, rascunhos: 0, encerradas: 0, prazosProximos: 0 }, { total: 1 }]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, { campanhas: [campaign], resumo, pagina: 1, limite: 20, total: 1 })))
+      await expect(listAdminCampaigns('admin')).rejects.toThrow('Resposta inválida da API de campanhas.')
+    }
   })
 
   it('loads admin detail and active catalog, then creates and replaces with goals', async () => {
@@ -209,7 +225,8 @@ describe('campaign API client', () => {
 
   it('sends the bearer token for administrative campaign operations', async () => {
     const adminCampaign = { ...campaignResponse, administradorId: 'admin-1', versao: 1, metas: [], progressoMedio: null }
-    const fetchMock = vi.fn().mockResolvedValue(response(200, { campanhas: [adminCampaign], pagina: 1, limite: 20, total: 1 }))
+    const resumo = { total: 1, ativas: 1, rascunhos: 0, encerradas: 0, prazosProximos: 0 }
+    const fetchMock = vi.fn().mockResolvedValue(response(200, { campanhas: [adminCampaign], resumo, pagina: 1, limite: 20, total: 1 }))
     vi.stubGlobal('fetch', fetchMock)
 
     await listAdminCampaigns('admin-token')

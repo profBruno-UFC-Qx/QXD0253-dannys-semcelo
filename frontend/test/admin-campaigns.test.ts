@@ -2,11 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { addCampaignGoalOnce, filterAdminCampaigns, loadAvailableAdminCampaignPage } from '../src/views/admin-campaigns'
 import type { AdminCampaign, AdminCampaignItem, AdminCampaignPage } from '../src/types/campaign'
 
+const defaultSummary = { total: 21, active: 10, draft: 6, closed: 5, urgent: 2 }
+
 describe('admin campaign pagination', () => {
   it('loads the last available page after campaigns were removed elsewhere', async () => {
-    const emptyPage: AdminCampaignPage = { campaigns: [], progressById: {}, page: 3, limit: 20, total: 21, totalPages: 2 }
+    const emptyPage: AdminCampaignPage = { campaigns: [], summary: defaultSummary, progressById: {}, page: 3, limit: 20, total: 21, totalPages: 2 }
     const lastPage: AdminCampaignPage = {
       campaigns: [{ id: 'campaign-21' } as AdminCampaignPage['campaigns'][number]],
+      summary: defaultSummary,
       progressById: { 'campaign-21': 0 },
       page: 2, limit: 20, total: 21, totalPages: 2,
     }
@@ -16,12 +19,21 @@ describe('admin campaign pagination', () => {
     expect(fetchPage.mock.calls).toEqual([['token', 3, 20], ['token', 2, 20]])
   })
 
-  it('keeps the empty state when no campaigns exist', async () => {
-    const emptyPage: AdminCampaignPage = { campaigns: [], progressById: {}, page: 1, limit: 20, total: 0, totalPages: 0 }
-    const fetchPage = vi.fn().mockResolvedValue(emptyPage)
+  it('keeps the empty state when no campaigns exist and preserves summary when filtered', async () => {
+    const emptyFilteredPage: AdminCampaignPage = {
+      campaigns: [],
+      summary: { total: 5, active: 3, draft: 2, closed: 0, urgent: 1 },
+      progressById: {},
+      page: 1,
+      limit: 20,
+      total: 0,
+      totalPages: 0,
+    }
+    const fetchPage = vi.fn().mockResolvedValue(emptyFilteredPage)
 
-    await expect(loadAvailableAdminCampaignPage('token', 1, 20, fetchPage)).resolves.toBe(emptyPage)
+    await expect(loadAvailableAdminCampaignPage('token', 1, 20, fetchPage, { status: 'ENCERRADA' })).resolves.toBe(emptyFilteredPage)
     expect(fetchPage).toHaveBeenCalledTimes(1)
+    expect(fetchPage).toHaveBeenCalledWith('token', 1, 20, { status: 'ENCERRADA' })
   })
 })
 
